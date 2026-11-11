@@ -3,23 +3,31 @@
 // (worked out by @genocode/core), so the code, the steps listed here and the creature stay one.
 
 import {
+  branchSlid,
   dropGene,
   geneNameFor,
   layShape,
   makeGene,
   makePart,
+  PATTERN_KINDS,
   placeShape,
   press,
   removeStep,
+  setGeneRange,
+  setLook,
   setStepValue,
   shapePlacement,
+  stepLook,
   stepsOf,
   stepValues,
+  toRgb,
   usePart,
   wrapStep,
   type BuildResult,
   type CheckResult,
   type LaidShape,
+  type LookProperty,
+  type LookValue,
   type Placement,
   type Placing,
   type Press,
@@ -90,6 +98,8 @@ const START: TurtleAt = {
   ],
   size: [1, 1, 1],
   shape: "ball",
+  colour: { type: "colour", h: 0, s: 0, v: 1, a: 1 },
+  shine: 0,
 };
 
 const icon = (d: string) =>
@@ -176,6 +186,9 @@ export class BuildView {
   private built: BuildResult | undefined;
   private steps: Steps | undefined;
   private placing: Placing = "aside";
+  /** The next step clicked is chosen together with the chosen one, as Shift+click does. */
+  private several = false;
+  private readonly severalButton = document.createElement("button");
   private mode: HandleMode = "stretch";
   private readonly modeButtons = new Map<HandleMode, HTMLButtonElement>();
   /** A handle is being dragged: the changes it has made so far are one step for Undo. */
@@ -280,6 +293,14 @@ export class BuildView {
     const head = document.createElement("div");
     head.className = "steps-head";
     head.innerHTML = `<b>Steps</b><span>what the turtle does, in order</span>`;
+    this.severalButton.type = "button";
+    this.severalButton.className = "ibtn several";
+    this.severalButton.textContent = "Choose several";
+    this.severalButton.title =
+      "Switch on, then click another step: every step from the chosen one to that one is chosen";
+    this.severalButton.setAttribute("aria-pressed", "false");
+    this.severalButton.addEventListener("click", () => this.setSeveral(!this.several));
+    head.append(this.severalButton);
     this.list.className = "steps-list";
     this.note.className = "steps-note hint";
     const keep = document.createElement("label");
@@ -398,15 +419,29 @@ export class BuildView {
     const at = this.standing();
     if (!this.program || at === undefined || !this.held) return;
     const change = placeShape(this.program, at, placement);
-    const first = !this.dragged;
+    let first = !this.dragged;
     this.dragged = !done;
-    if (!change || change.edits.every((e) => this.textAt(e.span) === e.text)) {
-      // Let go without a change left to write: the list catches up with the code.
-      if (done) this.hooks.apply({ edits: [], at });
-      return;
+    let wrote = false;
+    if (change && !change.edits.every((e) => this.textAt(e.span) === e.text)) {
+      this.at = change.at;
+      this.hooks.apply(change, first ? "first" : "later");
+      first = false;
+      wrote = true;
     }
-    this.at = change.at;
-    this.hooks.apply(change, first ? "first" : "later");
+    if (!done) return;
+    // A shape slid off the turtle becomes a side branch, to build on from where it is.
+    const now = this.standing();
+    const slid =
+      this.mode === "slide" && this.program && now !== undefined
+        ? branchSlid(this.program, now)
+        : undefined;
+    if (slid) {
+      this.at = slid.at;
+      this.hooks.apply(slid, first ? "first" : "later");
+    } else if (!wrote) {
+      // Let go without a change left to write: the list catches up with the code.
+      this.hooks.apply({ edits: [], at });
+    }
   }
 
   private textAt(span: { start: number; end: number }): string {
@@ -443,11 +478,11 @@ export class BuildView {
     this.partsTray.replaceChildren();
     this.drawDetails(at);
     for (const p of this.steps?.parts ?? []) {
-      // A part that needs values can't be used with one click.
-      if (p.params > 0) continue;
       const b = this.button(
         `${icon("M12 3l8 4.5v9L12 21l-8-4.5v-9zM12 12l8-4.5M12 12v9M12 12L4 7.5")}<span class="label"></span>`,
-        `Use your part ${p.name} where the turtle stands`,
+        p.params > 0
+          ? `Use your part ${p.name} where the turtle stands. Its values start at 1: click its step to change them`
+          : `Use your part ${p.name} where the turtle stands`,
         () => this.use(p.name),
       );
       b.querySelector("span")!.textContent = p.name;
@@ -483,7 +518,9 @@ export class BuildView {
       more.textContent = detail;
       b.append(dot, name, more);
       b.title = "Put the turtle here: new steps go in after this one";
-      b.addEventListener("click", (e) => (e.shiftKey ? this.extend(to) : this.stand(to)));
+      b.addEventListener("click", (e) =>
+        e.shiftKey || this.several ? this.extend(to) : this.stand(to),
+      );
       this.list.append(b);
     };
     const rows = (steps: readonly Step[], depth: number) => {
@@ -520,6 +557,7 @@ export class BuildView {
     }
     this.at = change.at;
     this.from = undefined;
+    this.setSeveral(false);
     this.hooks.apply(change);
   }
 
@@ -543,6 +581,11 @@ export class BuildView {
     };
     if (!this.steps) return undefined;
     return within(this.steps.main) ?? this.steps.parts.map((p) => within(p.steps)).find((l) => l);
+  }
+
+  private setSeveral(on: boolean): void {
+    this.several = on;
+    this.severalButton.setAttribute("aria-pressed", String(on));
   }
 
   /** Chooses every step from the chosen one to this one, when they're in one list. */
@@ -667,16 +710,131 @@ export class BuildView {
         row.append(gene);
       }
       box.append(row);
-      if (v.gene) {
-        const more = document.createElement("p");
-        more.className = "hint step-gene";
-        more.textContent = v.range
-          ? `Gene ${v.gene} · can go from ${v.range[0]} to ${v.range[1]}`
-          : `Gene ${v.gene}`;
-        box.append(more);
-      }
+      if (v.gene) box.append(this.geneRange(program, step.at, v.gene, v.range));
     }
     say("Switch gene on for a number, and mutating, breeding and morphing may change it.");
+    this.drawLook(box, program, step);
+  }
+
+  /** A gene's name and its range, which can be changed. */
+  private geneRange(
+    program: CheckResult,
+    at: number,
+    gene: string,
+    range: [number, number] | undefined,
+  ): HTMLElement {
+    const more = document.createElement("div");
+    more.className = "hint step-gene";
+    if (!range) {
+      more.textContent = `Gene ${gene}`;
+      return more;
+    }
+    const end = (n: number, label: string) => {
+      const input = document.createElement("input");
+      input.type = "number";
+      input.step = "any";
+      input.value = String(n);
+      input.setAttribute("aria-label", label);
+      input.title = label;
+      return input;
+    };
+    const from = end(range[0], `The least ${gene} can be`);
+    const to = end(range[1], `The most ${gene} can be`);
+    const changed = () => {
+      const [a, b] = [Number(from.value), Number(to.value)];
+      if (from.value.trim() === "" || to.value.trim() === "") return;
+      const made = setGeneRange(program, gene, a, b);
+      if ("error" in made) {
+        this.note.textContent = made.error;
+        from.value = String(range[0]);
+        to.value = String(range[1]);
+        return;
+      }
+      // The turtle stays at the step: the gene's line is above it, so the step moves along.
+      const by = made.edits
+        .filter((e) => e.span.end <= at)
+        .reduce((sum, e) => sum + e.text.length - (e.span.end - e.span.start), 0);
+      this.change({ edits: made.edits, at: at + by });
+    };
+    from.addEventListener("change", changed);
+    to.addEventListener("change", changed);
+    more.append(`Gene ${gene} can go from `, from, " to ", to);
+    return more;
+  }
+
+  /** The colour, shine and texture of the chosen shape. */
+  private drawLook(box: HTMLElement, program: CheckResult, step: Step): void {
+    const look = stepLook(program, step.at, step.span);
+    const turtle = this.built?.turtles?.get(step.at);
+    if (!look || !turtle) return;
+    const set = (property: LookProperty, text: string) =>
+      this.change(setLook(program, step.at, property, text, step.span));
+    const row = (label: string, control: HTMLElement, fixed: LookValue) => {
+      const r = document.createElement("label");
+      r.className = "step-value step-look";
+      const name = document.createElement("span");
+      name.textContent = label;
+      r.append(name);
+      if (fixed.fixed) {
+        // Set by a gene or a formula: shown as written.
+        const code = document.createElement("code");
+        code.textContent = fixed.text ?? "";
+        code.title = "Set by a gene or a formula. Change it under Genes or in the code.";
+        r.append(code);
+      } else r.append(control);
+      box.append(r);
+    };
+    const title = document.createElement("h2");
+    title.textContent = "Its look";
+    box.append(title);
+
+    const [r, g, b] = toRgb(turtle.colour);
+    const hex = (n: number) =>
+      Math.round(Math.max(0, Math.min(1, n)) * 255)
+        .toString(16)
+        .padStart(2, "0");
+    const colour = document.createElement("input");
+    colour.type = "color";
+    colour.value = `#${hex(r)}${hex(g)}${hex(b)}`;
+    colour.title = "Pick this shape's colour";
+    colour.addEventListener("change", () => set("colour", colour.value));
+    row("Colour", colour, look.colour);
+
+    const shine = document.createElement("input");
+    shine.type = "range";
+    shine.min = "0";
+    shine.max = "1";
+    shine.step = "0.05";
+    shine.value = String(turtle.shine);
+    shine.title = "How shiny this shape is: dull on the left, glossy on the right";
+    shine.addEventListener("change", () => set("shine", shine.value));
+    row("Shine", shine, look.shine);
+
+    const texture = document.createElement("select");
+    texture.title = "A pattern drawn on this shape, in its colour";
+    const kinds = ["none", ...PATTERN_KINDS];
+    const current = look.texture.kind ?? "none";
+    for (const kind of kinds.includes(current) ? kinds : [...kinds, current]) {
+      const o = document.createElement("option");
+      o.value = kind;
+      o.textContent = kind === "none" ? "No pattern" : kind.charAt(0).toUpperCase() + kind.slice(1);
+      o.selected = kind === current;
+      texture.append(o);
+    }
+    texture.addEventListener("change", () =>
+      set(
+        "texture",
+        texture.value === "none"
+          ? "none"
+          : `pattern(${texture.value}, ${Math.round(turtle.colour.h)}, 1)`,
+      ),
+    );
+    row("Pattern", texture, look.texture);
+    const p = document.createElement("p");
+    p.className = "hint";
+    p.textContent =
+      "Like the shape itself, a look stays for the shapes laid after this one, until one of them sets its own.";
+    box.append(p);
   }
 
   private async switchGene(at: number, key: string, on: boolean): Promise<void> {

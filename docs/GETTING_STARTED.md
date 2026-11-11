@@ -7,7 +7,7 @@ creature with genes and parts. The full rules are in [the language](LANGUAGE.md)
 
 ## The app
 
-The app has six modes, down the left (along the bottom on a phone). The creature fills the middle,
+The app has seven modes, down the left (along the bottom on a phone). The creature fills the middle,
 and each mode's tools float in a bar under it:
 
 - **View** shows the creature, with its code beside it (**Code**, under the modes, shows and hides
@@ -15,6 +15,8 @@ and each mode's tools float in a bar under it:
   a slider for every gene, to try other values. On a phone, pull up the sheet under the creature
   for the genes, the code and the blocks. On a computer, the bar under the creature has shortcuts
   to **Morph**, **Dance**, **Breed** and **Picture**.
+- **Build** makes a creature by hand: you steer the turtle, lay shapes and pull them into shape,
+  and the code is written for you ([Building by hand](#building-by-hand)).
 - **Morph** blends a creature into its variants and back, in a loop.
 - **Dance** moves the creature to music: a music file, a web address, the microphone or another
   browser tab. A song pauses when you leave Dance, and carries on when you come back.
@@ -150,6 +152,62 @@ The app can write variants for you too:
 Creatures can also read the music directly: `music.bass`, `music.level` and the others run from 0
 to 1 as the music plays, and `time` counts the seconds. For example, `grow 1 + 0.2 * music.bass`
 makes everything swell with the bass.
+
+## Building by hand
+
+**Build** makes a creature without typing. The turtle is the yellow arrow on the creature, and
+shapes are laid where it stands. Everything you do is written into the code as you go, so you can
+watch the code grow, or change it by hand and carry on building.
+
+- **Lay a shape:** click **Ball**, **Cube**, **Cone**, **Tube**, **Ring** or **Donut** in the bar
+  under the creature.
+- **Move the turtle:** the pad has Forward and Back, Turn left and right, Tip up and down, Roll,
+  and Bigger and Smaller. The arrow keys do the same (with Shift, they tip and roll). Pressing a
+  button again makes the same step longer; it doesn't add another.
+- **Reshape a shape:** click it, then drag its handles. **Stretch**, **Turn** and **Slide** in the
+  bar choose what the handles do. Only that shape changes: the turtle stays where it is. A shape
+  slid off the turtle becomes a side branch, to build on from there.
+- **Steps:** the list beside the creature shows what the turtle does, in order. Click a step to
+  put the turtle there. What you build next starts from that spot, and what came after it stays
+  where it is. **Go back** on the pad puts the turtle at the shape laid before.
+- **Group steps:** **Make a branch**, **Mirror it**, **Repeat it** and **Make a part** work on the
+  chosen step. Shift+click another step (or **Choose several**) to take in all the steps between.
+  A part you make sits in the bar beside the shapes, to use again.
+- **Chosen step:** the panel on the right has the chosen step's numbers, and a shape's colour,
+  shine and pattern. Switch **gene** on beside a number and it becomes a gene, with a name and a
+  range you can change.
+- **Undo** and **Redo** are in the bar, and Ctrl+Z works too: one press takes back one thing you
+  did.
+
+This is what Build writes for a body, a head and two ears:
+
+```
+creature Critter
+
+lay { grow 3 }
+pitch -45
+forward 2
+colour #ffb347
+lay { grow 1.6 }
+shape cone
+symmetric x {
+  ear
+}
+
+part ear {
+  gene long = 1 in 0.5..2
+  move (0.6, 0.7, 0)
+  lay { grow (0.5, 0.5, long) }
+}
+```
+
+- The first `lay` is a ball stretched to three times its size with the **Stretch** handles.
+- `pitch -45` and `forward 2` are three presses of **Tip up** and four of **Forward**.
+- `colour #ffb347` is the head's colour, picked under **Chosen step**. It stays for the shapes laid
+  after it, here the ears, until one sets its own.
+- `symmetric x` is **Mirror it**, and `part ear` is **Make a part** with the name `ear`.
+- `gene long` is the gene switch beside the ear's **Long** number. In the gene panel it is
+  `ear.long`.
 
 ## Blocks
 

@@ -2965,3 +2965,57 @@ dialog.ask textarea:focus {
     height: 44px;
   }
 }
+
+/* Choosing several steps, a gene's range, and a shape's look. */
+.steps-head .several {
+  height: 28px;
+  margin-left: auto;
+  padding: 0 10px;
+  border-color: var(--line-strong);
+  font-size: 0.86em;
+}
+
+.step-gene input {
+  width: 64px;
+  padding: 2px 6px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  font-family: var(--mono);
+}
+
+#step-details h2 {
+  margin-top: 16px;
+}
+
+.step-look span {
+  flex: 1;
+}
+
+.step-look input[type="color"] {
+  width: 44px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: none;
+}
+
+.step-look input[type="range"] {
+  width: 130px;
+  padding: 0;
+  border: none;
+}
+
+.step-look select {
+  max-width: 150px;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.step-look code {
+  color: var(--muted);
+  font-family: var(--mono);
+}

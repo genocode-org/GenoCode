@@ -2,7 +2,8 @@
 // shape where the turtle stands, steering the turtle, taking a step out. Each change is a small
 // edit to the text, so the code and the editor stay two views of one creature.
 
-import type { Block, CommandName, Expr, GeneDecl, Lay, PartDecl, Stmt } from "./ast.js";
+import type { Block, CommandName, Expr, GeneDecl, Lay, Material, PartDecl, Stmt } from "./ast.js";
+import { NAMED_COLOURS } from "./colour.js";
 import type { GeneInfo } from "./genes.js";
 import { check, type CheckResult } from "./checker.js";
 import type { Span } from "./source.js";
@@ -147,13 +148,17 @@ function listOf(items: readonly Stmt[], text: string, tracking: Tracking): Step[
   for (let i = 0; i < items.length; i++) {
     const s = items[i]!;
     if (DECLARATIONS.has(s.kind)) continue;
-    const next = items[i + 1];
-    // A `shape` line just above a `lay` is part of that step.
-    if (s.kind === "Material" && s.property === "shape" && next?.kind === "Lay") {
-      tracking.shape = shapeWritten(s.value);
+    // The `shape`, `colour` and other look lines just above a `lay` are part of that step.
+    let j = i;
+    while (items[j]?.kind === "Material") j++;
+    const next = items[j];
+    if (j > i && next?.kind === "Lay") {
+      for (const m of items.slice(i, j)) {
+        if (m.kind === "Material" && m.property === "shape") tracking.shape = shapeWritten(m.value);
+      }
       const lay = stepOf(next, text, tracking);
       steps.push({ ...lay, span: { start: s.span.start, end: lay.span.end } });
-      i++;
+      i = j;
       continue;
     }
     steps.push(stepOf(s, text, tracking));
@@ -220,11 +225,7 @@ function stepOf(s: Stmt, text: string, tracking: Tracking): Step {
         tracking.shape = shapeWritten(s.value);
         return step("shape", "Shape", `${written(s.value)} from here on`);
       }
-      return step(
-        "code",
-        capital(s.property === "colour" ? "colour" : s.property),
-        written(s.value),
-      );
+      return step("code", capital(s.property), `${written(s.value)} from here on`);
     case "Lay": {
       const label = tracking.shape === undefined ? "Shape" : capital(tracking.shape);
       return step("lay", label, s.block ? "reshaped" : "");
@@ -554,14 +555,11 @@ export function removeStep(
   span?: Span,
   last?: number,
 ): StepChange | undefined {
-  const found = find(program.file.items, at);
   const it = stepText(program, at, span, last);
-  if (!found || !it) return undefined;
-  // A `shape` line that goes with it is the statement just above: the step before is above that.
-  const above = it.from < startOf(it.s) ? { ...found, index: found.index - 1 } : found;
+  if (!it) return undefined;
   return {
     edits: [removal(program.text, { start: it.from, end: it.to })],
-    at: before(above),
+    at: before(it.first),
   };
 }
 
@@ -694,19 +692,21 @@ function stepText(
   at: number,
   span: Span | undefined,
   last?: number,
-): { s: Stmt; from: number; to: number; several: boolean } | undefined {
+): { s: Stmt; from: number; to: number; several: boolean; first: Found } | undefined {
   const found = find(program.file.items, at);
   const s = found?.items[found.index];
   if (!found || !s) return undefined;
-  // A `shape` line that goes with a lay is the statement just above it.
-  const above = span && span.start < s.span.start ? found.items[found.index - 1] : undefined;
-  const from = startOf(above ?? s);
-  if (last === undefined || last === at) return { s, from, to: endOf(s), several: false };
+  // The look lines that go with a lay are the statements just above it.
+  let index = span ? found.items.findIndex((x) => x.span.start === span.start) : found.index;
+  if (index < 0 || index > found.index) index = found.index;
+  const first = { ...found, index };
+  const from = startOf(found.items[index]!);
+  if (last === undefined || last === at) return { s, from, to: endOf(s), several: false, first };
   const end = found.items.findIndex((x) => x.span.start === last);
   if (end < found.index) return undefined;
-  const run = found.items.slice(found.index, end + 1);
+  const run = found.items.slice(index, end + 1);
   if (!run.every(runs)) return undefined;
-  return { s, from, to: endOf(found.items[end]!), several: true };
+  return { s, from, to: endOf(found.items[end]!), several: true, first };
 }
 
 /**
@@ -797,8 +797,11 @@ export function usePart(
   name: string,
   placing: Placing = "aside",
 ): StepChange | undefined {
+  // A part that takes values starts with 1 for each, to be changed afterwards.
+  const params = program.parts.get(name)?.params.length ?? 0;
+  const call = params > 0 ? `${name}(${Array(params).fill("1").join(", ")})` : name;
   // A part leaves the turtle where it ends, so by itself it would move what's built after it.
-  const lines = placing === "aside" ? ["branch {", `  ${name}`, "}"] : [name];
+  const lines = placing === "aside" ? ["branch {", `  ${call}`, "}"] : [call];
   return insert(program, at, lines, 0, placing);
 }
 
@@ -1056,6 +1059,14 @@ function slotsAt(program: CheckResult, at: number): { s: Stmt; slots: Slot[] } |
   if (s.kind === "Repeat") {
     return { s, slots: [{ ...slot(program, "n", "How many times", s.count), whole: true }] };
   }
+  if (s.kind === "PartCall") {
+    // The values a part is used with, under the names the part gives them.
+    const params = program.parts.get(s.name)?.params ?? [];
+    return {
+      s,
+      slots: s.args.map((a, i) => slot(program, `a${i}`, params[i]?.name ?? `Value ${i + 1}`, a)),
+    };
+  }
   if (s.kind !== "Command") return { s, slots: [] };
   const v = s.value;
   switch (s.command) {
@@ -1167,7 +1178,8 @@ function partAround(program: CheckResult, at: number): PartDecl | undefined {
 /** A name to offer for a gene made from one of a step's numbers: one that can be used. */
 export function geneNameFor(program: CheckResult, at: number, key: string): string {
   const which = slotsAt(program, at)?.slots.find((x) => x.key === key);
-  const base = GENE_NAMES[which?.label ?? ""] ?? "amount";
+  const label = which?.label ?? "";
+  const base = GENE_NAMES[label] ?? (/^[\p{L}_][\p{L}\p{N}_]*$/u.test(label) ? label : "amount");
   for (let i = 1; i < 50; i++) {
     const name = i === 1 ? base : `${base}_${i}`;
     if (!("error" in makeGene(program, at, key, name))) return name;
@@ -1264,4 +1276,189 @@ export function dropGene(program: CheckResult, at: number, key: string): StepCha
   const both = [gone, plain];
   const edits = check(applyEdits(program.text, both)).ok ? both : [plain];
   return { edits, at: shifted(at, edits) };
+}
+
+// ---------- a gene's range ----------
+
+/** Gives a number gene a new range. A value left outside it moves to the nearest end. */
+export function setGeneRange(
+  program: CheckResult,
+  fullName: string,
+  min: number,
+  max: number,
+): StepChange | { error: string } {
+  const g = program.genes.find((x) => x.fullName === fullName);
+  const decl = g?.decl;
+  if (!g || !decl || decl.range?.kind !== "Range" || typeof g.value !== "number") {
+    return { error: "This gene has no range of numbers to change." };
+  }
+  if (!(min < max)) return { error: "The range's first number must be less than its second." };
+  const edits: TextEdit[] = [
+    { span: decl.range.min.span, text: numberText(min) },
+    { span: decl.range.max.span, text: numberText(max) },
+  ];
+  const value = Math.min(max, Math.max(min, g.value));
+  if (value !== g.value) edits.push({ span: decl.value.span, text: numberText(value) });
+  const made = check(applyEdits(program.text, edits));
+  if (!made.ok) {
+    const error = made.diagnostics.find((d) => d.severity === "error")?.message;
+    return { error: error ?? "The gene can't have this range." };
+  }
+  return { edits, at: undefined };
+}
+
+// ---------- a slid shape ----------
+
+/**
+ * A shape slid off the turtle becomes a side branch: the `move` in the block of the `lay` at `at`
+ * goes into a `branch` round the lay, so more can be built on from where the shape is. A shape
+ * already in such a branch has the move added to the branch's own. Undefined when the lay has no
+ * move to take out.
+ */
+export function branchSlid(program: CheckResult, at: number): StepChange | undefined {
+  const found = find(program.file.items, at);
+  const lay = found?.items[found.index];
+  if (!found || lay?.kind !== "Lay") return undefined;
+  const slots = laySlots(program, lay);
+  if (!slots) return undefined;
+  const xyz = ["x", "y", "z"].map((k) => slots.get(k)!);
+  if (xyz.every((x) => x.text === "0")) return undefined;
+  const { text } = program;
+  const texts = new Map([...slots].map(([k, v]) => [k, v.text]));
+  for (const k of ["x", "y", "z"]) texts.set(k, "0");
+  const indent = indentAt(text, lay.span.start);
+
+  // Already slid: the branch holds just its move and this lay.
+  const parent = found.parent;
+  const inside = parent?.kind === "Branch" ? parent.block.items.filter(runs) : [];
+  const first = inside[0];
+  if (
+    inside.length === 2 &&
+    inside[1] === lay &&
+    first?.kind === "Command" &&
+    first.command === "move"
+  ) {
+    const was = plainVector(first.value);
+    if (was && xyz.every((x) => x.gene === undefined)) {
+      const sum = was.map((n, i) => numberText(n + xyz[i]!.value!));
+      const edits: TextEdit[] = [
+        { span: first.value.span, text: `(${sum.join(", ")})` },
+        { span: lay.span, text: layCode(texts, indent) },
+      ];
+      return { edits, at: shifted(at, edits) };
+    }
+  }
+
+  const head = `branch {\n${indent}  move (${xyz.map((x) => x.text).join(", ")})\n${indent}  `;
+  const code = `${head}${layCode(texts, `${indent}  `)}\n${indent}}`;
+  return { edits: [{ span: lay.span, text: code }], at: lay.span.start + head.length };
+}
+
+// ---------- a shape's look ----------
+
+/** One thing about a shape's look, as it's set on the lines just above its `lay`. */
+export interface LookValue {
+  /** As written, when a line sets it. */
+  text: string | undefined;
+  /** Set by a gene or a formula: changed there, not by hand here. */
+  fixed: boolean;
+}
+
+/** The look of the shape a `lay` lays: what the lines just above it set. */
+export interface StepLook {
+  colour: LookValue;
+  shine: LookValue & { value?: number };
+  /** `kind` is the pattern's kind, or `none`, when the line says so plainly. */
+  texture: LookValue & { kind?: string };
+}
+
+export type LookProperty = "colour" | "shine" | "texture";
+
+/** The look lines just above the lay at `at`, from the step's first line on. */
+function lookLines(program: CheckResult, at: number, span: Span | undefined): Material[] {
+  const it = stepText(program, at, span);
+  if (!it || it.s.kind !== "Lay") return [];
+  const found = find(program.file.items, at)!;
+  return found.items
+    .slice(it.first.index, found.index)
+    .filter((x): x is Material => x.kind === "Material");
+}
+
+const calls = (e: Expr, ...names: string[]): e is Expr & { kind: "Call" } =>
+  e.kind === "Call" && e.callee.kind === "Name" && names.includes(e.callee.name);
+
+/** A colour written out: a hex colour, a colour's name, or `hsv`/`rgb` of plain numbers. */
+function plainColour(program: CheckResult, e: Expr): boolean {
+  if (e.kind === "Hex") return true;
+  if (e.kind === "Name") {
+    return (
+      NAMED_COLOURS.has(e.name) && !program.references.some((r) => r.span.start === e.span.start)
+    );
+  }
+  return calls(e, "hsv", "rgb") && e.args.every((a) => plainNumber(a) !== undefined);
+}
+
+/** The look of the shape laid by the lay at `at`. Undefined when the step isn't a lay. */
+export function stepLook(program: CheckResult, at: number, span?: Span): StepLook | undefined {
+  if (!findLay(program, at)) return undefined;
+  const lines = lookLines(program, at, span);
+  const written = (e: Expr) => program.text.slice(e.span.start, e.span.end);
+  const line = (property: Material["property"]) =>
+    [...lines].reverse().find((m) => m.property === property);
+  const colour = line("colour");
+  const shine = line("shine");
+  const texture = line("texture");
+  const n = shine && plainNumber(shine.value);
+  const t = texture?.value;
+  const kind =
+    t === undefined
+      ? undefined
+      : t.kind === "Name" && t.name === "none"
+        ? "none"
+        : calls(t, "pattern") && t.args[0]?.kind === "Name" && t.args.length === 3
+          ? t.args[0].name
+          : undefined;
+  return {
+    colour: {
+      text: colour && written(colour.value),
+      fixed: colour !== undefined && !plainColour(program, colour.value),
+    },
+    shine: {
+      text: shine && written(shine.value),
+      fixed: shine !== undefined && n === undefined,
+      ...(n === undefined ? {} : { value: n }),
+    },
+    texture: {
+      text: t && written(t),
+      fixed: t !== undefined && kind === undefined,
+      ...(kind === undefined ? {} : { kind }),
+    },
+  };
+}
+
+/**
+ * Sets the colour, shine or texture of the shape laid at `at`, with `text` as it's written in
+ * code (`#ff8800`, `0.5`, `pattern(marble, 30, 1)`): on the line just above the lay that sets it,
+ * or on a new one. Like the shape, it stays for the shapes laid after, until it's set again.
+ */
+export function setLook(
+  program: CheckResult,
+  at: number,
+  property: LookProperty,
+  text: string,
+  span?: Span,
+): StepChange | undefined {
+  const lay = findLay(program, at);
+  const it = stepText(program, at, span);
+  if (!lay || !it) return undefined;
+  const line = lookLines(program, at, span)
+    .reverse()
+    .find((m) => m.property === property);
+  const edit: TextEdit = line
+    ? { span: line.value.span, text }
+    : {
+        span: { start: it.from, end: it.from },
+        text: `${property} ${text}\n${indentAt(program.text, lay.span.start)}`,
+      };
+  return { edits: [edit], at: shifted(at, [edit]) };
 }

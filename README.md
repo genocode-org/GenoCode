@@ -60,7 +60,7 @@ browsers, a file opened from disk is watched too, so you can edit it in any edit
 changes (until you edit it in the app). **Save** keeps a creature in the browser, and
 **Download…** writes it as a `.genie` file.
 
-The creature fills the window. The six modes sit in a rail on the left (tabs along the bottom on a
+The creature fills the window. The seven modes sit in a rail on the left (tabs along the bottom on a
 phone), each mode's tools float in a bar under the creature, and on a phone a sheet slides up with
 the genes, the code and the blocks:
 
@@ -70,6 +70,10 @@ the genes, the code and the blocks:
   creatures by dragging. Each gene has a slider, colour picker or menu in the **Genes** panel;
   creatures that react to time or music get sliders for those under **Try inputs**. Lock a gene
   (🔓) to keep it fixed while breeding. **Picture** saves the view as a PNG.
+- **Build** makes a creature by hand: steer the turtle with a pad of buttons or the arrow keys, lay
+  shapes, and drag handles to stretch, turn and slide them. Steps can be made a branch, mirrored,
+  repeated or named as a part, and any number can be switched to a gene. The code is written as
+  you go.
 - **Breed** shows a grid of variations. Click creatures to choose them as parents, then **Mutate**
   or **Breed**; **Back** returns to the previous generation, and double-clicking one opens it.
 - **Morph** blends the creature through its variants, or the creatures chosen in the grid, in a

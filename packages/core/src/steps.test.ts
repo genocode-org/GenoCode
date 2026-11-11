@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { check } from "./checker.js";
 import { build } from "./interpreter.js";
 import {
+  branchSlid,
   dropGene,
   geneNameFor,
   layShape,
@@ -10,8 +11,11 @@ import {
   placeShape,
   press,
   removeStep,
+  setGeneRange,
+  setLook,
   setStepValue,
   shapePlacement,
+  stepLook,
   stepsOf,
   stepValues,
   usePart,
@@ -432,5 +436,117 @@ describe("several steps together", () => {
     const a = after(text, removeStep(p, first.at, first.span, last.at));
     expect(a.text).toBe("creature C\nlay\nforward 1\n");
     expect(a.line).toBe("lay");
+  });
+});
+
+describe("a shape's look", () => {
+  it("takes the look lines above a lay into its step", () => {
+    const text = "creature C\ncolour red\nshape cone\nshine 0.5\nlay\nlay\n";
+    const p = check(text);
+    const steps = stepsOf(p).main;
+    expect(steps.map((s) => s.label)).toEqual(["Cone", "Cone"]);
+    expect(p.text.slice(steps[0]!.span.start, steps[0]!.span.end)).toBe(
+      "colour red\nshape cone\nshine 0.5\nlay",
+    );
+    expect(stepLook(p, steps[0]!.at, steps[0]!.span)).toEqual({
+      colour: { text: "red", fixed: false },
+      shine: { text: "0.5", fixed: false, value: 0.5 },
+      texture: { text: undefined, fixed: false },
+    });
+    // The second lay has no lines of its own.
+    expect(stepLook(p, steps[1]!.at, steps[1]!.span)!.colour.text).toBeUndefined();
+    // The whole step goes when it's taken out.
+    expect(after(text, removeStep(p, steps[0]!.at, steps[0]!.span)).text).toBe("creature C\nlay\n");
+  });
+
+  it("sets a colour on a new line, then changes that line", () => {
+    const text = "creature C\nlay\nshape cone\nlay\n";
+    const p = check(text);
+    const cone = stepsOf(p).main[1]!;
+    const a = after(text, setLook(p, cone.at, "colour", "#ff8800", cone.span));
+    expect(a.text).toBe("creature C\nlay\ncolour #ff8800\nshape cone\nlay\n");
+    expect(a.line).toBe("lay");
+    const p2 = check(a.text);
+    const again = stepsOf(p2).main[1]!;
+    const b = after(a.text, setLook(p2, again.at, "colour", "#00ff00", again.span));
+    expect(b.text).toBe("creature C\nlay\ncolour #00ff00\nshape cone\nlay\n");
+    const shapes = build(check(b.text)).shapes;
+    expect(shapes[0]!.colour.s).toBe(0);
+    expect(shapes[1]!.colour.s).toBe(1);
+  });
+
+  it("sets shine and a texture, and knows a gene's colour is the gene's", () => {
+    const text =
+      "creature C\ngene skin = hsv(10, 1, 1) in hsv(0, 0.5, 0.5)..hsv(40, 1, 1)\ncolour skin\nlay\n";
+    const p = check(text);
+    const step = stepsOf(p).main[0]!;
+    expect(stepLook(p, step.at, step.span)!.colour).toEqual({ text: "skin", fixed: true });
+    const a = after(text, setLook(p, step.at, "shine", "0.6", step.span));
+    const p2 = check(a.text);
+    const s2 = stepsOf(p2).main[0]!;
+    const b = after(a.text, setLook(p2, s2.at, "texture", "pattern(marble, 10, 1)", s2.span));
+    const p3 = check(b.text);
+    const s3 = stepsOf(p3).main[0]!;
+    expect(stepLook(p3, s3.at, s3.span)).toMatchObject({
+      shine: { value: 0.6 },
+      texture: { kind: "marble", fixed: false },
+    });
+    expect(build(p3).shapes[0]!.texture).not.toBeNull();
+    const c = after(b.text, setLook(p3, s3.at, "texture", "none", s3.span));
+    expect(build(check(c.text)).shapes[0]!.texture).toBeNull();
+  });
+});
+
+describe("a slid shape", () => {
+  it("becomes a side branch, and slides on from there", () => {
+    const text = "creature C\nlay\nshape cone\nlay { move (1, 0.5, 0); grow 2 }\n";
+    const p = check(text);
+    const a = after(text, branchSlid(p, atLine(text, "lay {")));
+    expect(a.text).toBe(
+      "creature C\nlay\nshape cone\nbranch {\n  move (1, 0.5, 0)\n  lay { grow 2 }\n}\n",
+    );
+    expect(a.line).toBe("lay { grow 2 }");
+    expect(build(check(a.text)).shapes[1]!.matrix).toEqual(build(p).shapes[1]!.matrix);
+    // Slid again: the branch's own move takes it.
+    const again = a.text.replace("lay { grow 2 }", "lay { move (0, 0, 2); grow 2 }");
+    const b = after(again, branchSlid(check(again), atLine(again, "lay {")));
+    expect(b.text).toContain("branch {\n  move (1, 0.5, 2)\n  lay { grow 2 }\n}");
+    expect(b.line).toBe("lay { grow 2 }");
+  });
+
+  it("is left alone when it hasn't moved", () => {
+    const text = "creature C\nlay { grow 2 }\n";
+    expect(branchSlid(check(text), atLine(text, "lay"))).toBeUndefined();
+  });
+});
+
+describe("parts with values", () => {
+  it("are used with 1 for each value, which then show as the step's numbers", () => {
+    const text =
+      "creature C\nlay\n\npart leg(reach, bend) {\n  pitch bend\n  forward reach\n  lay\n}\n";
+    const p = check(text);
+    const a = after(text, usePart(p, atLine(text, "lay"), "leg"));
+    expect(a.text).toContain("lay\nbranch {\n  leg(1, 1)\n}\n");
+    const p2 = check(a.text);
+    const at = atLine(a.text, "leg(1");
+    expect(stepValues(p2, at).map((v) => [v.label, v.value])).toEqual([
+      ["reach", 1],
+      ["bend", 1],
+    ]);
+    expect(after(a.text, setStepValue(p2, at, "a1", 30)).text).toContain("leg(1, 30)");
+  });
+});
+
+describe("a gene's range", () => {
+  it("is changed, keeping the value inside it", () => {
+    const text = "creature C\ngene reach = 2 in 1..4\nforward reach\n";
+    const p = check(text);
+    expect(after(text, setGeneRange(p, "reach", 0.5, 8) as StepChange).text).toContain(
+      "gene reach = 2 in 0.5..8",
+    );
+    expect(after(text, setGeneRange(p, "reach", 3, 6) as StepChange).text).toContain(
+      "gene reach = 3 in 3..6",
+    );
+    expect(setGeneRange(p, "reach", 5, 5)).toHaveProperty("error");
   });
 });

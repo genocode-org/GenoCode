@@ -183,8 +183,10 @@ export interface TurtleAt {
   position: [number, number, number];
   axes: [[number, number, number], [number, number, number], [number, number, number]];
   size: [number, number, number];
-  /** The shape it would lay. */
+  /** The shape it would lay, and the colour and shine it would have. */
   shape: ShapeName;
+  colour: Colour;
+  shine: number;
 }
 
 export interface BackgroundResult {
@@ -733,6 +735,8 @@ class Run {
       axes: t.ax,
       size: t.size,
       shape: this.state.shape,
+      colour: this.state.colour,
+      shine: this.state.shine,
     });
   }
 
