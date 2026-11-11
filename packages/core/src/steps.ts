@@ -2,7 +2,8 @@
 // shape where the turtle stands, steering the turtle, taking a step out. Each change is a small
 // edit to the text, so the code and the editor stay two views of one creature.
 
-import type { Block, CommandName, Expr, Lay, PartDecl, Stmt } from "./ast.js";
+import type { Block, CommandName, Expr, GeneDecl, Lay, PartDecl, Stmt } from "./ast.js";
+import type { GeneInfo } from "./genes.js";
 import { check, type CheckResult } from "./checker.js";
 import type { Span } from "./source.js";
 import { applyEdits, type TextEdit } from "./symbols.js";
@@ -591,7 +592,7 @@ function plainVector(e: Expr): V3 | undefined {
  * when that can't be changed by hand: the block has more in it than moves, turns and growing
  * written with plain numbers, or it mirrors the shape.
  */
-export function shapePlacement(program: CheckResult, at: number): Placement | undefined {
+function plainPlacement(program: CheckResult, at: number): Placement | undefined {
   const lay = findLay(program, at);
   if (!lay) return undefined;
   const f = newFrame();
@@ -638,42 +639,6 @@ export function turnsOf(axes: Placement["axes"]): { yaw: number; pitch: number; 
   }
   // Pointing straight up or down, yaw and roll turn about the same line: all of it goes to yaw.
   return { yaw: Math.atan2(-x[2], x[0]) * RAD, pitch, roll: 0 };
-}
-
-/**
- * Writes the `lay` at `at` so its shape is placed this way: `lay { move …; yaw …; pitch …; roll …;
- * grow … }`, leaving out whatever does nothing, down to a plain `lay`.
- */
-export function placeShape(
-  program: CheckResult,
-  at: number,
-  placement: Placement,
-): StepChange | undefined {
-  const lay = findLay(program, at);
-  if (!lay) return undefined;
-  const near = (a: number, b: number) => Math.abs(a - b) < 0.0005;
-  const lines: string[] = [];
-  const p = placement.position;
-  if (!p.every((n) => near(n, 0))) lines.push(`move (${p.map(numberText).join(", ")})`);
-  const turns = turnsOf(placement.axes);
-  for (const name of ["yaw", "pitch", "roll"] as const) {
-    const degrees = Math.round(turns[name] * 10) / 10;
-    if (degrees !== 0) lines.push(`${name} ${numberText(degrees)}`);
-  }
-  const s = placement.size;
-  if (near(s[0], s[1]) && near(s[1], s[2])) {
-    if (!near(s[0], 1)) lines.push(`grow ${numberText(s[0])}`);
-  } else lines.push(`grow (${s.map(numberText).join(", ")})`);
-  let code = "lay";
-  if (lines.length > 0) {
-    const indent = indentAt(program.text, lay.span.start);
-    const one = `lay { ${lines.join("; ")} }`;
-    code =
-      indent.length + one.length <= 100
-        ? one
-        : `lay {\n${lines.map((l) => `${indent}  ${l}`).join("\n")}\n${indent}}`;
-  }
-  return { edits: [{ span: lay.span, text: code }], at };
 }
 
 // ---------- grouping steps ----------
@@ -811,4 +776,468 @@ export function usePart(
   // A part leaves the turtle where it ends, so by itself it would move what's built after it.
   const lines = placing === "aside" ? ["branch {", `  ${name}`, "}"] : [name];
   return insert(program, at, lines, 0, placing);
+}
+
+// ---------- a step's values, and genes ----------
+
+/** One number of a step, as a hands-on editor shows it. */
+export interface StepValue {
+  /** Names the value within its step. */
+  key: string;
+  /** In plain words: "How far", "Wide". */
+  label: string;
+  /** As it's written: a number, a gene's name or a formula. */
+  text: string;
+  /** What it comes to, when it's a plain number or a number gene. */
+  value?: number;
+  /** The gene it is, by full name. */
+  gene?: string;
+  /** The gene's range. */
+  range?: [number, number];
+  /** Only whole numbers make sense, as for how many times to repeat. */
+  whole?: boolean;
+}
+
+interface Slot {
+  key: string;
+  label: string;
+  text: string;
+  value: number | undefined;
+  gene: GeneInfo | undefined;
+  /** Where it's written, when it is. */
+  span: Span | undefined;
+  whole?: boolean;
+  /** A turn, in degrees. */
+  angle?: boolean;
+}
+
+/** The number gene a name stands for, if it does. */
+function geneNamed(program: CheckResult, e: Expr): GeneInfo | undefined {
+  if (e.kind !== "Name") return undefined;
+  const ref = program.references.find((r) => r.span.start === e.span.start);
+  if (!ref) return undefined;
+  return program.genes.find(
+    (g) => g.decl?.nameSpan.start === ref.declaration.start && g.kind === "number",
+  );
+}
+
+function slot(program: CheckResult, key: string, label: string, e: Expr): Slot {
+  const n = plainNumber(e);
+  if (n !== undefined) {
+    return { key, label, text: numberText(n), value: n, gene: undefined, span: e.span };
+  }
+  const gene = geneNamed(program, e);
+  const text = program.text.slice(e.span.start, e.span.end);
+  const value = gene && typeof gene.value === "number" ? gene.value : undefined;
+  return { key, label, text, value, gene, span: e.span };
+}
+
+const unwritten = (key: string, label: string, n: number): Slot => ({
+  key,
+  label,
+  text: numberText(n),
+  value: n,
+  gene: undefined,
+  span: undefined,
+});
+
+const LAY_ORDER = ["move", "yaw", "pitch", "roll", "grow"];
+const TURN_LABELS = { yaw: "Turned left", pitch: "Tipped down", roll: "Rolled right" } as const;
+
+/**
+ * A lay's nine numbers (where the shape sits on the turtle, its turns and its size), when its
+ * block is written the way `placeShape` writes it, with numbers and number genes: `lay { move
+ * (x, y, z); yaw a; pitch b; roll c; grow k }`, each at most once and in that order.
+ */
+function laySlots(program: CheckResult, lay: Lay): Map<string, Slot> | undefined {
+  const slots = new Map<string, Slot>();
+  const put = (s: Slot) => slots.set(s.key, s);
+  for (const [key, label] of [
+    ["x", "Across"],
+    ["y", "Up"],
+    ["z", "Along"],
+  ] as const) {
+    put(unwritten(key, label, 0));
+  }
+  for (const key of ["yaw", "pitch", "roll"] as const) {
+    put({ ...unwritten(key, TURN_LABELS[key], 0), angle: true });
+  }
+  for (const [key, label] of [
+    ["w", "Wide"],
+    ["h", "High"],
+    ["l", "Long"],
+  ] as const) {
+    put(unwritten(key, label, 1));
+  }
+  let last = -1;
+  for (const s of lay.block?.items ?? []) {
+    if (s.kind !== "Command") return undefined;
+    const order = LAY_ORDER.indexOf(s.command);
+    if (order <= last) return undefined;
+    last = order;
+    const v = s.value;
+    if (s.command === "move") {
+      if (v.kind !== "Vector") return undefined;
+      put(slot(program, "x", "Across", v.x));
+      put(slot(program, "y", "Up", v.y));
+      put(slot(program, "z", "Along", v.z));
+    } else if (s.command === "grow") {
+      const parts = v.kind === "Vector" ? [v.x, v.y, v.z] : [v, v, v];
+      put(slot(program, "w", "Wide", parts[0]!));
+      put(slot(program, "h", "High", parts[1]!));
+      put(slot(program, "l", "Long", parts[2]!));
+    } else {
+      const key = s.command as "yaw" | "pitch" | "roll";
+      put({ ...slot(program, key, TURN_LABELS[key], v), angle: true });
+    }
+  }
+  for (const s of slots.values()) if (s.value === undefined) return undefined;
+  return slots;
+}
+
+/** A lay written from its nine numbers' texts, leaving out whatever does nothing. */
+function layCode(texts: ReadonlyMap<string, string>, indent: string): string {
+  const t = (key: string) => texts.get(key)!;
+  const lines: string[] = [];
+  if (!["x", "y", "z"].every((k) => t(k) === "0")) {
+    lines.push(`move (${t("x")}, ${t("y")}, ${t("z")})`);
+  }
+  for (const key of ["yaw", "pitch", "roll"]) if (t(key) !== "0") lines.push(`${key} ${t(key)}`);
+  if (t("w") === t("h") && t("h") === t("l")) {
+    if (t("w") !== "1") lines.push(`grow ${t("w")}`);
+  } else lines.push(`grow (${t("w")}, ${t("h")}, ${t("l")})`);
+  if (lines.length === 0) return "lay";
+  const one = `lay { ${lines.join("; ")} }`;
+  if (indent.length + one.length <= 100) return one;
+  return `lay {\n${lines.map((l) => `${indent}  ${l}`).join("\n")}\n${indent}}`;
+}
+
+/** Where `at` is once the edits are made: edits before it move it along. */
+function shifted(at: number, edits: readonly TextEdit[]): number {
+  let by = 0;
+  for (const e of edits) {
+    if (e.span.end <= at) by += e.text.length - (e.span.end - e.span.start);
+  }
+  return at + by;
+}
+
+/** The edits that give a number gene a new value, widening its range to hold it. */
+function geneValueEdits(g: GeneInfo, n: number): TextEdit[] {
+  const decl = g.decl;
+  if (!decl) return [];
+  const edits: TextEdit[] = [{ span: decl.value.span, text: numberText(n) }];
+  if (decl.range?.kind === "Range") {
+    if (typeof g.min === "number" && n < g.min) {
+      edits.push({ span: decl.range.min.span, text: numberText(n) });
+    }
+    if (typeof g.max === "number" && n > g.max) {
+      edits.push({ span: decl.range.max.span, text: numberText(n) });
+    }
+  }
+  return edits;
+}
+
+/**
+ * How the `lay` at `at` places its shape on the turtle: what its `{ }` block comes to. Undefined
+ * when that can't be changed by hand: the block has formulas in it, or more than moves, turns and
+ * growing, or it mirrors the shape.
+ */
+export function shapePlacement(program: CheckResult, at: number): Placement | undefined {
+  const lay = findLay(program, at);
+  if (!lay) return undefined;
+  const slots = laySlots(program, lay);
+  if (!slots) return plainPlacement(program, at);
+  const n = (key: string) => slots.get(key)!.value!;
+  if (n("w") <= 0 || n("h") <= 0 || n("l") <= 0) return undefined;
+  const f = newFrame();
+  move(f, [n("x"), n("y"), n("z")]);
+  turn(f, 1, n("yaw"));
+  turn(f, 0, n("pitch"));
+  turn(f, 2, n("roll"));
+  grow(f, [n("w"), n("h"), n("l")]);
+  return { position: f.pos, axes: f.ax, size: f.size };
+}
+
+/**
+ * Writes the `lay` at `at` so its shape is placed this way: `lay { move …; yaw …; pitch …; roll …;
+ * grow … }`, leaving out whatever does nothing, down to a plain `lay`. Numbers that are genes stay
+ * genes: one that changed gets the new value written into its gene.
+ */
+export function placeShape(
+  program: CheckResult,
+  at: number,
+  placement: Placement,
+): StepChange | undefined {
+  const lay = findLay(program, at);
+  if (!lay) return undefined;
+  const turns = turnsOf(placement.axes);
+  const tenth = (n: number) => Math.round(n * 10) / 10;
+  const now = new Map<string, number>([
+    ["x", placement.position[0]],
+    ["y", placement.position[1]],
+    ["z", placement.position[2]],
+    ["yaw", tenth(turns.yaw)],
+    ["pitch", tenth(turns.pitch)],
+    ["roll", tenth(turns.roll)],
+    ["w", placement.size[0]],
+    ["h", placement.size[1]],
+    ["l", placement.size[2]],
+  ]);
+  const slots = laySlots(program, lay);
+  const texts = new Map<string, string>();
+  const edits: TextEdit[] = [];
+  for (const [key, n] of now) {
+    const was = slots?.get(key);
+    const same = was !== undefined && Math.abs(n - was.value!) <= (was.angle ? 0.05 : 0.0005);
+    texts.set(key, same ? was.text : numberText(n));
+  }
+  // A gene that changed keeps its name, and takes the new value, when every number it stands for
+  // here changed to the same one. Otherwise the numbers that changed are written out.
+  const genes = new Set([...(slots?.values() ?? [])].map((s) => s.gene).filter((g) => g));
+  for (const g of genes) {
+    const uses = [...slots!.values()].filter((s) => s.gene === g);
+    const first = now.get(uses[0]!.key)!;
+    const together = uses.every((s) => Math.abs(now.get(s.key)! - first) <= 0.0005);
+    if (!together || Math.abs(first - uses[0]!.value!) <= 0.0005) continue;
+    for (const s of uses) texts.set(s.key, s.text);
+    edits.push(...geneValueEdits(g!, first));
+  }
+  edits.push({ span: lay.span, text: layCode(texts, indentAt(program.text, lay.span.start)) });
+  return { edits, at: shifted(at, edits) };
+}
+
+/** The statement at `at` and its numbers. */
+function slotsAt(program: CheckResult, at: number): { s: Stmt; slots: Slot[] } | undefined {
+  const found = find(program.file.items, at);
+  const s = found?.items[found.index];
+  if (!s) return undefined;
+  if (s.kind === "Lay") {
+    const all = laySlots(program, s);
+    if (!all) return { s, slots: [] };
+    const written = (key: string) => all.get(key)!.span !== undefined;
+    const slots = [...all.values()].filter((x) => written(x.key));
+    const [w, h, l] = [all.get("w")!, all.get("h")!, all.get("l")!];
+    if (w.text === h.text && h.text === l.text) {
+      // One size for all three ways.
+      return {
+        s,
+        slots: [
+          ...slots.filter((x) => !"whl".includes(x.key)),
+          { ...w, key: "size", label: "Size" },
+        ],
+      };
+    }
+    return { s, slots };
+  }
+  if (s.kind === "Repeat") {
+    return { s, slots: [{ ...slot(program, "n", "How many times", s.count), whole: true }] };
+  }
+  if (s.kind !== "Command") return { s, slots: [] };
+  const v = s.value;
+  switch (s.command) {
+    case "forward":
+    case "back":
+      return { s, slots: [slot(program, "n", "How far", v)] };
+    case "pitch":
+    case "yaw":
+    case "roll":
+      return { s, slots: [{ ...slot(program, "n", "Degrees", v), angle: true }] };
+    case "move":
+      if (v.kind !== "Vector") return { s, slots: [slot(program, "n", "Move", v)] };
+      return {
+        s,
+        slots: [
+          slot(program, "x", "Across", v.x),
+          slot(program, "y", "Up", v.y),
+          slot(program, "z", "Along", v.z),
+        ],
+      };
+    case "grow":
+      if (v.kind !== "Vector") return { s, slots: [slot(program, "n", "Times the size", v)] };
+      return {
+        s,
+        slots: [
+          slot(program, "w", "Wide", v.x),
+          slot(program, "h", "High", v.y),
+          slot(program, "l", "Long", v.z),
+        ],
+      };
+  }
+}
+
+/** The numbers of the step at `at`, to show and change: none for steps that have none. */
+export function stepValues(program: CheckResult, at: number): StepValue[] {
+  return (slotsAt(program, at)?.slots ?? []).map((s) => ({
+    key: s.key,
+    label: s.label,
+    text: s.text,
+    ...(s.value === undefined ? {} : { value: s.value }),
+    ...(s.gene ? { gene: s.gene.fullName } : {}),
+    ...(s.gene && typeof s.gene.min === "number" && typeof s.gene.max === "number"
+      ? { range: [s.gene.min, s.gene.max] as [number, number] }
+      : {}),
+    ...(s.whole ? { whole: true } : {}),
+  }));
+}
+
+/** Writes `text` in place of one of a step's numbers. */
+function writeValue(
+  program: CheckResult,
+  s: Stmt,
+  key: string,
+  text: string,
+  span: Span | undefined,
+): TextEdit | undefined {
+  if (s.kind !== "Lay") return span && { span, text };
+  const all = laySlots(program, s);
+  if (!all) return undefined;
+  const texts = new Map([...all].map(([k, v]) => [k, v.text]));
+  for (const k of key === "size" ? ["w", "h", "l"] : [key]) texts.set(k, text);
+  return { span: s.span, text: layCode(texts, indentAt(program.text, s.span.start)) };
+}
+
+/** Gives one of a step's numbers a new value. A gene gets the value written into it. */
+export function setStepValue(
+  program: CheckResult,
+  at: number,
+  key: string,
+  value: number,
+): StepChange | undefined {
+  const it = slotsAt(program, at);
+  const which = it?.slots.find((x) => x.key === key);
+  if (!it || !which || which.value === undefined) return undefined;
+  const n = which.whole ? Math.max(0, Math.round(value)) : value;
+  if (which.gene) {
+    const edits = geneValueEdits(which.gene, n);
+    return { edits, at: shifted(at, edits) };
+  }
+  const edit = writeValue(program, it.s, key, numberText(n), which.span);
+  return edit && { edits: [edit], at };
+}
+
+const GENE_NAMES: Record<string, string> = {
+  "How far": "reach",
+  Degrees: "angle",
+  "Times the size": "growth",
+  "How many times": "count",
+  Across: "across",
+  Up: "up",
+  Along: "along",
+  "Turned left": "turn",
+  "Tipped down": "tip",
+  "Rolled right": "roll_by",
+  Wide: "wide",
+  High: "high",
+  Long: "long",
+  Size: "size",
+  Move: "shift",
+};
+
+/** The part whose body holds `at`, if one does. */
+function partAround(program: CheckResult, at: number): PartDecl | undefined {
+  return program.file.items.find(
+    (s): s is PartDecl => s.kind === "Part" && s.span.start < at && at < s.span.end,
+  );
+}
+
+/** A name to offer for a gene made from one of a step's numbers: one that can be used. */
+export function geneNameFor(program: CheckResult, at: number, key: string): string {
+  const which = slotsAt(program, at)?.slots.find((x) => x.key === key);
+  const base = GENE_NAMES[which?.label ?? ""] ?? "amount";
+  for (let i = 1; i < 50; i++) {
+    const name = i === 1 ? base : `${base}_${i}`;
+    if (!("error" in makeGene(program, at, key, name))) return name;
+  }
+  return base;
+}
+
+/** A range to start a new gene with: room either side of the value it has. */
+function rangeFor(which: Slot, v: number): string {
+  if (which.whole) return `${Math.max(1, Math.floor(v / 2))}..${Math.max(v * 2, v + 1)} step 1`;
+  if (which.angle) return `${numberText(v - 45)}..${numberText(v + 45)}`;
+  if (v > 0) return `${numberText(v / 2)}..${numberText(v * 2)}`;
+  if (v < 0) return `${numberText(v * 2)}..${numberText(v / 2)}`;
+  return "-1..1";
+}
+
+/**
+ * Makes one of a step's numbers a gene called `name`: the gene is declared with that value and a
+ * range around it (in the step's part, or else with the creature's own genes), and its name takes
+ * the number's place. Gives an `error`, in plain words, when it can't.
+ */
+export function makeGene(
+  program: CheckResult,
+  at: number,
+  key: string,
+  name: string,
+): StepChange | { error: string } {
+  if (!/^[\p{L}_][\p{L}\p{N}_]*$/u.test(name)) {
+    return { error: "A name is one word: letters, digits and _, not starting with a digit." };
+  }
+  const it = slotsAt(program, at);
+  const which = it?.slots.find((x) => x.key === key);
+  if (!it || !which || which.value === undefined || which.gene) {
+    return { error: "Only a plain number can be made a gene." };
+  }
+  const use = writeValue(program, it.s, key, name, which.span);
+  if (!use) return { error: "Only a plain number can be made a gene." };
+  const { text, file } = program;
+  const line = `gene ${name} = ${numberText(which.value)} in ${rangeFor(which, which.value)}`;
+  const part = partAround(program, at);
+  const scope = part ? part.body.items : file.items;
+  const genes = scope.filter((s): s is GeneDecl => s.kind === "Gene");
+  const lastGene = genes[genes.length - 1];
+  let declare: TextEdit;
+  if (lastGene) {
+    const end = endOf(lastGene);
+    declare = {
+      span: { start: end, end },
+      text: `\n${indentAt(text, lastGene.span.start)}${line}`,
+    };
+  } else if (part) {
+    const open = part.body.open?.span.end ?? part.body.span.start + 1;
+    declare = {
+      span: { start: open, end: open },
+      text: `\n${indentAt(text, part.span.start)}  ${line}`,
+    };
+  } else {
+    const last = file.description[file.description.length - 1];
+    let end = text.indexOf("\n", last?.span.end ?? file.nameSpan.end);
+    if (end < 0) end = text.length;
+    // A blank line between the creature's line and its genes, and before what follows them.
+    const follows = text.slice(end + 1).split("\n")[0] ?? "";
+    declare = {
+      span: { start: end, end },
+      text: `\n\n${line}${follows.trim() === "" ? "" : "\n"}`,
+    };
+  }
+  const edits = [declare, use];
+  const made = check(applyEdits(text, edits));
+  if (!made.ok) {
+    const error = made.diagnostics.find((d) => d.severity === "error")?.message;
+    return { error: error ?? "This number can't be made a gene." };
+  }
+  return { edits, at: shifted(at, edits) };
+}
+
+/**
+ * Makes one of a step's numbers plain again: the gene's value takes the place of its name, and
+ * the gene's own line goes too, unless something else still uses the gene.
+ */
+export function dropGene(program: CheckResult, at: number, key: string): StepChange | undefined {
+  const it = slotsAt(program, at);
+  const which = it?.slots.find((x) => x.key === key);
+  const decl = which?.gene?.decl;
+  if (!it || !which?.gene || !decl || which.value === undefined) return undefined;
+  const plain = writeValue(program, it.s, key, numberText(which.value), which.span);
+  if (!plain) return undefined;
+  const gone = removal(program.text, { start: decl.span.start, end: endOf(decl) });
+  // A blank line above and below the gene's line: one of them goes with it.
+  const { text } = program;
+  if (text.slice(0, gone.span.start).endsWith("\n\n") && text[gone.span.end] === "\n") {
+    gone.span = { start: gone.span.start, end: gone.span.end + 1 };
+  }
+  const both = [gone, plain];
+  const edits = check(applyEdits(program.text, both)).ok ? both : [plain];
+  return { edits, at: shifted(at, edits) };
 }

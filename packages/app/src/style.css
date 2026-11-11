@@ -2787,3 +2787,97 @@ dialog.ask textarea:focus {
   background: var(--accent-soft);
   color: var(--text);
 }
+
+/* The chosen step's numbers, each with a switch that makes it a gene. */
+.step-title {
+  margin-bottom: 8px;
+  font-weight: 600;
+}
+
+.step-value {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--raised);
+}
+
+.step-value label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+}
+
+.step-value label span {
+  flex: 1;
+}
+
+.step-value input {
+  width: 84px;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  font-family: var(--mono);
+  text-align: right;
+}
+
+.step-value input:disabled {
+  color: var(--muted);
+}
+
+.gene-switch {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.86em;
+}
+
+.gene-switch i {
+  position: relative;
+  width: 36px;
+  height: 20px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--surface);
+  transition: background 0.15s;
+}
+
+.gene-switch i::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--muted);
+  transition: left 0.15s;
+}
+
+.gene-switch[aria-checked="true"] {
+  color: #f9b9e2;
+}
+
+.gene-switch[aria-checked="true"] i {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.gene-switch[aria-checked="true"] i::after {
+  left: 18px;
+  background: #1a0614;
+}
+
+.step-gene {
+  margin: -2px 0 8px;
+}

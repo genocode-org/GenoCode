@@ -2,13 +2,18 @@ import { describe, expect, it } from "vitest";
 import { check } from "./checker.js";
 import { build } from "./interpreter.js";
 import {
+  dropGene,
+  geneNameFor,
   layShape,
+  makeGene,
   makePart,
   placeShape,
   press,
   removeStep,
+  setStepValue,
   shapePlacement,
   stepsOf,
+  stepValues,
   usePart,
   wrapStep,
   type StepChange,
@@ -219,8 +224,32 @@ describe("placing a laid shape", () => {
   });
 
   it("leaves shapes placed by formulas alone", () => {
-    const text = "creature C\ngene w = 1 in 0.5..2\nlay { grow w }\n";
+    const text = "creature C\ngene w = 1 in 0.5..2\nlay { grow w * 2 }\n";
     expect(shapePlacement(check(text), atLine(text, "lay"))).toBeUndefined();
+  });
+
+  it("keeps genes as genes, writing a changed one's new value into it", () => {
+    const text = "creature C\ngene w = 1 in 0.5..2\nlay { yaw 30; grow (w, 1, 2) }\n";
+    const p = check(text);
+    const at = atLine(text, "lay");
+    const placement = shapePlacement(p, at)!;
+    expect(placement.size).toEqual([1, 1, 2]);
+    // Nothing changed: the code stays as it is.
+    expect(after(text, placeShape(p, at, placement)).text).toBe(text);
+    // Stretched wider than the gene's range, and taller.
+    const a = after(text, placeShape(p, at, { ...placement, size: [3, 1.5, 2] }));
+    expect(a.text).toBe("creature C\ngene w = 3 in 0.5..3\nlay { yaw 30; grow (w, 1.5, 2) }\n");
+    expect(a.line).toBe("lay { yaw 30; grow (w, 1.5, 2) }");
+  });
+
+  it("writes out one way of a size that a gene set for all three", () => {
+    const text = "creature C\ngene big = 2 in 1..4\nlay { grow big }\n";
+    const p = check(text);
+    const at = atLine(text, "lay");
+    const a = after(text, placeShape(p, at, { ...shapePlacement(p, at)!, size: [2, 2, 5] }));
+    expect(a.text).toBe("creature C\ngene big = 2 in 1..4\nlay { grow (big, big, 5) }\n");
+    const b = after(text, placeShape(p, at, { ...shapePlacement(p, at)!, size: [3, 3, 3] }));
+    expect(b.text).toBe("creature C\ngene big = 3 in 1..4\nlay { grow big }\n");
   });
 });
 
@@ -277,5 +306,99 @@ describe("grouping steps", () => {
     // A part can't see a value that belongs to the branch around it.
     const local = "creature C\nbranch {\n  let w = 2\n  lay { grow w }\n}\n";
     expect(makePart(check(local), atLine(local, "lay"), "blob")).toHaveProperty("error");
+  });
+});
+
+describe("a step's values and genes", () => {
+  it("lists the numbers of a step", () => {
+    const text =
+      "creature C\ngene n = 3 in 1..6 step 1\nforward 2\nrepeat n {\n  lay { move (1, 0, 0); grow (1, 2, 3) }\n}\nlay\n";
+    const p = check(text);
+    expect(stepValues(p, atLine(text, "forward"))).toEqual([
+      { key: "n", label: "How far", text: "2", value: 2 },
+    ]);
+    expect(stepValues(p, atLine(text, "repeat"))).toEqual([
+      {
+        key: "n",
+        label: "How many times",
+        text: "n",
+        value: 3,
+        gene: "n",
+        range: [1, 6],
+        whole: true,
+      },
+    ]);
+    expect(stepValues(p, atLine(text, "lay {")).map((v) => v.label)).toEqual([
+      "Across",
+      "Up",
+      "Along",
+      "Wide",
+      "High",
+      "Long",
+    ]);
+    expect(stepValues(p, atLine(text, "lay\n")).map((v) => [v.label, v.value])).toEqual([
+      ["Size", 1],
+    ]);
+  });
+
+  it("makes a number a gene, and plain again", () => {
+    const text = "creature C\n// A thing.\nlay\nforward 2\n";
+    const p = check(text);
+    const at = atLine(text, "forward");
+    expect(geneNameFor(p, at, "n")).toBe("reach");
+    const a = after(text, makeGene(p, at, "n", "reach") as StepChange);
+    expect(a.text).toBe(
+      "creature C\n// A thing.\n\ngene reach = 2 in 1..4\n\nlay\nforward reach\n",
+    );
+    expect(a.line).toBe("forward reach");
+    const made = check(a.text);
+    // A second number of the same kind gets another name.
+    const two = "creature C\ngene reach = 2 in 1..4\nforward 3\n";
+    expect(geneNameFor(check(two), atLine(two, "forward"), "n")).toBe("reach_2");
+    const b = after(a.text, dropGene(made, atLine(a.text, "forward"), "n"));
+    expect(b.text).toBe("creature C\n// A thing.\n\nlay\nforward 2\n");
+  });
+
+  it("declares a part's gene in the part", () => {
+    const text = "creature C\near\n\npart ear {\n  lay { grow (0.5, 0.5, 1) }\n}\n";
+    const p = check(text);
+    const at = atLine(text, "lay");
+    const a = after(text, makeGene(p, at, "l", "long") as StepChange);
+    expect(a.text).toBe(
+      "creature C\near\n\npart ear {\n  gene long = 1 in 0.5..2\n  lay { grow (0.5, 0.5, long) }\n}\n",
+    );
+    expect(check(a.text).genes.map((g) => g.fullName)).toEqual(["ear.long"]);
+    // A second gene goes below the first.
+    const b = after(
+      a.text,
+      makeGene(check(a.text), atLine(a.text, "lay"), "w", "wide") as StepChange,
+    );
+    expect(b.text).toContain("  gene long = 1 in 0.5..2\n  gene wide = 0.5 in 0.25..1\n  lay {");
+  });
+
+  it("keeps a gene's line while something else uses it", () => {
+    const text = "creature C\ngene r = 2 in 1..4\nforward r\nback r\n";
+    const p = check(text);
+    const a = after(text, dropGene(p, atLine(text, "forward"), "n"));
+    expect(a.text).toBe("creature C\ngene r = 2 in 1..4\nforward 2\nback r\n");
+  });
+
+  it("gives a number, or its gene, a new value", () => {
+    const text = "creature C\ngene r = 2 in 1..4\nforward r\nyaw 10\nlay\n";
+    const p = check(text);
+    expect(after(text, setStepValue(p, atLine(text, "yaw"), "n", 25)).text).toContain("yaw 25");
+    expect(after(text, setStepValue(p, atLine(text, "forward"), "n", 5)).text).toContain(
+      "gene r = 5 in 1..5\nforward r",
+    );
+    expect(after(text, setStepValue(p, atLine(text, "lay"), "size", 3)).text).toContain(
+      "lay { grow 3 }",
+    );
+  });
+
+  it("says why a gene can't be made", () => {
+    const text = "creature C\ngene reach = 2 in 1..4\nforward 3\n";
+    const p = check(text);
+    expect(makeGene(p, atLine(text, "forward"), "n", "reach")).toHaveProperty("error");
+    expect(makeGene(p, atLine(text, "forward"), "n", "2x")).toHaveProperty("error");
   });
 });

@@ -3,13 +3,18 @@
 // (worked out by @genocode/core), so the code, the steps listed here and the creature stay one.
 
 import {
+  dropGene,
+  geneNameFor,
   layShape,
+  makeGene,
   makePart,
   placeShape,
   press,
   removeStep,
+  setStepValue,
   shapePlacement,
   stepsOf,
+  stepValues,
   usePart,
   wrapStep,
   type BuildResult,
@@ -60,10 +65,14 @@ export interface BuildHooks {
   undo(): void;
   redo(): void;
   /**
-   * Asks for a name for a new part. `problem` says what's wrong with a name, if anything. Gives
+   * Asks for a name for a new part or gene, offering `suggested`. `problem` says what's wrong with a name, if anything. Gives
    * the name, or undefined when the user thinks better of it.
    */
-  askPartName(problem: (name: string) => string | undefined): Promise<string | undefined>;
+  askName(
+    what: "part" | "gene",
+    suggested: string,
+    problem: (name: string) => string | undefined,
+  ): Promise<string | undefined>;
   /** Lights up the code's line at this place; undefined lights none up. */
   mark(at: number | undefined): void;
 }
@@ -193,6 +202,7 @@ export class BuildView {
     tools: HTMLElement,
     pad: HTMLElement,
     steps: HTMLElement,
+    private readonly details: HTMLElement,
     private readonly hooks: BuildHooks,
   ) {
     for (const shape of TRAY) {
@@ -415,6 +425,7 @@ export class BuildView {
   private draw(at: number | undefined): void {
     this.list.replaceChildren();
     this.partsTray.replaceChildren();
+    this.drawDetails(at);
     for (const p of this.steps?.parts ?? []) {
       // A part that needs values can't be used with one click.
       if (p.params > 0) continue;
@@ -497,6 +508,106 @@ export class BuildView {
     this.change(press(this.program, this.standing(), what, SIZES, this.placing));
   }
 
+  /** The chosen step's numbers, each with its gene switch, in the panel beside the creature. */
+  private drawDetails(at: number | undefined): void {
+    const box = this.details;
+    box.replaceChildren();
+    const say = (text: string) => {
+      const p = document.createElement("p");
+      p.className = "hint";
+      p.textContent = text;
+      box.append(p);
+    };
+    const program = this.program;
+    const step = at === undefined ? undefined : this.all().find((s) => s.at === at);
+    if (!program || !step) {
+      say("Lay a shape, or click a step or a shape, and its numbers show here.");
+      return;
+    }
+    const title = document.createElement("div");
+    title.className = "step-title";
+    title.textContent = step.detail ? `${step.label} · ${step.detail}` : step.label;
+    box.append(title);
+    const values = stepValues(program, step.at);
+    if (values.length === 0) {
+      say(
+        step.kind === "lay"
+          ? "This shape is placed by a formula. Change it in the code."
+          : "This step has no numbers to change here.",
+      );
+      return;
+    }
+    for (const v of values) {
+      const row = document.createElement("div");
+      row.className = "step-value";
+      const top = document.createElement("label");
+      const name = document.createElement("span");
+      name.textContent = v.label;
+      const input = document.createElement("input");
+      if (v.value === undefined) {
+        // A formula: shown as it's written, and changed in the code.
+        input.type = "text";
+        input.value = v.text;
+        input.disabled = true;
+        input.title = "Worked out by a formula. Change it in the code.";
+      } else {
+        input.type = "number";
+        input.step = v.whole ? "1" : "any";
+        input.value = String(v.value);
+        input.addEventListener("change", () => {
+          const n = Number(input.value);
+          if (input.value.trim() === "" || !Number.isFinite(n)) return;
+          this.change(setStepValue(program, step.at, v.key, n));
+        });
+      }
+      top.append(name, input);
+      row.append(top);
+      if (v.value !== undefined) {
+        const on = v.gene !== undefined;
+        const gene = document.createElement("button");
+        gene.type = "button";
+        gene.className = "gene-switch";
+        gene.setAttribute("role", "switch");
+        gene.setAttribute("aria-checked", String(on));
+        gene.setAttribute("aria-label", `${v.label} is a gene`);
+        gene.title = on
+          ? "A gene: mutating, breeding and morphing can change it. Switch off to make it a plain number again."
+          : "Make this number a gene, so mutating, breeding and morphing can change it";
+        gene.innerHTML = "<i></i><span>gene</span>";
+        gene.addEventListener("click", () => void this.switchGene(step.at, v.key, on));
+        row.append(gene);
+      }
+      box.append(row);
+      if (v.gene) {
+        const more = document.createElement("p");
+        more.className = "hint step-gene";
+        more.textContent = v.range
+          ? `Gene ${v.gene} · can go from ${v.range[0]} to ${v.range[1]}`
+          : `Gene ${v.gene}`;
+        box.append(more);
+      }
+    }
+    say("Switch gene on for a number, and mutating, breeding and morphing may change it.");
+  }
+
+  private async switchGene(at: number, key: string, on: boolean): Promise<void> {
+    const program = this.program;
+    if (!program) return;
+    if (on) {
+      this.change(dropGene(program, at, key));
+      return;
+    }
+    const made = (name: string) => makeGene(program, at, key, name);
+    const name = await this.hooks.askName("gene", geneNameFor(program, at, key), (n) => {
+      const m = made(n);
+      return "error" in m ? m.error : undefined;
+    });
+    // The code may have changed while the name was asked for.
+    if (!name || this.program !== program) return;
+    const m = made(name);
+    if (!("error" in m)) this.change(m);
+  }
+
   private use(name: string): void {
     if (!this.program) return;
     this.change(usePart(this.program, this.standing(), name, this.placing));
@@ -519,7 +630,7 @@ export class BuildView {
     const program = this.program;
     if (!program || !step) return;
     const made = (name: string) => makePart(program, step.at, name, step.span);
-    const name = await this.hooks.askPartName((n) => {
+    const name = await this.hooks.askName("part", "", (n) => {
       const m = made(n);
       return "error" in m ? m.error : undefined;
     });

@@ -157,7 +157,7 @@ const editor = new CodeEditor(
   cursorMoved,
 );
 /** Build: the creature is made by hand, with the turtle shown on it. */
-const building = new BuildView($("build-tools"), $("build-pad"), $("steps"), {
+const building = new BuildView($("build-tools"), $("build-pad"), $("steps"), $("step-details"), {
   apply(change, drag) {
     if (change.edits.length === 0) return showCurrent(true, false);
     stopWatching();
@@ -180,12 +180,15 @@ const building = new BuildView($("build-tools"), $("build-pad"), $("steps"), {
     show(editor.text, true);
   },
   mark: (at) => editor.markLine(at),
-  askPartName: (problem) =>
+  askName: (what, suggested, problem) =>
     askText(
-      "Name the new part. It then sits beside the shapes in Build, to use again, and changing it once changes every place it's used.",
-      "Make part",
+      what === "part"
+        ? "Name the new part. It then sits beside the shapes in Build, to use again, and changing it once changes every place it's used."
+        : "Name the new gene. It starts with the number's value and some room either side, which you can change in the code or with its slider under Genes.",
+      what === "part" ? "Make part" : "Make gene",
       {
-        placeholder: "A name, such as ear",
+        value: suggested,
+        placeholder: what === "part" ? "A name, such as ear" : "A name, such as reach",
         check(text) {
           const name = text.trim();
           if (name === "") return { problem: "" };
@@ -863,6 +866,7 @@ function setMode(next: Mode): void {
     b.setAttribute("aria-pressed", String(b.dataset["mode"] === mode));
   }
   $("build-pad").hidden = mode !== "build";
+  $("step-section").hidden = mode !== "build";
   fitBuild = mode === "build";
   if (mode !== "build") {
     view.setTurtle(undefined);

@@ -65,15 +65,20 @@ export {
   type MutateOptions,
 } from "./genetics.js";
 export {
+  dropGene,
+  geneNameFor,
   layShape,
+  makeGene,
   makePart,
   numberText,
   placeShape,
   press,
   removeStep,
   setStepNumber,
+  setStepValue,
   shapePlacement,
   stepsOf,
+  stepValues,
   turnsOf,
   usePart,
   wrapStep,
@@ -85,6 +90,7 @@ export {
   type StepChange,
   type StepKind,
   type Steps,
+  type StepValue,
   type Wrapper,
 } from "./steps.js";
 export { colourJumps, type ColourJump, type JumpOptions } from "./jumps.js";
