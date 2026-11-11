@@ -867,6 +867,12 @@ function setMode(next: Mode): void {
   }
   $("build-pad").hidden = mode !== "build";
   $("step-section").hidden = mode !== "build";
+  // On a phone the sheet's tabs show Build's own things: the pad, the step's numbers, the steps.
+  $("sheet-move").hidden = mode !== "build";
+  document.querySelector('[data-sheet="genes"]')!.textContent =
+    mode === "build" ? "Details" : "Genes";
+  document.querySelector('[data-sheet="blocks"]')!.textContent =
+    mode === "build" ? "Steps" : "Blocks";
   fitBuild = mode === "build";
   if (mode !== "build") {
     view.setTurtle(undefined);

@@ -402,3 +402,35 @@ describe("a step's values and genes", () => {
     expect(makeGene(p, atLine(text, "forward"), "n", "2x")).toHaveProperty("error");
   });
 });
+
+describe("several steps together", () => {
+  const text = "creature C\nlay\npitch -30\nforward 2\nshape cone\nlay\nforward 1\n";
+  const run = () => {
+    const p = check(text);
+    const steps = stepsOf(p).main;
+    return { p, first: steps[1]!, last: steps[3]! };
+  };
+
+  it("go in a branch together", () => {
+    const { p, first, last } = run();
+    const a = after(text, wrapStep(p, first.at, "branch", first.span, last.at));
+    expect(a.text).toBe(
+      "creature C\nlay\nbranch {\n  pitch -30\n  forward 2\n  shape cone\n  lay\n}\nforward 1\n",
+    );
+  });
+
+  it("become one part", () => {
+    const { p, first, last } = run();
+    const a = after(text, makePart(p, first.at, "horn", first.span, last.at) as StepChange);
+    expect(a.text).toBe(
+      "creature C\nlay\nhorn\nforward 1\n\npart horn {\n  pitch -30\n  forward 2\n  shape cone\n  lay\n}\n",
+    );
+  });
+
+  it("are taken out together", () => {
+    const { p, first, last } = run();
+    const a = after(text, removeStep(p, first.at, first.span, last.at));
+    expect(a.text).toBe("creature C\nlay\nforward 1\n");
+    expect(a.line).toBe("lay");
+  });
+});

@@ -548,14 +548,21 @@ export function press(
 }
 
 /** Takes the step at `at` out. `span` is the step's (`Step.span`), which may take in a `shape` line. */
-export function removeStep(program: CheckResult, at: number, span?: Span): StepChange | undefined {
+export function removeStep(
+  program: CheckResult,
+  at: number,
+  span?: Span,
+  last?: number,
+): StepChange | undefined {
   const found = find(program.file.items, at);
-  if (!found) return undefined;
-  const s = found.items[found.index]!;
-  const start = Math.min(span?.start ?? s.span.start, s.span.start);
+  const it = stepText(program, at, span, last);
+  if (!found || !it) return undefined;
   // A `shape` line that goes with it is the statement just above: the step before is above that.
-  const above = start < s.span.start ? { ...found, index: found.index - 1 } : found;
-  return { edits: [removal(program.text, { start, end: endOf(s) })], at: before(above) };
+  const above = it.from < startOf(it.s) ? { ...found, index: found.index - 1 } : found;
+  return {
+    edits: [removal(program.text, { start: it.from, end: it.to })],
+    at: before(above),
+  };
 }
 
 /** Writes a new number into a step that has one (`Step.number`). */
@@ -677,39 +684,52 @@ function regionOf(text: string, from: number, to: number): Region {
 const inset = (lines: readonly string[], by: string): string =>
   lines.map((l) => (l.trim() === "" ? "" : by + l)).join("\n");
 
-/** The statement of a step, and where the step's text starts (it may take in a `shape` line). */
+/**
+ * The statement of a step, and where the step's text starts (it may take in a `shape` line) and
+ * ends. With `last`, the text runs on through the step there, further down the same list: `several`
+ * steps, which must all be statements that run.
+ */
 function stepText(
   program: CheckResult,
   at: number,
   span: Span | undefined,
-): { s: Stmt; from: number } | undefined {
+  last?: number,
+): { s: Stmt; from: number; to: number; several: boolean } | undefined {
   const found = find(program.file.items, at);
   const s = found?.items[found.index];
   if (!found || !s) return undefined;
   // A `shape` line that goes with a lay is the statement just above it.
   const above = span && span.start < s.span.start ? found.items[found.index - 1] : undefined;
-  return { s, from: startOf(above ?? s) };
+  const from = startOf(above ?? s);
+  if (last === undefined || last === at) return { s, from, to: endOf(s), several: false };
+  const end = found.items.findIndex((x) => x.span.start === last);
+  if (end < found.index) return undefined;
+  const run = found.items.slice(found.index, end + 1);
+  if (!run.every(runs)) return undefined;
+  return { s, from, to: endOf(found.items[end]!), several: true };
 }
 
 /**
  * Puts the step at `at` inside a `branch`, a `symmetric x` or a `repeat 2`. A side branch that is
  * mirrored becomes the mirror itself, since each side of a mirror is a branch already. `span` is
- * the step's (`Step.span`).
+ * the step's (`Step.span`). With `last`, the steps from this one through the one there, further
+ * down the same list, all go inside together.
  */
 export function wrapStep(
   program: CheckResult,
   at: number,
   wrapper: Wrapper,
   span?: Span,
+  last?: number,
 ): StepChange | undefined {
-  const it = stepText(program, at, span);
+  const it = stepText(program, at, span, last);
   if (!it) return undefined;
   const { text } = program;
-  if (wrapper === "mirror" && it.s.kind === "Branch") {
+  if (wrapper === "mirror" && it.s.kind === "Branch" && !it.several) {
     const word = { start: it.s.span.start, end: it.s.span.start + "branch".length };
     return { edits: [{ span: word, text: WRAPPERS.mirror }], at };
   }
-  const r = regionOf(text, it.from, endOf(it.s));
+  const r = regionOf(text, it.from, it.to);
   const code = `${r.lead}${r.indent}${WRAPPERS[wrapper]} {\n${inset(r.lines, `${r.indent}  `)}\n${r.indent}}`;
   return {
     edits: [{ span: { start: r.start, end: r.end }, text: code }],
@@ -727,16 +747,20 @@ export function makePart(
   at: number,
   name: string,
   span?: Span,
+  last?: number,
 ): StepChange | { error: string } {
   if (!/^[\p{L}_][\p{L}\p{N}_]*$/u.test(name)) {
     return { error: "A name is one word: letters, digits and _, not starting with a digit." };
   }
-  const it = stepText(program, at, span);
+  const it = stepText(program, at, span, last);
   if (!it) return { error: "There's no step here to make a part of." };
   const { text } = program;
   let from = it.from;
-  let to = endOf(it.s);
-  if (it.s.kind === "Branch" || it.s.kind === "Symmetric" || it.s.kind === "Repeat") {
+  let to = it.to;
+  if (
+    !it.several &&
+    (it.s.kind === "Branch" || it.s.kind === "Symmetric" || it.s.kind === "Repeat")
+  ) {
     const items = it.s.block.items;
     if (items.length === 0) return { error: "There's nothing inside it to make a part of." };
     from = startOf(items[0]!);

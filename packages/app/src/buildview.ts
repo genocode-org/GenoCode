@@ -186,7 +186,13 @@ export class BuildView {
    */
   held: { turtle: TurtleAt; shape: Placement; mode: HandleMode } | undefined;
   /** What the list was last drawn from. */
-  private drawn: { text: string | undefined; at: number | undefined } | undefined;
+  private drawn:
+    { text: string | undefined; at: number | undefined; from: number | undefined } | undefined;
+  /**
+   * When several steps are chosen: the first of them. They run from it down to the step the
+   * turtle stands at, in one list.
+   */
+  private from: number | undefined;
   private readonly list = document.createElement("div");
   private readonly note = document.createElement("p");
   private readonly buttons: HTMLButtonElement[] = [];
@@ -255,7 +261,13 @@ export class BuildView {
     grid.className = "pad-grid";
     for (const key of PAD) {
       if (!key) {
-        grid.append(document.createElement("span"));
+        const b = this.button(
+          `${icon("M9 14L4 9l5-5M4 9h9a7 7 0 0 1 7 7v3")}<span>Go back</span>`,
+          "Put the turtle back at the shape laid before this one, and at the start after the first. What you build next starts from there",
+          () => this.goBack(),
+        );
+        b.className = "pad-key";
+        grid.append(b);
         continue;
       }
       const [what, label, tip, d] = key;
@@ -348,8 +360,12 @@ export class BuildView {
     for (const b of this.buttons) b.disabled = !program;
     for (const b of this.stepButtons) b.disabled = !program || at === undefined;
     // While a handle is dragged the list stays as it is: only a number in the code is changing.
-    if (!this.dragged && (this.drawn?.text !== program?.text || this.drawn?.at !== at)) {
-      this.drawn = { text: program?.text, at };
+    const from = this.run()?.several ? this.from : undefined;
+    if (
+      !this.dragged &&
+      (this.drawn?.text !== program?.text || this.drawn?.at !== at || this.drawn?.from !== from)
+    ) {
+      this.drawn = { text: program?.text, at, from };
       this.draw(at);
       if (program) this.hooks.mark(at);
     }
@@ -360,7 +376,7 @@ export class BuildView {
     if (!program) return undefined;
     const turtle = at === undefined ? START : built?.turtles?.get(at);
     const step = at === undefined ? undefined : this.all().find((s) => s.at === at);
-    if (turtle && step?.kind === "lay") {
+    if (turtle && step?.kind === "lay" && from === undefined) {
       const shape = shapePlacement(program, step.at);
       if (shape) this.held = { turtle, shape, mode: this.mode };
       else {
@@ -445,12 +461,21 @@ export class BuildView {
         "The code has a problem just now. Put it right in the code, and you can carry on building.";
       return;
     }
+    const run = this.run();
     const row = (label: string, detail: string, depth: number, to: number | undefined) => {
       const b = document.createElement("button");
       b.type = "button";
       b.className = "step";
       b.style.paddingLeft = `${8 + depth * 18}px`;
       b.setAttribute("aria-current", String(to === at));
+      if (
+        to !== undefined &&
+        run?.several &&
+        to >= run.first.span.start &&
+        to < run.last.span.end
+      ) {
+        b.classList.add("in-run");
+      }
       const dot = document.createElement("i");
       const name = document.createElement("b");
       name.textContent = label;
@@ -458,7 +483,7 @@ export class BuildView {
       more.textContent = detail;
       b.append(dot, name, more);
       b.title = "Put the turtle here: new steps go in after this one";
-      b.addEventListener("click", () => this.stand(to));
+      b.addEventListener("click", (e) => (e.shiftKey ? this.extend(to) : this.stand(to)));
       this.list.append(b);
     };
     const rows = (steps: readonly Step[], depth: number) => {
@@ -476,13 +501,14 @@ export class BuildView {
       rows(p.steps, 0);
     }
     this.note.textContent =
-      "The yellow dot is where the turtle stands. Click a step, or a shape of the creature, to put it there.";
+      "The yellow dot is where the turtle stands. Click a step, or a shape of the creature, to put it there. Shift+click another step to choose all the steps between.";
     this.list.querySelector('[aria-current="true"]')?.scrollIntoView({ block: "nearest" });
   }
 
   /** Puts the turtle at a step. */
   private stand(at: number | undefined): void {
     this.at = at;
+    this.from = undefined;
     this.hooks.apply({ edits: [], at });
   }
 
@@ -493,7 +519,63 @@ export class BuildView {
       return;
     }
     this.at = change.at;
+    this.from = undefined;
     this.hooks.apply(change);
+  }
+
+  /** Puts the turtle at the shape laid before the step it stands at, or at the start. */
+  private goBack(): void {
+    const at = this.standing();
+    if (at === undefined) return;
+    const earlier = this.all().filter((s) => s.kind === "lay" && s.at < at);
+    this.stand(earlier[earlier.length - 1]?.at);
+  }
+
+  /** The list of steps (the creature's, a part's, or the inside of a step) that holds a step. */
+  private listWith(at: number): readonly Step[] | undefined {
+    const within = (steps: readonly Step[]): readonly Step[] | undefined => {
+      if (steps.some((s) => s.at === at)) return steps;
+      for (const s of steps) {
+        const found = within(s.children);
+        if (found) return found;
+      }
+      return undefined;
+    };
+    if (!this.steps) return undefined;
+    return within(this.steps.main) ?? this.steps.parts.map((p) => within(p.steps)).find((l) => l);
+  }
+
+  /** Chooses every step from the chosen one to this one, when they're in one list. */
+  private extend(to: number | undefined): void {
+    const at = this.standing();
+    const list = at === undefined || to === undefined ? undefined : this.listWith(at);
+    const a = list?.findIndex((s) => s.at === (this.run()?.first.at ?? at)) ?? -1;
+    const b = list?.findIndex((s) => s.at === to) ?? -1;
+    if (!list || a < 0 || b < 0) {
+      this.stand(to);
+      if (list && to !== undefined) {
+        this.note.textContent =
+          "Steps can be chosen together when they're at the same level of the list. This one is chosen by itself.";
+      }
+      return;
+    }
+    this.from = list[Math.min(a, b)]!.at;
+    this.at = list[Math.max(a, b)]!.at;
+    this.hooks.apply({ edits: [], at: this.at });
+  }
+
+  /** The chosen steps: from the first to the last, which is where the turtle stands. */
+  private run(): { first: Step; last: Step; several: boolean } | undefined {
+    const at = this.standing();
+    if (at === undefined) return undefined;
+    const list = this.listWith(at);
+    const last = list?.find((s) => s.at === at);
+    if (!list || !last) return undefined;
+    const first = list.find((s) => s.at === this.from);
+    if (!first || list.indexOf(first) >= list.indexOf(last)) {
+      return { first: last, last, several: false };
+    }
+    return { first, last, several: true };
   }
 
   private lay(shape: ShapeName): void {
@@ -520,6 +602,13 @@ export class BuildView {
     };
     const program = this.program;
     const step = at === undefined ? undefined : this.all().find((s) => s.at === at);
+    const run = this.run();
+    if (program && run?.several) {
+      say(
+        "Several steps are chosen. Make a branch, Mirror it, Repeat it, Make a part and Take out work on all of them together.",
+      );
+      return;
+    }
     if (!program || !step) {
       say("Lay a shape, or click a step or a shape, and its numbers show here.");
       return;
@@ -620,16 +709,17 @@ export class BuildView {
   }
 
   private wrap(wrapper: Wrapper): void {
-    const step = this.chosen();
-    if (!this.program || !step) return;
-    this.change(wrapStep(this.program, step.at, wrapper, step.span));
+    const run = this.run();
+    if (!this.program || !run) return;
+    this.change(wrapStep(this.program, run.first.at, wrapper, run.first.span, run.last.at));
   }
 
   private async part(): Promise<void> {
-    const step = this.chosen();
+    const run = this.run();
     const program = this.program;
-    if (!program || !step) return;
-    const made = (name: string) => makePart(program, step.at, name, step.span);
+    if (!program || !run) return;
+    const made = (name: string) =>
+      makePart(program, run.first.at, name, run.first.span, run.last.at);
     const name = await this.hooks.askName("part", "", (n) => {
       const m = made(n);
       return "error" in m ? m.error : undefined;
@@ -641,10 +731,9 @@ export class BuildView {
   }
 
   private remove(): void {
-    const at = this.standing();
-    if (!this.program || at === undefined) return;
-    const step = this.all().find((s) => s.at === at);
-    this.change(removeStep(this.program, at, step?.span));
+    const run = this.run();
+    if (!this.program || !run) return;
+    this.change(removeStep(this.program, run.first.at, run.first.span, run.last.at));
   }
 
   /** A key pressed while building, outside the code. True when it did something. */

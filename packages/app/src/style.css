@@ -2881,3 +2881,87 @@ dialog.ask textarea:focus {
 .step-gene {
   margin: -2px 0 8px;
 }
+
+/* Steps chosen together with the one the turtle stands at. */
+.step.in-run {
+  background: var(--accent-soft);
+}
+
+/* Build on a phone: the pad is a tab of the sheet (Move), beside the chosen step's numbers
+   (Details), the steps and the code. */
+@media (max-width: 760px) {
+  .app.mode-build .sheet-tabs {
+    display: flex;
+    margin: 0 12px 8px;
+  }
+
+  .build-pad {
+    display: none;
+    order: 1;
+    width: auto;
+    margin: 0 12px 10px;
+    padding: 0;
+    border: none;
+    background: none;
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  .app.mode-build.tab-move .build-pad {
+    display: block;
+  }
+
+  .pad-title {
+    display: none;
+  }
+
+  .build-pad {
+    align-self: stretch;
+  }
+
+  /* The shapes and tools in one row, pushed along with a finger. */
+  .app.mode-build .modebar {
+    align-self: stretch;
+    min-width: 0;
+  }
+
+  #build-tools {
+    width: 100%;
+    min-width: 0;
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  #build-tools .ibtn,
+  #build-tools .sep {
+    flex: none;
+  }
+
+  /* It tells of clicks and Shift, which a phone hasn't. */
+  .steps-note {
+    display: none;
+  }
+
+  .pad-key {
+    height: 52px;
+  }
+
+  .pad-key span {
+    display: inline;
+  }
+
+  .app.mode-build.tab-code .steps {
+    display: none;
+  }
+
+  .step {
+    min-height: 44px;
+  }
+
+  .steps-group .ibtn {
+    height: 44px;
+  }
+}

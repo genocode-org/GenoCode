@@ -6,7 +6,7 @@ export type Mode = "view" | "build" | "breed" | "morph" | "dance" | "patterns" |
 /** What the dock shows on a wide screen. */
 export type DockView = "code" | "blocks" | "both";
 /** What the sheet shows under the mode's tools on a phone, in View. */
-export type SheetTab = "genes" | "code" | "blocks";
+export type SheetTab = "genes" | "code" | "blocks" | "move";
 
 /** The sheet's heights on a phone: just the tools, about half the screen, nearly all of it. */
 const SHEET_STATES = ["peek", "half", "full"] as const;
@@ -157,6 +157,9 @@ export class Shell {
   }
 
   setMode(mode: Mode): void {
+    // On a phone, Build opens on the turtle's pad, which only Build has.
+    if (mode === "build" && this.mode !== "build" && this.narrow.matches) this.sheetTab = "move";
+    if (mode !== "build" && this.sheetTab === "move") this.sheetTab = "genes";
     this.mode = mode;
     this.apply();
   }
@@ -189,7 +192,8 @@ export class Shell {
       app.classList.toggle(`mode-${m}`, m === this.mode);
     }
     const dock =
-      DOCK_MODES.includes(this.mode) && (narrow ? this.sheetTab !== "genes" : this.dockOpen);
+      DOCK_MODES.includes(this.mode) &&
+      (narrow ? this.sheetTab === "code" || this.sheetTab === "blocks" : this.dockOpen);
     app.classList.toggle("dock-open", dock);
     app.classList.toggle("dock-both", !narrow && this.dockView === "both");
     app.classList.toggle(
@@ -200,7 +204,7 @@ export class Shell {
     $("sheet").classList.toggle("no-tools", !tools);
     $("modebar").hidden = !tools;
     for (const s of SHEET_STATES) app.classList.toggle(`sheet-${s}`, s === this.sheet);
-    for (const t of ["genes", "code", "blocks"])
+    for (const t of ["genes", "code", "blocks", "move"])
       app.classList.toggle(`tab-${t}`, t === this.sheetTab);
     $("sheet-handle").setAttribute(
       "aria-label",
