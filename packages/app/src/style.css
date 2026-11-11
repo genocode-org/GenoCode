@@ -2992,7 +2992,10 @@ dialog.ask textarea:focus {
   flex: 1;
 }
 
+/* The swatch comes first in its row: the browser's colour picker opens from the swatch's left edge,
+   and at the right of the window it would run off the screen. */
 .step-look input[type="color"] {
+  order: -1;
   width: 44px;
   height: 28px;
   padding: 0;
