@@ -2,7 +2,7 @@
 // drop down from buttons and, on a phone, the sheet that slides up from the bottom with the mode's
 // tools, the genes, the code and the blocks. It only shows and hides; main.ts does the work.
 
-export type Mode = "view" | "breed" | "morph" | "dance" | "patterns" | "library";
+export type Mode = "view" | "build" | "breed" | "morph" | "dance" | "patterns" | "library";
 /** What the dock shows on a wide screen. */
 export type DockView = "code" | "blocks" | "both";
 /** What the sheet shows under the mode's tools on a phone, in View. */
@@ -13,9 +13,11 @@ const SHEET_STATES = ["peek", "half", "full"] as const;
 type SheetState = (typeof SHEET_STATES)[number];
 
 /** Modes whose tools go in the bar over the creature (and in the phone's sheet). */
-const TOOL_MODES: readonly Mode[] = ["view", "breed", "morph", "dance"];
+const TOOL_MODES: readonly Mode[] = ["view", "build", "breed", "morph", "dance"];
 /** Modes that show the gene panel beside the creature. */
-const PANEL_MODES: readonly Mode[] = ["view", "breed", "morph"];
+const PANEL_MODES: readonly Mode[] = ["view", "build", "breed", "morph"];
+/** Modes that show the dock: the code, with the blocks (View) or the steps (Build). */
+const DOCK_MODES: readonly Mode[] = ["view", "build"];
 
 const DOCK_MIN = 340;
 const DOCK_MAX = 900;
@@ -161,8 +163,9 @@ export class Shell {
 
   /** Whether the code editor is on show. */
   get codeShown(): boolean {
-    if (this.mode !== "view") return false;
+    if (!DOCK_MODES.includes(this.mode)) return false;
     if (this.narrow.matches) return this.sheetTab === "code";
+    if (this.mode === "build") return this.dockOpen;
     return this.dockOpen && this.dockView !== "blocks";
   }
 
@@ -182,10 +185,11 @@ export class Shell {
   private apply(notify = true): void {
     const app = this.app;
     const narrow = this.narrow.matches;
-    for (const m of ["view", "breed", "morph", "dance", "patterns", "library"]) {
+    for (const m of ["view", "build", "breed", "morph", "dance", "patterns", "library"]) {
       app.classList.toggle(`mode-${m}`, m === this.mode);
     }
-    const dock = this.mode === "view" && (narrow ? this.sheetTab !== "genes" : this.dockOpen);
+    const dock =
+      DOCK_MODES.includes(this.mode) && (narrow ? this.sheetTab !== "genes" : this.dockOpen);
     app.classList.toggle("dock-open", dock);
     app.classList.toggle("dock-both", !narrow && this.dockView === "both");
     app.classList.toggle(
@@ -203,7 +207,10 @@ export class Shell {
       this.sheet === "full" ? "Show less" : this.sheet === "half" ? "Show all" : "Show more",
     );
 
-    $("code-toggle").setAttribute("aria-pressed", String(this.mode === "view" && this.dockOpen));
+    $("code-toggle").setAttribute(
+      "aria-pressed",
+      String(DOCK_MODES.includes(this.mode) && this.dockOpen),
+    );
     $("panel-toggle").setAttribute("aria-pressed", String(this.panelOpen));
     ($("panel-toggle") as HTMLButtonElement).disabled = !PANEL_MODES.includes(this.mode);
     for (const b of app.querySelectorAll<HTMLButtonElement>("[data-dock]")) {

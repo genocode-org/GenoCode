@@ -3,7 +3,7 @@
 // match what the creature does.
 
 import { autocompletion, type Completion, type CompletionContext } from "@codemirror/autocomplete";
-import { indentWithTab } from "@codemirror/commands";
+import { indentWithTab, isolateHistory, redo, undo } from "@codemirror/commands";
 import { indentUnit } from "@codemirror/language";
 import { linter, type Diagnostic as LintDiagnostic } from "@codemirror/lint";
 import {
@@ -481,16 +481,34 @@ export class CodeEditor {
     });
   }
 
+  /** Takes back the last change to the text, as Ctrl+Z in the code does. Calls `onEdit`. */
+  undo(): void {
+    undo(this.view);
+  }
+
+  /** Does again what `undo` took back. Calls `onEdit`. */
+  redo(): void {
+    redo(this.view);
+  }
+
   /** Where the cursor is. */
   get cursor(): number {
     return this.view.state.selection.main.head;
   }
 
-  /** Changes parts of the text, keeping the cursor and the undo history. Calls `onEdit`. */
-  applyEdits(edits: readonly { start: number; end: number; text: string }[]): void {
+  /**
+   * Changes parts of the text, keeping the cursor and the undo history. Calls `onEdit`. With
+   * `alone`, the change is one step of the history by itself: one undo takes back just it. With
+   * `"before"`, it starts a step that the changes straight after it join, as a drag's do.
+   */
+  applyEdits(
+    edits: readonly { start: number; end: number; text: string }[],
+    alone: boolean | "before" = false,
+  ): void {
     if (edits.length === 0) return;
     this.view.dispatch({
       changes: edits.map((e) => ({ from: e.start, to: e.end, insert: e.text })),
+      ...(alone ? { annotations: isolateHistory.of(alone === true ? "full" : "before") } : {}),
     });
   }
 }

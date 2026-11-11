@@ -1,0 +1,558 @@
+// Build: making a creature by hand. The turtle is steered with a pad of buttons (or the arrow
+// keys) and shapes are laid where it stands, from a tray. Each press is a small change to the code
+// (worked out by @genocode/core), so the code, the steps listed here and the creature stay one.
+
+import {
+  layShape,
+  makePart,
+  placeShape,
+  press,
+  removeStep,
+  shapePlacement,
+  stepsOf,
+  usePart,
+  wrapStep,
+  type BuildResult,
+  type CheckResult,
+  type LaidShape,
+  type Placement,
+  type Placing,
+  type Press,
+  type ShapeName,
+  type Step,
+  type StepChange,
+  type Steps,
+  type TurtleAt,
+  type Wrapper,
+} from "@genocode/core";
+
+/** What the handles on a shape do: stretch it, turn it, or slide it. */
+export type HandleMode = "stretch" | "turn" | "slide";
+
+const HANDLES: readonly (readonly [HandleMode, string, string, string])[] = [
+  [
+    "stretch",
+    "Stretch",
+    "Handles that stretch the chosen shape: drag a knob to make it longer, wider or taller, or the middle for all three",
+    "M4 12h16M8 8l-4 4 4 4M16 8l4 4-4 4",
+  ],
+  [
+    "turn",
+    "Turn",
+    "Handles that turn the chosen shape: drag a ring to turn it about that ring",
+    "M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5",
+  ],
+  [
+    "slide",
+    "Slide",
+    "Handles that slide the chosen shape off the turtle: drag an arrow to move it that way",
+    "M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3",
+  ],
+];
+
+export interface BuildHooks {
+  /**
+   * Makes the change to the code and shows the creature again. `drag` says the change is part of
+   * a handle's drag: its first, or a later one. A drag is one step for Undo, and the camera
+   * stays still through it.
+   */
+  apply(change: StepChange, drag?: "first" | "later"): void;
+  undo(): void;
+  redo(): void;
+  /**
+   * Asks for a name for a new part. `problem` says what's wrong with a name, if anything. Gives
+   * the name, or undefined when the user thinks better of it.
+   */
+  askPartName(problem: (name: string) => string | undefined): Promise<string | undefined>;
+  /** Lights up the code's line at this place; undefined lights none up. */
+  mark(at: number | undefined): void;
+}
+
+/** How much one press of the pad does. */
+const SIZES = { move: 0.5, turn: 15, grow: 1.25 };
+
+/** The turtle before any step: at the middle, facing the viewer. */
+const START: TurtleAt = {
+  position: [0, 0, 0],
+  axes: [
+    [1, 0, 0],
+    [0, 1, 0],
+    [0, 0, 1],
+  ],
+  size: [1, 1, 1],
+  shape: "ball",
+};
+
+const icon = (d: string) =>
+  `<svg class="ico sm" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}" /></svg>`;
+
+const SHAPE_ICONS: Record<ShapeName, string> = {
+  ball: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18",
+  cube: "M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8",
+  cone: "M12 3L5 18c2 3 12 3 14 0z",
+  tube: "M6 6c0-3 12-3 12 0v12c0 3-12 3-12 0zM6 6c0 3 12 3 12 0",
+  ring: "M12 6c5 0 9 2.7 9 6s-4 6-9 6-9-2.7-9-6 4-6 9-6z",
+  donut:
+    "M12 5c5.5 0 10 3 10 7s-4.5 7-10 7S2 16 2 12s4.5-7 10-7zM12 10.5c2 0 3.5.7 3.5 1.5s-1.5 1.5-3.5 1.5-3.5-.7-3.5-1.5 1.5-1.5 3.5-1.5z",
+};
+
+/** The shapes in the tray, the plainest first. */
+const TRAY: readonly ShapeName[] = ["ball", "cube", "cone", "tube", "ring", "donut"];
+
+/** The pad's buttons, row by row, three to a row; null leaves a gap. */
+const PAD: (readonly [Press, string, string, string] | null)[] = [
+  [
+    "roll-left",
+    "Roll left",
+    "Roll the turtle over to its left, like a plane banking",
+    "M3 12a9 9 0 1 0 3-6.7M3 4v5h5",
+  ],
+  ["up", "Tip up", "Tip the turtle's nose up", "M5 18c0-7 5-12 13-12M13 3l5 3-3 5"],
+  [
+    "roll-right",
+    "Roll right",
+    "Roll the turtle over to its right, like a plane banking",
+    "M21 12a9 9 0 1 1-3-6.7M21 4v5h-5",
+  ],
+  ["left", "Turn left", "Turn the turtle to its left", "M18 19c0-7-4-11-12-11M10 4L6 8l4 4"],
+  [
+    "forward",
+    "Forward",
+    "Walk the turtle forward, the way its yellow arrow points",
+    "M12 20V5M6 11l6-6 6 6",
+  ],
+  ["right", "Turn right", "Turn the turtle to its right", "M6 19c0-7 4-11 12-11M14 4l4 4-4 4"],
+  [
+    "smaller",
+    "Smaller",
+    "Make the turtle smaller: its next steps are shorter and its next shapes smaller",
+    "M5 12h14",
+  ],
+  ["down", "Tip down", "Tip the turtle's nose down", "M5 6c0 7 5 12 13 12M13 21l5-3-3-5"],
+  [
+    "bigger",
+    "Bigger",
+    "Make the turtle bigger: its next steps go further and its next shapes are bigger",
+    "M12 5v14M5 12h14",
+  ],
+  null,
+  ["back", "Back", "Walk the turtle backward", "M12 4v15M6 13l6 6 6-6"],
+];
+
+/** The pad's keys: the arrows, with Shift to tip and roll, and + and - for size. */
+function pressOf(e: KeyboardEvent): Press | undefined {
+  switch (e.key) {
+    case "ArrowUp":
+      return e.shiftKey ? "up" : "forward";
+    case "ArrowDown":
+      return e.shiftKey ? "down" : "back";
+    case "ArrowLeft":
+      return e.shiftKey ? "roll-left" : "left";
+    case "ArrowRight":
+      return e.shiftKey ? "roll-right" : "right";
+    case "+":
+    case "=":
+      return "bigger";
+    case "-":
+      return "smaller";
+    default:
+      return undefined;
+  }
+}
+
+export class BuildView {
+  /** The step the turtle stands at: undefined is the start, `"end"` the last step there is. */
+  private at: number | undefined | "end" = "end";
+  private program: CheckResult | undefined;
+  private built: BuildResult | undefined;
+  private steps: Steps | undefined;
+  private placing: Placing = "aside";
+  private mode: HandleMode = "stretch";
+  private readonly modeButtons = new Map<HandleMode, HTMLButtonElement>();
+  /** A handle is being dragged: the changes it has made so far are one step for Undo. */
+  private dragged = false;
+  /**
+   * The shape to put handles on: the turtle that laid it and how its `lay` places it. Undefined
+   * when the turtle doesn't stand at a shape, or the shape can't be reshaped by hand.
+   */
+  held: { turtle: TurtleAt; shape: Placement; mode: HandleMode } | undefined;
+  /** What the list was last drawn from. */
+  private drawn: { text: string | undefined; at: number | undefined } | undefined;
+  private readonly list = document.createElement("div");
+  private readonly note = document.createElement("p");
+  private readonly buttons: HTMLButtonElement[] = [];
+  /** The creature's own parts, in the tray after the shapes. */
+  private readonly partsTray = document.createElement("span");
+  /** The buttons that do something with the chosen step: they wait while the turtle is at the start. */
+  private readonly stepButtons: HTMLButtonElement[] = [];
+
+  /**
+   * `tools` takes the shape tray, `pad` the turtle's buttons and `steps` the list of steps.
+   */
+  constructor(
+    tools: HTMLElement,
+    pad: HTMLElement,
+    steps: HTMLElement,
+    private readonly hooks: BuildHooks,
+  ) {
+    for (const shape of TRAY) {
+      const name = shape.charAt(0).toUpperCase() + shape.slice(1);
+      tools.append(
+        this.button(
+          `${icon(SHAPE_ICONS[shape])}<span class="label">${name}</span>`,
+          `Lay a ${shape} where the turtle stands`,
+          () => this.lay(shape),
+        ),
+      );
+    }
+    const sep = () => Object.assign(document.createElement("span"), { className: "sep" });
+    this.partsTray.className = "parts-tray";
+    tools.append(this.partsTray, sep());
+    for (const [mode, label, tip, d] of HANDLES) {
+      const b = this.button(`${icon(d)}<span class="label">${label}</span>`, tip, () => {
+        this.mode = mode;
+        this.hooks.apply({ edits: [], at: this.standing() });
+      });
+      this.modeButtons.set(mode, b);
+      tools.append(b);
+    }
+    tools.append(
+      sep(),
+      this.button(
+        icon("M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"),
+        "Undo: take back the last change",
+        () => this.hooks.undo(),
+        "Undo",
+      ),
+      this.button(
+        icon("M15 14l5-5-5-5M20 9H10a6 6 0 0 0 0 12h3"),
+        "Redo: do again what Undo took back",
+        () => this.hooks.redo(),
+        "Redo",
+      ),
+      sep(),
+      this.button(
+        `${icon("M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13")}<span class="label">Take out</span>`,
+        "Take the chosen step out of the creature",
+        () => this.remove(),
+      ),
+    );
+
+    const title = document.createElement("div");
+    title.className = "pad-title";
+    title.innerHTML = `<b>Move the turtle</b><span>or arrow keys</span>`;
+    const grid = document.createElement("div");
+    grid.className = "pad-grid";
+    for (const key of PAD) {
+      if (!key) {
+        grid.append(document.createElement("span"));
+        continue;
+      }
+      const [what, label, tip, d] = key;
+      const b = this.button(`${icon(d)}<span>${label}</span>`, tip, () => this.press(what));
+      b.className = "pad-key";
+      grid.append(b);
+    }
+    pad.append(title, grid);
+
+    const head = document.createElement("div");
+    head.className = "steps-head";
+    head.innerHTML = `<b>Steps</b><span>what the turtle does, in order</span>`;
+    this.list.className = "steps-list";
+    this.note.className = "steps-note hint";
+    const keep = document.createElement("label");
+    keep.className = "steps-keep";
+    keep.title =
+      "When the turtle stands in the middle of the list. On: the steps after it stay where they are, and your new steps start from the turtle as a side branch. Off: your new steps go in between, and the steps after them follow.";
+    const box = document.createElement("input");
+    box.type = "checkbox";
+    box.checked = true;
+    box.addEventListener("change", () => (this.placing = box.checked ? "aside" : "between"));
+    keep.append(box, " Keep what comes after in place");
+    const group = document.createElement("div");
+    group.className = "steps-group";
+    const wraps: readonly (readonly [Wrapper, string, string])[] = [
+      [
+        "branch",
+        "Make a branch",
+        "Put the chosen step in a side branch: the turtle comes back to where it was after it",
+      ],
+      [
+        "mirror",
+        "Mirror it",
+        "Do the chosen step on the left and on the right, as a mirror would show it",
+      ],
+      [
+        "repeat",
+        "Repeat it",
+        "Do the chosen step twice. Change the 2 in the code for more, and add a turn or a move inside so the copies don't lie on top of each other",
+      ],
+    ];
+    for (const [wrapper, label, tip] of wraps) {
+      const b = this.button(label, tip, () => this.wrap(wrapper));
+      this.stepButtons.push(b);
+      group.append(b);
+    }
+    const part = this.button(
+      "Make a part",
+      "Give the chosen step a name. It then sits beside the shapes, to use again and again, and changing it once changes them all",
+      () => void this.part(),
+    );
+    this.stepButtons.push(part);
+    group.append(part);
+    steps.append(head, this.list, this.note, group, keep);
+  }
+
+  private button(
+    html: string,
+    title: string,
+    action: () => void,
+    label?: string,
+  ): HTMLButtonElement {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = label ? "ibtn icon" : "ibtn";
+    b.innerHTML = html;
+    b.title = title;
+    if (label) b.setAttribute("aria-label", label);
+    b.addEventListener("click", action);
+    this.buttons.push(b);
+    return b;
+  }
+
+  /** A new creature is open: the turtle stands at its last step. */
+  reset(): void {
+    this.at = "end";
+    this.drawn = undefined;
+  }
+
+  /**
+   * Shows the steps of the creature as it was just built (with `trace`), and gives the turtle to
+   * draw. Without a program, the code can't be built on just now: the pad waits.
+   */
+  show(program: CheckResult | undefined, built: BuildResult | undefined): TurtleAt | undefined {
+    this.program = program;
+    this.built = built;
+    this.steps = program ? stepsOf(program) : undefined;
+    const at = this.standing();
+    for (const b of this.buttons) b.disabled = !program;
+    for (const b of this.stepButtons) b.disabled = !program || at === undefined;
+    // While a handle is dragged the list stays as it is: only a number in the code is changing.
+    if (!this.dragged && (this.drawn?.text !== program?.text || this.drawn?.at !== at)) {
+      this.drawn = { text: program?.text, at };
+      this.draw(at);
+      if (program) this.hooks.mark(at);
+    }
+    for (const [mode, b] of this.modeButtons) {
+      b.setAttribute("aria-pressed", String(mode === this.mode));
+    }
+    this.held = undefined;
+    if (!program) return undefined;
+    const turtle = at === undefined ? START : built?.turtles?.get(at);
+    const step = at === undefined ? undefined : this.all().find((s) => s.at === at);
+    if (turtle && step?.kind === "lay") {
+      const shape = shapePlacement(program, step.at);
+      if (shape) this.held = { turtle, shape, mode: this.mode };
+      else {
+        this.note.textContent =
+          "This shape is placed by a formula, so it has no handles. Change it in the code.";
+      }
+    }
+    return turtle;
+  }
+
+  /** A shape of the creature was clicked: the turtle goes to the step that laid it. */
+  shapeClicked(shape: LaidShape): void {
+    const at = shape.span?.start;
+    if (at !== undefined && this.all().some((s) => s.at === at)) this.stand(at);
+  }
+
+  /** A handle reshaped the chosen shape; `done` when it was let go. */
+  reshape(placement: Placement, done: boolean): void {
+    const at = this.standing();
+    if (!this.program || at === undefined || !this.held) return;
+    const change = placeShape(this.program, at, placement);
+    const first = !this.dragged;
+    this.dragged = !done;
+    if (!change || change.edits.every((e) => this.textAt(e.span) === e.text)) {
+      // Let go without a change left to write: the list catches up with the code.
+      if (done) this.hooks.apply({ edits: [], at });
+      return;
+    }
+    this.at = change.at;
+    this.hooks.apply(change, first ? "first" : "later");
+  }
+
+  private textAt(span: { start: number; end: number }): string {
+    return this.program?.text.slice(span.start, span.end) ?? "";
+  }
+
+  /** Every step, the ones inside others too. */
+  private all(): Step[] {
+    const out: Step[] = [];
+    const walk = (steps: readonly Step[]) => {
+      for (const s of steps) {
+        out.push(s);
+        walk(s.children);
+      }
+    };
+    if (this.steps) {
+      walk(this.steps.main);
+      for (const p of this.steps.parts) walk(p.steps);
+    }
+    return out;
+  }
+
+  /** The step the turtle stands at, as a place in the text. One that's gone becomes the last. */
+  private standing(): number | undefined {
+    if (this.at === undefined || !this.steps) return undefined;
+    const at = this.at;
+    if (at !== "end" && this.all().some((s) => s.at === at)) return at;
+    const main = this.steps.main;
+    return main[main.length - 1]?.at;
+  }
+
+  private draw(at: number | undefined): void {
+    this.list.replaceChildren();
+    this.partsTray.replaceChildren();
+    for (const p of this.steps?.parts ?? []) {
+      // A part that needs values can't be used with one click.
+      if (p.params > 0) continue;
+      const b = this.button(
+        `${icon("M12 3l8 4.5v9L12 21l-8-4.5v-9zM12 12l8-4.5M12 12v9M12 12L4 7.5")}<span class="label"></span>`,
+        `Use your part ${p.name} where the turtle stands`,
+        () => this.use(p.name),
+      );
+      b.querySelector("span")!.textContent = p.name;
+      b.classList.add("own-part");
+      // Made afresh with every list, so not kept with the lasting buttons.
+      this.buttons.pop();
+      this.partsTray.append(b);
+    }
+    if (!this.steps) {
+      this.note.textContent =
+        "The code has a problem just now. Put it right in the code, and you can carry on building.";
+      return;
+    }
+    const row = (label: string, detail: string, depth: number, to: number | undefined) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "step";
+      b.style.paddingLeft = `${8 + depth * 18}px`;
+      b.setAttribute("aria-current", String(to === at));
+      const dot = document.createElement("i");
+      const name = document.createElement("b");
+      name.textContent = label;
+      const more = document.createElement("span");
+      more.textContent = detail;
+      b.append(dot, name, more);
+      b.title = "Put the turtle here: new steps go in after this one";
+      b.addEventListener("click", () => this.stand(to));
+      this.list.append(b);
+    };
+    const rows = (steps: readonly Step[], depth: number) => {
+      for (const s of steps) {
+        row(s.label, s.detail, depth, s.at);
+        rows(s.children, depth + 1);
+      }
+    };
+    row("Start", "the turtle begins here", 0, undefined);
+    rows(this.steps.main, 0);
+    for (const p of this.steps.parts) {
+      const h = document.createElement("h3");
+      h.textContent = `Part ${p.name}`;
+      this.list.append(h);
+      rows(p.steps, 0);
+    }
+    this.note.textContent =
+      "The yellow dot is where the turtle stands. Click a step, or a shape of the creature, to put it there.";
+    this.list.querySelector('[aria-current="true"]')?.scrollIntoView({ block: "nearest" });
+  }
+
+  /** Puts the turtle at a step. */
+  private stand(at: number | undefined): void {
+    this.at = at;
+    this.hooks.apply({ edits: [], at });
+  }
+
+  private change(change: StepChange | undefined): void {
+    if (!change) {
+      this.note.textContent =
+        "Build can't put a step here by itself. Add it in the code, or pick another step.";
+      return;
+    }
+    this.at = change.at;
+    this.hooks.apply(change);
+  }
+
+  private lay(shape: ShapeName): void {
+    if (!this.program) return;
+    const at = this.standing();
+    const current = at === undefined ? "ball" : (this.built?.turtles?.get(at)?.shape ?? "ball");
+    this.change(layShape(this.program, at, shape, current, this.placing));
+  }
+
+  private press(what: Press): void {
+    if (!this.program) return;
+    this.change(press(this.program, this.standing(), what, SIZES, this.placing));
+  }
+
+  private use(name: string): void {
+    if (!this.program) return;
+    this.change(usePart(this.program, this.standing(), name, this.placing));
+  }
+
+  /** The chosen step, when the turtle isn't at the start. */
+  private chosen(): Step | undefined {
+    const at = this.standing();
+    return at === undefined ? undefined : this.all().find((s) => s.at === at);
+  }
+
+  private wrap(wrapper: Wrapper): void {
+    const step = this.chosen();
+    if (!this.program || !step) return;
+    this.change(wrapStep(this.program, step.at, wrapper, step.span));
+  }
+
+  private async part(): Promise<void> {
+    const step = this.chosen();
+    const program = this.program;
+    if (!program || !step) return;
+    const made = (name: string) => makePart(program, step.at, name, step.span);
+    const name = await this.hooks.askPartName((n) => {
+      const m = made(n);
+      return "error" in m ? m.error : undefined;
+    });
+    // The code may have changed while the name was asked for.
+    if (!name || this.program !== program) return;
+    const m = made(name);
+    if (!("error" in m)) this.change(m);
+  }
+
+  private remove(): void {
+    const at = this.standing();
+    if (!this.program || at === undefined) return;
+    const step = this.all().find((s) => s.at === at);
+    this.change(removeStep(this.program, at, step?.span));
+  }
+
+  /** A key pressed while building, outside the code. True when it did something. */
+  key(e: KeyboardEvent): boolean {
+    if ((e.ctrlKey || e.metaKey) && !e.altKey) {
+      const k = e.key.toLowerCase();
+      if (k === "z" && !e.shiftKey) this.hooks.undo();
+      else if (k === "y" || (k === "z" && e.shiftKey)) this.hooks.redo();
+      else return false;
+      return true;
+    }
+    if (e.altKey) return false;
+    if (e.key === "Delete" || e.key === "Backspace") {
+      this.remove();
+      return true;
+    }
+    const what = pressOf(e);
+    if (!what) return false;
+    this.press(what);
+    return true;
+  }
+}

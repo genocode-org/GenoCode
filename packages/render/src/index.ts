@@ -28,3 +28,4 @@ export {
 } from "./texture.js";
 export { drawField, type Field } from "./patterns.js";
 export { CreatureView, Thumbnails, type Around } from "./webgl.js";
+export type { HandleMode } from "./handles.js";

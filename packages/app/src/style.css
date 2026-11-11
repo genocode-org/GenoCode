@@ -2579,3 +2579,211 @@ dialog.ask textarea:focus {
     display: inline;
   }
 }
+
+/* Build: the steps over the code in the dock, the shape tray in the tools bar, and the turtle's
+   pad floating at the creature's bottom right. */
+.steps {
+  display: none;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.app.mode-build .steps {
+  display: flex;
+}
+
+.app.mode-build .dock-head .seg {
+  display: none;
+}
+
+.steps-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 12px 14px 6px;
+}
+
+.steps-head span,
+.pad-title span {
+  color: var(--muted);
+  font-size: 0.86em;
+}
+
+.steps-list {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 2px 8px 8px;
+}
+
+.steps-list h3 {
+  margin: 12px 8px 2px;
+  color: var(--muted);
+  font-size: 0.82em;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.step {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  min-height: 32px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+}
+
+.step:hover {
+  background: rgb(255 255 255 / 0.05);
+}
+
+.step i {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--line-strong);
+}
+
+.step b {
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.step span {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.88em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.step[aria-current="true"] {
+  background: var(--accent-soft);
+  border-color: var(--accent-line);
+}
+
+.step[aria-current="true"] i {
+  background: #ffc23d;
+}
+
+.steps-note {
+  margin: 0;
+  padding: 6px 14px;
+}
+
+.steps-keep {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 14px 12px;
+  color: var(--muted);
+}
+
+.build-pad {
+  grid-area: stage;
+  align-self: end;
+  justify-self: end;
+  width: 236px;
+  /* Above the tools bar, which may reach under it on a narrow stage. */
+  margin: 0 16px 86px 0;
+  padding: 10px;
+  border-radius: var(--radius-lg);
+  z-index: 8;
+}
+
+.pad-title {
+  white-space: nowrap;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.pad-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.pad-key {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  height: 50px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--raised);
+  color: var(--text);
+  font-size: 0.78em;
+}
+
+.pad-key:hover:not(:disabled) {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+}
+
+.pad-key:disabled {
+  opacity: 0.45;
+}
+
+/* Where the creature has little room beside the code and the genes, the pad is small: its keys
+   show their arrows only, and say what they do when pointed at. */
+@media (max-width: 1500px) {
+  .build-pad {
+    width: 156px;
+    /* The tools bar is two rows here. */
+    margin-bottom: 132px;
+    padding: 8px;
+  }
+
+  .pad-title span,
+  .pad-key span {
+    display: none;
+  }
+
+  .pad-key {
+    height: 40px;
+  }
+}
+
+.steps-group {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  padding: 4px 14px 8px;
+}
+
+.steps-group .ibtn {
+  border-color: var(--line-strong);
+  background: var(--raised);
+  color: var(--text);
+}
+
+.steps-group .ibtn:disabled {
+  opacity: 0.45;
+}
+
+.parts-tray {
+  display: contents;
+}
+
+.own-part {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+  color: var(--text);
+}

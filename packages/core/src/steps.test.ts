@@ -1,0 +1,281 @@
+import { describe, expect, it } from "vitest";
+import { check } from "./checker.js";
+import { build } from "./interpreter.js";
+import {
+  layShape,
+  makePart,
+  placeShape,
+  press,
+  removeStep,
+  shapePlacement,
+  stepsOf,
+  usePart,
+  wrapStep,
+  type StepChange,
+} from "./steps.js";
+import { applyEdits } from "./symbols.js";
+
+const SIZES = { move: 1, turn: 10, grow: 1.25 };
+
+/** The text after a change, and the line the turtle stands at. */
+function after(text: string, change: StepChange | undefined): { text: string; line: string } {
+  expect(change).toBeDefined();
+  const out = applyEdits(text, change!.edits);
+  expect(check(out).ok).toBe(true);
+  const at = change!.at;
+  return { text: out, line: at === undefined ? "" : out.slice(at).split("\n")[0]! };
+}
+
+const atLine = (text: string, line: string): number => {
+  const at = text.indexOf(line);
+  expect(at).toBeGreaterThanOrEqual(0);
+  return at;
+};
+
+describe("stepsOf", () => {
+  it("lists a creature's statements in plain words", () => {
+    const p = check(
+      [
+        "creature Critter",
+        "gene reach = 2 in 1..4",
+        "lay { grow 3 }",
+        "pitch -50",
+        "forward reach",
+        "shape cone",
+        "symmetric x {",
+        "  ear",
+        "}",
+        "part ear {",
+        "  back 1",
+        "  lay",
+        "}",
+      ].join("\n"),
+    );
+    const steps = stepsOf(p);
+    expect(steps.main.map((s) => [s.label, s.detail])).toEqual([
+      ["Ball", "reshaped"],
+      ["Tip up", "50°"],
+      ["Forward", "reach"],
+      ["Shape", "cone from here on"],
+      ["Mirror", "left and right"],
+    ]);
+    expect(steps.main[1]!.number?.value).toBe(-50);
+    expect(steps.main[2]!.number).toBeUndefined();
+    expect(steps.main[4]!.children.map((s) => s.label)).toEqual(["Part ear"]);
+    expect(steps.parts[0]!.steps.map((s) => s.label)).toEqual(["Back", "Shape"]);
+  });
+
+  it("takes a shape line just above a lay into the lay's step", () => {
+    const p = check("creature C\nshape cone\nlay\nlay");
+    const steps = stepsOf(p).main;
+    expect(steps.map((s) => s.label)).toEqual(["Cone", "Cone"]);
+    expect(p.text.slice(steps[0]!.span.start, steps[0]!.span.end)).toBe("shape cone\nlay");
+  });
+});
+
+describe("layShape", () => {
+  it("starts an empty creature", () => {
+    const text = "creature C\n// A new one.\n";
+    const a = after(text, layShape(check(text), undefined, "ball", "ball"));
+    expect(a.text).toBe("creature C\n// A new one.\n\nlay\n");
+    expect(a.line).toBe("lay");
+  });
+
+  it("sets the shape when it's another one", () => {
+    const text = "creature C\nlay\n";
+    const a = after(text, layShape(check(text), atLine(text, "lay"), "cone", "ball"));
+    expect(a.text).toBe("creature C\nlay\nshape cone\nlay\n");
+    expect(a.line).toBe("lay");
+    expect(build(check(a.text)).shapes.map((s) => s.shape)).toEqual(["ball", "cone"]);
+  });
+
+  it("leaves what comes after where it is", () => {
+    const text = "creature C\nlay\nforward 2\nlay\n";
+    const p = check(text);
+    const a = after(text, layShape(p, atLine(text, "lay"), "cube", "ball"));
+    expect(a.text).toBe("creature C\nlay\nbranch {\n  forward 2\n  lay\n}\nshape cube\nlay\n");
+    const was = build(p).shapes.map((s) => s.matrix);
+    const now = build(check(a.text)).shapes;
+    expect(now.slice(0, 2).map((s) => s.matrix)).toEqual(was);
+    // The new one is laid where the turtle stood at the chosen step.
+    expect(now[2]!.matrix.slice(12, 15)).toEqual([0, 0, 0]);
+  });
+
+  it("goes after side branches without wrapping them", () => {
+    const text = "creature C\nlay\nbranch {\n  forward 2\n  lay\n}\n";
+    const a = after(text, layShape(check(text), atLine(text, "lay"), "ball", "ball"));
+    expect(a.text).toBe("creature C\nlay\nbranch {\n  forward 2\n  lay\n}\nlay\n");
+  });
+
+  it("keeps later shapes as they were when put in the line", () => {
+    const text = "creature C\nlay\nforward 2\nlay\n";
+    const a = after(text, layShape(check(text), atLine(text, "lay"), "cube", "ball", "between"));
+    expect(a.text).toBe("creature C\nlay\nshape cube\nlay\nshape ball\nforward 2\nlay\n");
+    expect(build(check(a.text)).shapes.map((s) => s.shape)).toEqual(["ball", "cube", "ball"]);
+  });
+
+  it("works inside a part, keeping its indentation", () => {
+    const text = "creature C\near\npart ear {\n  forward 1\n  lay\n}\n";
+    const a = after(text, layShape(check(text), atLine(text, "  lay") + 2, "ring", "ball"));
+    expect(a.text).toBe(
+      "creature C\near\npart ear {\n  forward 1\n  lay\n  shape ring\n  lay\n}\n",
+    );
+  });
+});
+
+describe("press", () => {
+  it("adds a step, then changes its number", () => {
+    let text = "creature C\nlay\n";
+    let a = after(text, press(check(text), atLine(text, "lay"), "forward", SIZES));
+    expect(a.text).toBe("creature C\nlay\nforward 1\n");
+    text = a.text;
+    a = after(text, press(check(text), atLine(text, "forward"), "forward", SIZES));
+    expect(a.text).toBe("creature C\nlay\nforward 2\n");
+    expect(a.line).toBe("forward 2");
+  });
+
+  it("takes the step out when nothing is left of it", () => {
+    const text = "creature C\nlay\nforward 1\n";
+    const a = after(text, press(check(text), atLine(text, "forward"), "back", SIZES));
+    expect(a.text).toBe("creature C\nlay\n");
+    expect(a.line).toBe("lay");
+  });
+
+  it("turns, tips, rolls and grows", () => {
+    const text = "creature C\nlay\n";
+    const line = (what: Parameters<typeof press>[2]) =>
+      after(text, press(check(text), atLine(text, "lay"), what, SIZES)).line;
+    expect(line("up")).toBe("pitch -10");
+    expect(line("left")).toBe("yaw 10");
+    expect(line("roll-left")).toBe("roll -10");
+    expect(line("bigger")).toBe("grow 1.25");
+    expect(line("smaller")).toBe("grow 0.8");
+  });
+
+  it("undoes a grow by the opposite press", () => {
+    const text = "creature C\nlay\ngrow 1.25\n";
+    const a = after(text, press(check(text), atLine(text, "grow"), "smaller", SIZES));
+    expect(a.text).toBe("creature C\nlay\n");
+  });
+});
+
+describe("removeStep", () => {
+  it("takes out a lay with its shape line", () => {
+    const text = "creature C\nlay\nshape cone\nlay // the hat\nforward 1\n";
+    const p = check(text);
+    const hat = stepsOf(p).main[1]!;
+    const a = after(text, removeStep(p, hat.at, hat.span));
+    expect(a.text).toBe("creature C\nlay\nforward 1\n");
+    expect(a.line).toBe("lay");
+  });
+});
+
+describe("a traced build", () => {
+  it("says where the turtle stood after each statement, and which line laid each shape", () => {
+    const text = "creature C\nlay\nforward 2\nshape cone\nlay { grow 2 }\n";
+    const p = check(text);
+    const built = build(p, { trace: true });
+    expect(built.turtles!.get(atLine(text, "forward"))!.position).toEqual([0, 0, 2]);
+    expect(built.turtles!.get(atLine(text, "lay {"))!.shape).toBe("cone");
+    expect(built.turtles!.get(atLine(text, "lay {"))!.size).toEqual([1, 1, 1]);
+    expect(built.shapes.map((s) => s.span!.start)).toEqual([
+      atLine(text, "lay"),
+      atLine(text, "lay {"),
+    ]);
+    expect(build(p).shapes[0]!.span).toBeUndefined();
+  });
+});
+
+describe("placing a laid shape", () => {
+  it("reads a lay's block and writes it back the same", () => {
+    const text =
+      "creature C\nlay { move (0.5, 0, 1); yaw 30; pitch -20; roll 45; grow (1, 0.5, 2) }\n";
+    const p = check(text);
+    const at = atLine(text, "lay");
+    const placement = shapePlacement(p, at)!;
+    expect(after(text, placeShape(p, at, placement)).text).toBe(text);
+    // The shape is laid just where it was.
+    const was = build(p).shapes[0]!.matrix;
+    const now = build(check(after(text, placeShape(p, at, placement)).text)).shapes[0]!.matrix;
+    now.forEach((n, i) => expect(n).toBeCloseTo(was[i]!, 6));
+  });
+
+  it("keeps a shape where commands in another order put it", () => {
+    const text = "creature C\nforward 2\nlay { grow 2; roll 30; forward 1; pitch 40 }\n";
+    const p = check(text);
+    const at = atLine(text, "lay");
+    const a = after(text, placeShape(p, at, shapePlacement(p, at)!));
+    const was = build(p).shapes[0]!.matrix;
+    const now = build(check(a.text)).shapes[0]!.matrix;
+    now.forEach((n, i) => expect(n).toBeCloseTo(was[i]!, 2));
+  });
+
+  it("writes a plain lay when nothing is left to say", () => {
+    const text = "creature C\nlay { grow 2 } // body\n";
+    const p = check(text);
+    const at = atLine(text, "lay");
+    const plain = { ...shapePlacement(p, at)!, size: [1, 1, 1] as [number, number, number] };
+    expect(after(text, placeShape(p, at, plain)).text).toBe("creature C\nlay // body\n");
+  });
+
+  it("leaves shapes placed by formulas alone", () => {
+    const text = "creature C\ngene w = 1 in 0.5..2\nlay { grow w }\n";
+    expect(shapePlacement(check(text), atLine(text, "lay"))).toBeUndefined();
+  });
+});
+
+describe("grouping steps", () => {
+  const text = "creature C\nlay\nshape cone\nlay { move (1, 1, 0) } // ear\nforward 1\n";
+  const ear = () => {
+    const p = check(text);
+    return { p, step: stepsOf(p).main[1]! };
+  };
+
+  it("puts a step in a side branch, then mirrors the branch", () => {
+    const { p, step } = ear();
+    const a = after(text, wrapStep(p, step.at, "branch", step.span));
+    expect(a.text).toBe(
+      "creature C\nlay\nbranch {\n  shape cone\n  lay { move (1, 1, 0) } // ear\n}\nforward 1\n",
+    );
+    expect(a.line).toBe("branch {");
+    const b = after(a.text, wrapStep(check(a.text), atLine(a.text, "branch"), "mirror"));
+    expect(b.text).toContain("symmetric x {\n  shape cone");
+    expect(build(check(b.text)).shapes).toHaveLength(3);
+  });
+
+  it("repeats a step", () => {
+    const { p, step } = ear();
+    const a = after(text, wrapStep(p, step.at, "repeat", step.span));
+    expect(a.text).toContain("repeat 2 {\n  shape cone\n  lay { move (1, 1, 0) } // ear\n}");
+  });
+
+  it("makes a part of what's inside a mirror, and uses it again", () => {
+    const start = "creature C\nlay\nsymmetric x {\n  shape cone\n  lay { move (1, 1, 0) }\n}\n";
+    const p = check(start);
+    const made = makePart(p, atLine(start, "symmetric"), "ear");
+    expect("error" in made).toBe(false);
+    const a = after(start, made as StepChange);
+    expect(a.text).toBe(
+      "creature C\nlay\nsymmetric x {\n  ear\n}\n\npart ear {\n  shape cone\n  lay { move (1, 1, 0) }\n}\n",
+    );
+    expect(a.line).toBe("ear");
+    expect(build(check(a.text)).shapes.map((s) => s.matrix)).toEqual(
+      build(p).shapes.map((s) => s.matrix),
+    );
+    expect(stepsOf(check(a.text)).parts).toMatchObject([{ name: "ear", params: 0 }]);
+    const used = after(a.text, usePart(check(a.text), atLine(a.text, "lay"), "ear"));
+    expect(used.text).toContain("}\nbranch {\n  ear\n}\n\npart ear {");
+  });
+
+  it("says why a part can't be made", () => {
+    const { p, step } = ear();
+    expect(makePart(p, step.at, "two words", step.span)).toHaveProperty("error");
+    const twice = "creature C\nlay\npart ear {\n  lay\n}\n";
+    expect(makePart(check(twice), atLine(twice, "lay"), "ear")).toEqual({
+      error: "There's a ear already. Pick another name.",
+    });
+    // A part can't see a value that belongs to the branch around it.
+    const local = "creature C\nbranch {\n  let w = 2\n  lay { grow w }\n}\n";
+    expect(makePart(check(local), atLine(local, "lay"), "blob")).toHaveProperty("error");
+  });
+});

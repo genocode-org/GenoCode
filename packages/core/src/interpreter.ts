@@ -140,6 +140,8 @@ export interface LaidShape {
   mirrored: boolean;
   /** A stroke's points, in the order they were laid: at least two. */
   points?: StrokePoint[];
+  /** The `lay` (or `stroke`) statement that laid it: only when built with `trace`. */
+  span?: Span;
 }
 
 /**
@@ -168,6 +170,21 @@ export interface BuildResult {
   ok: boolean;
   /** The turtle's path, in the order it was walked: only when built with `trace`. */
   path?: PathStep[];
+  /**
+   * Where the turtle stood after each statement, the first time it ran, by the statement's start
+   * in the text: only when built with `trace`. Statements inside `lay { }` and `reshape { }` move
+   * the shape, not the turtle, and aren't in it.
+   */
+  turtles?: Map<number, TurtleAt>;
+}
+
+/** The turtle at one moment: where it stands, its side, up and heading axes, and its size. */
+export interface TurtleAt {
+  position: [number, number, number];
+  axes: [[number, number, number], [number, number, number], [number, number, number]];
+  size: [number, number, number];
+  /** The shape it would lay. */
+  shape: ShapeName;
 }
 
 export interface BackgroundResult {
@@ -203,7 +220,7 @@ export function build(program: CheckResult, options: BuildOptions = {}): BuildRe
     diagnostics: run.finish(),
     printed: run.printed,
     ok: !run.failed,
-    ...(options.trace ? { path: run.path } : {}),
+    ...(options.trace ? { path: run.path, turtles: run.turtles } : {}),
   };
 }
 
@@ -490,6 +507,8 @@ class Run {
   shapes: LaidShape[] = [];
   /** The turtle's path, when the build traces it. */
   path: PathStep[] = [];
+  /** The turtle after each statement's first run, when the build traces it. */
+  turtles = new Map<number, TurtleAt>();
   /** The points of the strokes being drawn, innermost last: a `lay` adds to the innermost. */
   private strokes: StrokePoint[][] = [];
   /** Stroke points laid so far, which count towards the shapes limit. */
@@ -664,6 +683,10 @@ class Run {
 
   // ---------- statements ----------
 
+  private get tracing(): boolean {
+    return this.options.trace === true;
+  }
+
   private tick(span: Span): void {
     if (++this.steps > this.limits.steps) {
       throw new LimitReached(
@@ -690,14 +713,27 @@ class Run {
   private static compileItems(items: Stmt[]): Exec {
     const execs = items.map((s) => Run.compileStatement(s));
     const n = execs.length;
-    if (n === 1) return execs[0]!;
     return (r, env) => {
       for (let i = 0; i < n; i++) {
         const done = execs[i]!(r, env);
+        if (r.tracing) r.reached(items[i]!);
         if (done) return done;
       }
       return undefined;
     };
+  }
+
+  /** Notes where the turtle stands after a statement, the first time the statement runs. */
+  private reached(s: Stmt): void {
+    if (this.shapeMode > 0 || this.turtles.has(s.span.start)) return;
+    if (this.turtles.size >= this.limits.shapes) return;
+    const t = cloneFrame(this.state.turtle);
+    this.turtles.set(s.span.start, {
+      position: t.pos,
+      axes: t.ax,
+      size: t.size,
+      shape: this.state.shape,
+    });
   }
 
   /** A block's statements as a function that runs them in a scope of their own. */
@@ -1302,6 +1338,7 @@ class Run {
       texture: st.texture,
       wear: st.wear,
       mirrored: st.turtle.mirrored !== st.shapeFrame.mirrored,
+      ...(this.options.trace ? { span } : {}),
     });
   }
 

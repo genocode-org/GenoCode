@@ -41,6 +41,7 @@ export {
   type LaidShape,
   type PathStep,
   type StrokePoint,
+  type TurtleAt,
   type Limits,
   type MusicInputs,
 } from "./interpreter.js";
@@ -63,6 +64,29 @@ export {
   type GeneValues,
   type MutateOptions,
 } from "./genetics.js";
+export {
+  layShape,
+  makePart,
+  numberText,
+  placeShape,
+  press,
+  removeStep,
+  setStepNumber,
+  shapePlacement,
+  stepsOf,
+  turnsOf,
+  usePart,
+  wrapStep,
+  type Placement,
+  type Placing,
+  type Press,
+  type PressSizes,
+  type Step,
+  type StepChange,
+  type StepKind,
+  type Steps,
+  type Wrapper,
+} from "./steps.js";
 export { colourJumps, type ColourJump, type JumpOptions } from "./jumps.js";
 export {
   completionsAt,

@@ -28,6 +28,7 @@ import { InputControls, type GeneEditing } from "@genocode/controls";
 import { MusicPlayer } from "@genocode/music";
 import { CreatureView, type Side } from "@genocode/render";
 import { BlocksView } from "./blocksview.js";
+import { BuildView } from "./buildview.js";
 import { Breeder } from "./breed.js";
 import {
   breedable,
@@ -155,6 +156,55 @@ const editor = new CodeEditor(
   },
   cursorMoved,
 );
+/** Build: the creature is made by hand, with the turtle shown on it. */
+const building = new BuildView($("build-tools"), $("build-pad"), $("steps"), {
+  apply(change, drag) {
+    if (change.edits.length === 0) return showCurrent(true, false);
+    stopWatching();
+    // Each press is one step for Undo, however fast they come; so is a whole drag of a handle.
+    editor.applyEdits(
+      change.edits.map((e) => ({ start: e.span.start, end: e.span.end, text: e.text })),
+      drag === undefined ? true : drag === "first" ? "before" : false,
+    );
+    fitBuild = drag === undefined;
+    show(editor.text, true);
+  },
+  undo() {
+    editor.undo();
+    fitBuild = true;
+    show(editor.text, true);
+  },
+  redo() {
+    editor.redo();
+    fitBuild = true;
+    show(editor.text, true);
+  },
+  mark: (at) => editor.markLine(at),
+  askPartName: (problem) =>
+    askText(
+      "Name the new part. It then sits beside the shapes in Build, to use again, and changing it once changes every place it's used.",
+      "Make part",
+      {
+        placeholder: "A name, such as ear",
+        check(text) {
+          const name = text.trim();
+          if (name === "") return { problem: "" };
+          const wrong = problem(name);
+          return wrong === undefined ? undefined : { problem: wrong };
+        },
+      },
+    ),
+});
+view.onShapeClick = (shape) => {
+  if (mode === "build") building.shapeClicked(shape);
+};
+view.onHandle = (placement, done) => {
+  if (mode === "build") building.reshape(placement, done);
+};
+/** The next creature shown in Build is fitted in the picture, with the turtle: it just changed. */
+let fitBuild = false;
+/** The creature is on show by itself, to look at (View) or to build (Build). */
+const viewing = () => mode === "view" || mode === "build";
 const blocksSection = $("blocks");
 const blocks = new BlocksView(
   blocksSection,
@@ -203,7 +253,7 @@ hooks.exportDefinition = (kind) => {
   void saveBlob(blob, `${name}.genie`, `GenoCode ${kind}s`, ".genie");
 };
 const inputs = new InputControls($("inputs-section"), () => {
-  if (mode === "view" && !inputs.running) showCurrent(true, false);
+  if (viewing() && !inputs.running) showCurrent(true, false);
 });
 
 // ---------- view ----------
@@ -244,7 +294,7 @@ function show(text: string, keepView: boolean, carried?: ReadonlyMap<string, Val
   if (mode === "dance" && current) startDance(true);
   // The kind menus offer the file's own patterns. The same creature keeps the recipe being designed.
   if (mode === "patterns") showPatterns(keepView ? undefined : creaturePattern());
-  if (mode === "view") showCurrent(keepView);
+  if (viewing()) showCurrent(keepView);
 }
 
 /**
@@ -334,7 +384,7 @@ function chooseVariant(name: string | undefined, reveal: boolean): void {
   pickShown();
   variantSelect.value = shown?.variant === undefined ? "" : `:${shown.variant}`;
   if (program) showInfo(program, shown?.variant);
-  if (mode === "view") showCurrent(true);
+  if (viewing()) showCurrent(true);
 }
 
 variantSelect.addEventListener("change", () => {
@@ -545,6 +595,8 @@ function showCurrent(keepView: boolean, panel = true): void {
   cancelAnimationFrame(liveFrame);
   if (!shown) {
     view.setCreature([]);
+    view.setTurtle(building.show(undefined, undefined));
+    view.setHandles(undefined, undefined);
     view.setBackground(undefined);
     showProblems(program!, program!.diagnostics);
     showGenes(program?.genes ?? [], new Map());
@@ -566,9 +618,20 @@ function showCurrent(keepView: boolean, panel = true): void {
     inputs.show(live);
   }
   const frame = (keep: boolean | "unless-inside") => {
-    const { built, background } = buildCreature(c, inputs.now(), showingPath);
+    const tracing = showingPath && mode === "view";
+    const { built, background } = buildCreature(c, inputs.now(), tracing || mode === "build");
     view.setCreature(built.shapes, keep, built.focus);
-    view.setPath(showingPath ? (built.path ?? []) : undefined);
+    view.setPath(tracing ? (built.path ?? []) : undefined);
+    if (mode === "build") {
+      // Built on only while the code is the creature on show, and has no mistakes in it.
+      const ready = c.program === program && program.ok && program.file.kind === "creature";
+      const turtle = building.show(ready ? program : undefined, built);
+      view.setTurtle(turtle);
+      const held = building.held;
+      view.setHandles(held?.turtle, held?.shape, held?.mode);
+      if (fitBuild) view.fitView(turtle?.position);
+      fitBuild = false;
+    }
     lightPath();
     view.setBackground(background);
     blocks.setBackground(background);
@@ -614,6 +677,7 @@ function load(text: string, from: Source): void {
   savedAs = text;
   editor.setText(text);
   inputs.restart();
+  building.reset();
   show(text, false);
   showSource();
 }
@@ -798,7 +862,14 @@ function setMode(next: Mode): void {
   for (const b of document.querySelectorAll<HTMLButtonElement>("[data-mode]")) {
     b.setAttribute("aria-pressed", String(b.dataset["mode"] === mode));
   }
-  for (const m of ["view", "breed", "morph", "dance"]) {
+  $("build-pad").hidden = mode !== "build";
+  fitBuild = mode === "build";
+  if (mode !== "build") {
+    view.setTurtle(undefined);
+    view.setHandles(undefined, undefined);
+    editor.markLine(undefined);
+  }
+  for (const m of ["view", "build", "breed", "morph", "dance"]) {
     $(`${m}-tools`).hidden = mode !== m;
     $(`${m}-hint`).hidden = mode !== m;
   }
@@ -818,7 +889,7 @@ function setMode(next: Mode): void {
   inputs.show(false);
   $("path-toggle").hidden = mode !== "view";
   if (mode !== "view") view.setPath(undefined);
-  if (mode === "view") showCurrent(false);
+  if (viewing()) showCurrent(false);
   if (mode === "breed" && current) {
     if (!breeder.holds(current)) breeder.start(familyOf(current), strength());
     else breeder.render();
@@ -1879,6 +1950,11 @@ window.addEventListener("keydown", (e) => {
     e.target instanceof HTMLElement &&
     (e.target.isContentEditable || ["INPUT", "SELECT", "TEXTAREA"].includes(e.target.tagName));
   const asking = document.querySelector("dialog[open]") !== null;
+  // While building, the arrow keys steer the turtle and Ctrl+Z takes a step back.
+  if (mode === "build" && !typing && !asking && building.key(e)) {
+    e.preventDefault();
+    return;
+  }
   if (typing || asking || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === "Escape" && app.classList.contains("full") && !document.fullscreenElement) {
     setFull(false);

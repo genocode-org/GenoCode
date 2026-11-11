@@ -11,7 +11,9 @@ import {
   type LaidShape,
   type PathStep,
   type Pattern,
+  type Placement,
   type ShapeName,
+  type TurtleAt,
   type Value,
 } from "@genocode/core";
 import {
@@ -52,6 +54,8 @@ import {
   type Side,
 } from "./look.js";
 import { PathOverlay } from "./path.js";
+import { ShapeHandles, type HandleMode } from "./handles.js";
+import { TurtleMark } from "./turtlemark.js";
 import { strokeRings, type TubeRings } from "./stroke.js";
 import { GpuTubes } from "./tubes.js";
 import {
@@ -304,7 +308,7 @@ class CreatureScene {
   readonly scene = new Scene();
   /** Whether a shape's new picture fades in; small pictures, such as thumbnails, just switch. */
   fades = true;
-  private readonly creature = new Group();
+  readonly creature = new Group();
   private readonly opaque = makeMaterial(false);
   private readonly seeThrough = makeMaterial(true);
   private readonly opaqueStrokes = makeMaterial(false, undefined, true);
@@ -335,12 +339,14 @@ class CreatureScene {
   private readonly lights: { light: DirectionalLight; direction: Vector3 }[] = [];
   /** The turtle's path, drawn over the creature when asked for. */
   readonly path = new PathOverlay();
+  /** The turtle, drawn over the creature while one is built by hand. */
+  readonly turtle = new TurtleMark();
   /** The shapes are drawn faded, so the path shows through them. */
   faded = false;
 
   constructor() {
     this.scene.add(this.creature);
-    this.scene.add(this.path.group);
+    this.scene.add(this.path.group, this.turtle.group);
     this.scene.add(new AmbientLight(0xffffff, LIGHTS.ambient * LIGHT_SCALE));
     for (const l of [LIGHTS.key, LIGHTS.fill]) {
       const light = new DirectionalLight(0xffffff, l.strength * LIGHT_SCALE);
@@ -357,6 +363,8 @@ class CreatureScene {
     this.creature.position.copy(offset);
     this.path.group.quaternion.copy(turn);
     this.path.group.position.copy(offset);
+    this.turtle.group.quaternion.copy(turn);
+    this.turtle.group.position.copy(offset);
   }
 
   /** Turns the lights with the camera, by `turn`, so every side is lit as the front is. */
@@ -432,6 +440,8 @@ class CreatureScene {
       const mesh = p.mesh;
       mesh.material = material;
       mesh.count = n;
+      // For finding the shape under the pointer.
+      mesh.userData["members"] = members;
       const matrices = mesh.instanceMatrix.array;
       const look = p.look.array;
       const wear = p.wear.array;
@@ -664,6 +674,7 @@ class CreatureScene {
     for (const kept of this.pool.values()) kept.forEach(release);
     this.pool.clear();
     this.path.dispose();
+    this.turtle.dispose();
     const background = this.scene.background;
     if (background && "dispose" in background) background.dispose();
     this.opaque.dispose();
@@ -697,6 +708,11 @@ export class CreatureView {
   private downAt: { x: number; y: number } | undefined;
   /** Called when the pointer moves onto a step of the path, or off the path (undefined). */
   onPathHover: ((step: PathStep | undefined) => void) | undefined;
+  /** Called when a shape of the creature is clicked, while the path isn't drawn. */
+  onShapeClick: ((shape: LaidShape) => void) | undefined;
+  /** Called as a handle reshapes the shape it's on, and once more (`done`) when it's let go. */
+  onHandle: ((placement: Placement, done: boolean) => void) | undefined;
+  private readonly handles: ShapeHandles;
   /** Called when a step of the path is clicked. */
   onPathClick: ((step: PathStep) => void) | undefined;
 
@@ -706,6 +722,9 @@ export class CreatureView {
     this.controls = new OrbitControls(this.camera, canvas);
     this.controls.enableDamping = true;
     this.controls.addEventListener("change", () => this.requestFrame());
+    this.handles = new ShapeHandles(this.camera, canvas, this.controls, () => this.requestFrame());
+    this.handles.onChange = (placement, done) => this.onHandle?.(placement, done);
+    this.look.scene.add(this.handles.group);
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(canvas);
     this.resize();
@@ -759,6 +778,16 @@ export class CreatureView {
     this.requestFrame();
   }
 
+  /**
+   * Draws the turtle over the creature, where it stands; without one, hides it. Call it after
+   * `setCreature`, with a turtle of the same build.
+   */
+  setTurtle(turtle: TurtleAt | undefined): void {
+    const { radius } = creatureBounds(this.look.shapes, this.look.focus);
+    this.look.turtle.set(turtle, radius > 0 ? radius : 1);
+    this.requestFrame();
+  }
+
   /** Lights up the steps of the path for which `which` is true; undefined lights none up. */
   highlightPath(which: ((step: PathStep) => boolean) | undefined): void {
     this.look.path.highlight(which);
@@ -778,10 +807,52 @@ export class CreatureView {
   private readonly pointerUp = (e: PointerEvent): void => {
     const d = this.downAt;
     this.downAt = undefined;
-    if (!d || !this.look.faded || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 4) return;
+    if (!d || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 4) return;
+    if (!this.look.faded) {
+      if (this.onShapeClick && !this.handles.busy) {
+        const shape = this.shapeAt(e);
+        if (shape) this.onShapeClick(shape);
+      }
+      return;
+    }
     const step = this.stepAt(e);
     if (step) this.onPathClick?.(step);
   };
+
+  /** Aims the ray from the camera through the pointer. */
+  private aim(e: PointerEvent): DOMRect {
+    const box = this.canvas.getBoundingClientRect();
+    const at = new Vector2(
+      ((e.clientX - box.left) / box.width) * 2 - 1,
+      -((e.clientY - box.top) / box.height) * 2 + 1,
+    );
+    this.ray.setFromCamera(at, this.camera);
+    return box;
+  }
+
+  /** The shape of the creature under the pointer, if any: the nearest to the eye. */
+  private shapeAt(e: PointerEvent): LaidShape | undefined {
+    this.aim(e);
+    const meshes = this.look.creature.children.filter((o) => o.userData["members"] !== undefined);
+    // The meshes are used again from creature to creature, so their bounds are found afresh.
+    for (const m of meshes) (m as InstancedMesh).boundingSphere = null;
+    const hit = this.ray.intersectObjects(meshes, false)[0];
+    if (hit?.instanceId === undefined) return undefined;
+    return (hit.object.userData["members"] as LaidShape[])[hit.instanceId];
+  }
+
+  /**
+   * Puts handles on a shape, for reshaping it by hand: `turtle` is the turtle that laid it and
+   * `shape` how its `lay` places it on that turtle. Without them, takes the handles away.
+   */
+  setHandles(
+    turtle: TurtleAt | undefined,
+    shape: Placement | undefined,
+    mode: HandleMode = "stretch",
+  ): void {
+    this.handles.set(turtle, shape, mode);
+    this.requestFrame();
+  }
 
   private readonly pointerLeave = (): void => this.hover(undefined);
 
@@ -794,12 +865,7 @@ export class CreatureView {
 
   /** The step of the path under the pointer, if any. */
   private stepAt(e: PointerEvent): PathStep | undefined {
-    const box = this.canvas.getBoundingClientRect();
-    const at = new Vector2(
-      ((e.clientX - box.left) / box.width) * 2 - 1,
-      -((e.clientY - box.top) / box.height) * 2 + 1,
-    );
-    this.ray.setFromCamera(at, this.camera);
+    const box = this.aim(e);
     // About 6 pixels either side, at the distance the camera looks at.
     const distance = this.camera.position.distanceTo(this.controls.target);
     const across = 2 * distance * Math.tan(((this.camera.fov / 2) * Math.PI) / 180);
@@ -846,6 +912,31 @@ export class CreatureView {
     this.controls.minDistance = 0;
     this.controls.maxDistance =
       new Vector3(...placement.position).distanceTo(this.controls.target) * 8;
+    this.controls.update();
+    this.requestFrame();
+  }
+
+  /**
+   * Steps the camera back or forward until the whole creature shows, still looking from the side
+   * the viewer chose. `also` is a spot to keep in the picture too, such as where the turtle stands.
+   */
+  fitView(also?: readonly [number, number, number]): void {
+    const bounds = creatureBounds(this.look.shapes, this.look.focus);
+    const centre = new Vector3(...bounds.centre);
+    let radius = bounds.radius > 0 ? bounds.radius : 1;
+    if (also) radius = Math.max(radius, centre.distanceTo(new Vector3(...also)) * 1.2);
+    const aspect = this.canvas.clientWidth / Math.max(1, this.canvas.clientHeight);
+    const placement = frameCamera({ ...bounds, radius }, aspect);
+    const distance = new Vector3(...placement.position).distanceTo(centre);
+    const back = this.camera.position.clone().sub(this.controls.target);
+    if (back.lengthSq() === 0) back.set(0, 0, 1);
+    this.controls.target.copy(centre);
+    this.camera.position.copy(centre).addScaledVector(back.normalize(), distance);
+    this.camera.near = placement.near;
+    this.camera.far = placement.far;
+    this.camera.updateProjectionMatrix();
+    this.controls.minDistance = 0;
+    this.controls.maxDistance = distance * 8;
     this.controls.update();
     this.requestFrame();
   }
@@ -935,6 +1026,7 @@ export class CreatureView {
     this.canvas.removeEventListener("pointerup", this.pointerUp);
     this.canvas.removeEventListener("pointerleave", this.pointerLeave);
     this.resizeObserver.disconnect();
+    this.handles.dispose();
     this.controls.dispose();
     this.look.dispose();
     this.renderer.dispose();

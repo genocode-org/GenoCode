@@ -198,6 +198,17 @@
         </button>
         <button
           type="button"
+          data-mode="build"
+          aria-pressed="false"
+          title="Build the creature by hand: steer the turtle and lay shapes"
+        >
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 9l7-4 7 4v7l-7 4-7-4zM4 9l7 4 7-4M11 13v7M19 1v5M16.5 3.5h5" />
+          </svg>
+          <span>Build</span>
+        </button>
+        <button
+          type="button"
           data-mode="morph"
           aria-pressed="false"
           title="Watch the creature flow through its family"
@@ -268,6 +279,9 @@
         <div class="stage-title" id="stage-title">
           <span id="stage-name" class="stage-name"></span>
           <span id="view-hint" class="hint">Drag to turn it · scroll or pinch to zoom</span>
+          <span id="build-hint" class="hint" hidden
+            >The yellow arrow is the turtle · shapes are laid where it stands</span
+          >
           <span id="breed-hint" class="hint" hidden></span>
           <span id="morph-hint" class="hint" hidden></span>
           <span id="dance-hint" class="hint" hidden></span>
@@ -343,6 +357,8 @@
           <span></span>
         </button>
 
+        <div class="build-pad glass" id="build-pad" hidden></div>
+
         <div class="modebar glass" id="modebar">
           <div class="tools" id="view-tools">
             <label
@@ -406,6 +422,8 @@
               <span class="label">Picture</span>
             </button>
           </div>
+
+          <div class="tools" id="build-tools" hidden></div>
 
           <div class="tools" id="breed-tools" hidden>
             <button id="back" type="button" class="ibtn" title="Back to the grid before this one">
@@ -658,6 +676,7 @@
             </button>
           </div>
           <div class="dock-body">
+            <section id="steps" class="steps" aria-label="Steps"></section>
             <section id="blocks" class="blocks" aria-label="Blocks" hidden></section>
             <section id="code" class="code" aria-label="Code"></section>
           </div>
