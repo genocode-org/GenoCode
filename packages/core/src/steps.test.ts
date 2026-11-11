@@ -550,3 +550,20 @@ describe("a gene's range", () => {
     expect(setGeneRange(p, "reach", 5, 5)).toHaveProperty("error");
   });
 });
+
+describe("dropping a shape away from the turtle", () => {
+  it("lays it in a side branch that moves there", () => {
+    const text = "creature C\nlay\n";
+    const p = check(text);
+    const a = after(text, layShape(p, atLine(text, "lay"), "cone", "ball", "aside", [1, 0.5, 0]));
+    expect(a.text).toBe("creature C\nlay\nbranch {\n  move (1, 0.5, 0)\n  shape cone\n  lay\n}\n");
+    expect(a.line).toBe("lay");
+    expect(build(check(a.text)).shapes[1]!.matrix.slice(12, 15)).toEqual([1, 0.5, 0]);
+  });
+
+  it("uses a part there", () => {
+    const text = "creature C\nlay\n\npart ear {\n  lay\n}\n";
+    const a = after(text, usePart(check(text), atLine(text, "lay"), "ear", "aside", [0, 2, 0]));
+    expect(a.text).toContain("branch {\n  move (0, 2, 0)\n  ear\n}");
+  });
+});

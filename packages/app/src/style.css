@@ -3022,3 +3022,16 @@ dialog.ask textarea:focus {
   color: var(--muted);
   font-family: var(--mono);
 }
+
+/* A shape being dragged from the tray onto the creature. */
+.drag-ghost {
+  position: fixed;
+  z-index: 100;
+  transform: translate(-50%, -140%);
+  padding: 4px 10px;
+  border: 1px solid var(--accent-line);
+  border-radius: 10px;
+  background: var(--glass-solid);
+  color: var(--text);
+  pointer-events: none;
+}

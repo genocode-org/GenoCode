@@ -160,7 +160,8 @@ shapes are laid where it stands. Everything you do is written into the code as y
 watch the code grow, or change it by hand and carry on building.
 
 - **Lay a shape:** click **Ball**, **Cube**, **Cone**, **Tube**, **Ring** or **Donut** in the bar
-  under the creature.
+  under the creature. Or drag one onto the creature and let go where you want it: it is laid
+  there, in a side branch.
 - **Move the turtle:** the pad has Forward and Back, Turn left and right, Tip up and down, Roll,
   and Bigger and Smaller. The arrow keys do the same (with Shift, they tip and roll). Pressing a
   button again makes the same step longer; it doesn't add another.

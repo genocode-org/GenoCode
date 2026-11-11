@@ -180,6 +180,7 @@ const building = new BuildView($("build-tools"), $("build-pad"), $("steps"), $("
     show(editor.text, true);
   },
   mark: (at) => editor.markLine(at),
+  dropPoint: (turtle, x, y) => view.pointOnTurtle(turtle, x, y),
   askName: (what, suggested, problem) =>
     askText(
       what === "part"

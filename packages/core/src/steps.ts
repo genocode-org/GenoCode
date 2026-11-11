@@ -459,7 +459,8 @@ function removal(text: string, span: Span): TextEdit {
 
 /**
  * Lays a shape after the step at `at`. `current` is the shape the turtle would lay there (from a
- * traced build's `turtles`, or `ball` at the start).
+ * traced build's `turtles`, or `ball` at the start). With `offset`, the shape is laid that far from
+ * the turtle (across, up and along, as `move` takes them), in a side branch.
  */
 export function layShape(
   program: CheckResult,
@@ -467,7 +468,21 @@ export function layShape(
   shape: ShapeName,
   current: ShapeName,
   placing: Placing = "aside",
+  offset?: readonly [number, number, number],
 ): StepChange | undefined {
+  if (offset) {
+    // Dropped away from the turtle: a side branch that moves there first.
+    const lines = [
+      "branch {",
+      `  move (${offset.map(numberText).join(", ")})`,
+      ...(shape === current ? [] : [`  shape ${shape}`]),
+      "  lay",
+      "}",
+    ];
+    const change = insert(program, at, lines, lines.length - 2, placing);
+    // The turtle stands at the lay, past the two spaces it's set in by.
+    return change && { ...change, at: change.at === undefined ? undefined : change.at + 2 };
+  }
   if (shape === current) return insert(program, at, ["lay"], 0, placing);
   // In the line, the shapes after it keep the shape they had.
   const restore = placing === "between" && laysAfter(program, at) ? `shape ${current}` : undefined;
@@ -796,10 +811,15 @@ export function usePart(
   at: number | undefined,
   name: string,
   placing: Placing = "aside",
+  offset?: readonly [number, number, number],
 ): StepChange | undefined {
   // A part that takes values starts with 1 for each, to be changed afterwards.
   const params = program.parts.get(name)?.params.length ?? 0;
   const call = params > 0 ? `${name}(${Array(params).fill("1").join(", ")})` : name;
+  if (offset) {
+    const move = `  move (${offset.map(numberText).join(", ")})`;
+    return insert(program, at, ["branch {", move, `  ${call}`, "}"], 0, placing);
+  }
   // A part leaves the turtle where it ends, so by itself it would move what's built after it.
   const lines = placing === "aside" ? ["branch {", `  ${call}`, "}"] : [call];
   return insert(program, at, lines, 0, placing);

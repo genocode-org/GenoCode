@@ -842,6 +842,35 @@ export class CreatureView {
   }
 
   /**
+   * Where a spot on the screen is for this turtle: how far across, up and along from where it
+   * stands, in its own steps (as `move` takes them), on the flat sheet through the turtle that
+   * faces the viewer. Undefined when the spot isn't on the picture.
+   */
+  pointOnTurtle(
+    turtle: TurtleAt,
+    clientX: number,
+    clientY: number,
+  ): [number, number, number] | undefined {
+    const box = this.canvas.getBoundingClientRect();
+    if (clientX < box.left || clientX > box.right || clientY < box.top || clientY > box.bottom) {
+      return undefined;
+    }
+    const at = new Vector2(
+      ((clientX - box.left) / box.width) * 2 - 1,
+      -((clientY - box.top) / box.height) * 2 + 1,
+    );
+    this.ray.setFromCamera(at, this.camera);
+    const origin = new Vector3(...turtle.position);
+    const facing = this.camera.getWorldDirection(new Vector3());
+    const along = this.ray.ray.direction.dot(facing);
+    if (Math.abs(along) < 1e-6) return undefined;
+    const t = origin.clone().sub(this.ray.ray.origin).dot(facing) / along;
+    const hit = this.ray.ray.origin.clone().addScaledVector(this.ray.ray.direction, t).sub(origin);
+    const part = (i: 0 | 1 | 2) => hit.dot(new Vector3(...turtle.axes[i])) / (turtle.size[i] || 1);
+    return [part(0), part(1), part(2)];
+  }
+
+  /**
    * Puts handles on a shape, for reshaping it by hand: `turtle` is the turtle that laid it and
    * `shape` how its `lay` places it on that turtle. Without them, takes the handles away.
    */

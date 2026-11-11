@@ -73,6 +73,11 @@ export interface BuildHooks {
   undo(): void;
   redo(): void;
   /**
+   * Where a spot on the screen is for the turtle: how far across, up and along from it. Undefined
+   * when the spot isn't on the creature's picture.
+   */
+  dropPoint(turtle: TurtleAt, x: number, y: number): [number, number, number] | undefined;
+  /**
    * Asks for a name for a new part or gene, offering `suggested`. `problem` says what's wrong with a name, if anything. Gives
    * the name, or undefined when the user thinks better of it.
    */
@@ -184,6 +189,8 @@ export class BuildView {
   private at: number | undefined | "end" = "end";
   private program: CheckResult | undefined;
   private built: BuildResult | undefined;
+  /** The turtle as it's drawn: where it stands. */
+  private turtle: TurtleAt | undefined;
   private steps: Steps | undefined;
   private placing: Placing = "aside";
   /** The next step clicked is chosen together with the chosen one, as Shift+click does. */
@@ -226,13 +233,13 @@ export class BuildView {
   ) {
     for (const shape of TRAY) {
       const name = shape.charAt(0).toUpperCase() + shape.slice(1);
-      tools.append(
-        this.button(
-          `${icon(SHAPE_ICONS[shape])}<span class="label">${name}</span>`,
-          `Lay a ${shape} where the turtle stands`,
-          () => this.lay(shape),
-        ),
+      const b = this.button(
+        `${icon(SHAPE_ICONS[shape])}<span class="label">${name}</span>`,
+        `Lay a ${shape} where the turtle stands. Or drag it onto the creature, to lay it where you let go`,
+        () => this.lay(shape),
       );
+      this.draggable(b, name, (offset) => this.lay(shape, offset));
+      tools.append(b);
     }
     const sep = () => Object.assign(document.createElement("span"), { className: "sep" });
     this.partsTray.className = "parts-tray";
@@ -394,8 +401,10 @@ export class BuildView {
       b.setAttribute("aria-pressed", String(mode === this.mode));
     }
     this.held = undefined;
+    this.turtle = undefined;
     if (!program) return undefined;
     const turtle = at === undefined ? START : built?.turtles?.get(at);
+    this.turtle = turtle;
     const step = at === undefined ? undefined : this.all().find((s) => s.at === at);
     if (turtle && step?.kind === "lay" && from === undefined) {
       const shape = shapePlacement(program, step.at);
@@ -485,6 +494,7 @@ export class BuildView {
           : `Use your part ${p.name} where the turtle stands`,
         () => this.use(p.name),
       );
+      this.draggable(b, p.name, (offset) => this.use(p.name, offset));
       b.querySelector("span")!.textContent = p.name;
       b.classList.add("own-part");
       // Made afresh with every list, so not kept with the lasting buttons.
@@ -621,11 +631,62 @@ export class BuildView {
     return { first, last, several: true };
   }
 
-  private lay(shape: ShapeName): void {
+  private lay(shape: ShapeName, offset?: [number, number, number]): void {
     if (!this.program) return;
     const at = this.standing();
     const current = at === undefined ? "ball" : (this.built?.turtles?.get(at)?.shape ?? "ball");
-    this.change(layShape(this.program, at, shape, current, this.placing));
+    this.change(layShape(this.program, at, shape, current, this.placing, offset));
+  }
+
+  /**
+   * Lets a button of the tray be dragged onto the creature: `drop` gets where it was let go, as
+   * far across, up and along from the turtle. A plain click still does what the button does.
+   */
+  private draggable(
+    b: HTMLButtonElement,
+    label: string,
+    drop: (offset: [number, number, number]) => void,
+  ): void {
+    let from: { x: number; y: number } | undefined;
+    let ghost: HTMLElement | undefined;
+    const end = () => {
+      from = undefined;
+      ghost?.remove();
+      ghost = undefined;
+    };
+    b.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0 || b.disabled) return;
+      from = { x: e.clientX, y: e.clientY };
+      b.setPointerCapture(e.pointerId);
+    });
+    b.addEventListener("pointermove", (e) => {
+      if (!from) return;
+      if (!ghost && Math.hypot(e.clientX - from.x, e.clientY - from.y) < 8) return;
+      if (!ghost) {
+        ghost = document.createElement("div");
+        ghost.className = "drag-ghost";
+        ghost.textContent = label;
+        document.body.append(ghost);
+      }
+      ghost.style.left = `${e.clientX}px`;
+      ghost.style.top = `${e.clientY}px`;
+    });
+    b.addEventListener("pointerup", (e) => {
+      const dragged = ghost !== undefined;
+      end();
+      if (!dragged) return;
+      // The click that follows a drag isn't a click on the button.
+      b.addEventListener("click", (c) => c.stopImmediatePropagation(), {
+        once: true,
+        capture: true,
+      });
+      const turtle = this.turtle;
+      const offset = turtle && this.hooks.dropPoint(turtle, e.clientX, e.clientY);
+      if (offset) drop(offset.map((n) => Math.round(n * 100) / 100) as [number, number, number]);
+    });
+    b.addEventListener("pointercancel", end);
+    // A finger dragging a shape isn't pushing the row of tools along.
+    b.style.touchAction = "none";
   }
 
   private press(what: Press): void {
@@ -855,9 +916,9 @@ export class BuildView {
     if (!("error" in m)) this.change(m);
   }
 
-  private use(name: string): void {
+  private use(name: string, offset?: [number, number, number]): void {
     if (!this.program) return;
-    this.change(usePart(this.program, this.standing(), name, this.placing));
+    this.change(usePart(this.program, this.standing(), name, this.placing, offset));
   }
 
   /** The chosen step, when the turtle isn't at the start. */
