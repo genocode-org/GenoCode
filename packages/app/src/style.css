@@ -2776,8 +2776,45 @@ dialog.ask textarea:focus {
   opacity: 0.45;
 }
 
+/* The creature's own parts: two rows too, filled a column at a time. */
 .parts-tray {
-  display: contents;
+  display: grid;
+  grid-template-rows: repeat(2, auto);
+  grid-auto-flow: column;
+  gap: 6px;
+}
+
+.parts-tray:empty {
+  display: none;
+}
+
+/* The shapes, and the handles over Undo, Redo and Take out: two rows of three. */
+.shape-tray,
+.doing-tray {
+  display: grid;
+  grid-template-columns: repeat(3, auto);
+  gap: 6px;
+}
+
+.shape-tray .ibtn,
+.parts-tray .ibtn {
+  justify-content: flex-start;
+}
+
+.doing-tray .sep {
+  display: none;
+}
+
+/* Where the creature has little room, the handles, Undo, Redo and Take out are one row, to sit
+   tidily under the shapes when the bar can't hold them side by side. */
+@media (max-width: 1500px) {
+  .doing-tray {
+    grid-template-columns: repeat(6, auto);
+  }
+
+  #build-tools > .sep {
+    display: none;
+  }
 }
 
 .own-part {
@@ -2931,6 +2968,16 @@ dialog.ask textarea:focus {
     justify-content: flex-start;
     overflow-x: auto;
     scrollbar-width: none;
+  }
+
+  .shape-tray,
+  .parts-tray,
+  .doing-tray {
+    display: contents;
+  }
+
+  .doing-tray .sep {
+    display: block;
   }
 
   #build-tools .ibtn,

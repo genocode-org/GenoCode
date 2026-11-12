@@ -46,19 +46,19 @@ const HANDLES: readonly (readonly [HandleMode, string, string, string])[] = [
   [
     "stretch",
     "Stretch",
-    "Handles that stretch the chosen shape: drag a knob to make it longer, wider or taller, or the middle for all three",
+    "Handles that stretch the chosen shape: drag a knob to make it longer, wider or taller, or the middle for all three. Press again to put the handles away",
     "M4 12h16M8 8l-4 4 4 4M16 8l4 4-4 4",
   ],
   [
     "turn",
     "Turn",
-    "Handles that turn the chosen shape: drag a ring to turn it about that ring",
+    "Handles that turn the chosen shape: drag a ring to turn it about that ring. Press again to put the handles away",
     "M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5",
   ],
   [
     "slide",
     "Slide",
-    "Handles that slide the chosen shape off the turtle: drag an arrow to move it that way",
+    "Handles that slide the chosen shape off the turtle: drag an arrow to move it that way. Press again to put the handles away",
     "M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3",
   ],
 ];
@@ -196,7 +196,8 @@ export class BuildView {
   /** The next step clicked is chosen together with the chosen one, as Shift+click does. */
   private several = false;
   private readonly severalButton = document.createElement("button");
-  private mode: HandleMode = "stretch";
+  /** Undefined while the handles are put away: pressing the lit button again does that. */
+  private mode: HandleMode | undefined = "stretch";
   private readonly modeButtons = new Map<HandleMode, HTMLButtonElement>();
   /** A handle is being dragged: the changes it has made so far are one step for Undo. */
   private dragged = false;
@@ -231,6 +232,10 @@ export class BuildView {
     private readonly details: HTMLElement,
     private readonly hooks: BuildHooks,
   ) {
+    // The shapes stand three to a row, so the bar keeps room for the creature's own parts.
+    const shapes = document.createElement("span");
+    shapes.className = "shape-tray";
+    tools.append(shapes);
     for (const shape of TRAY) {
       const name = shape.charAt(0).toUpperCase() + shape.slice(1);
       const b = this.button(
@@ -239,20 +244,23 @@ export class BuildView {
         () => this.lay(shape),
       );
       this.draggable(b, name, (offset) => this.lay(shape, offset));
-      tools.append(b);
+      shapes.append(b);
     }
     const sep = () => Object.assign(document.createElement("span"), { className: "sep" });
     this.partsTray.className = "parts-tray";
-    tools.append(this.partsTray, sep());
+    // The handles over what's done with the chosen step, three to a row like the shapes.
+    const doing = document.createElement("span");
+    doing.className = "doing-tray";
+    tools.append(this.partsTray, sep(), doing);
     for (const [mode, label, tip, d] of HANDLES) {
       const b = this.button(`${icon(d)}<span class="label">${label}</span>`, tip, () => {
-        this.mode = mode;
+        this.mode = this.mode === mode ? undefined : mode;
         this.hooks.apply({ edits: [], at: this.standing() });
       });
       this.modeButtons.set(mode, b);
-      tools.append(b);
+      doing.append(b);
     }
-    tools.append(
+    doing.append(
       sep(),
       this.button(
         icon("M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"),
@@ -408,7 +416,7 @@ export class BuildView {
     const step = at === undefined ? undefined : this.all().find((s) => s.at === at);
     if (turtle && step?.kind === "lay" && from === undefined) {
       const shape = shapePlacement(program, step.at);
-      if (shape) this.held = { turtle, shape, mode: this.mode };
+      if (shape && this.mode) this.held = { turtle, shape, mode: this.mode };
       else {
         this.note.textContent =
           "This shape is placed by a formula, so it has no handles. Change it in the code.";
