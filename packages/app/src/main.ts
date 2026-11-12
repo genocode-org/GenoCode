@@ -199,6 +199,12 @@ const building = new BuildView($("build-tools"), $("build-pad"), $("steps"), $("
       },
     ),
 });
+
+// The turtle's pad sits just above the tools bar, which grows to two rows or more as parts join
+// its tray.
+new ResizeObserver(() => {
+  $("build-pad").style.setProperty("--bar-height", `${$("modebar").offsetHeight}px`);
+}).observe($("modebar"));
 view.onShapeClick = (shape) => {
   if (mode === "build") building.shapeClicked(shape);
 };

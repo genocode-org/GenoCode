@@ -2696,8 +2696,8 @@ dialog.ask textarea:focus {
   align-self: end;
   justify-self: end;
   width: 236px;
-  /* Above the tools bar, which may reach under it on a narrow stage. */
-  margin: 0 16px 86px 0;
+  /* Above the tools bar, however many rows its shapes and parts take (main.ts measures it). */
+  margin: 0 16px calc(var(--bar-height, 58px) + 34px) 0;
   padding: 10px;
   border-radius: var(--radius-lg);
   z-index: 8;
@@ -2746,8 +2746,6 @@ dialog.ask textarea:focus {
 @media (max-width: 1500px) {
   .build-pad {
     width: 156px;
-    /* The tools bar is two rows here. */
-    margin-bottom: 132px;
     padding: 8px;
   }
 
