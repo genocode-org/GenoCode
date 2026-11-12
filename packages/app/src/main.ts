@@ -262,8 +262,9 @@ hooks.exportDefinition = (kind) => {
   const blob = new Blob([text], { type: "text/plain" });
   void saveBlob(blob, `${name}.genie`, `GenoCode ${kind}s`, ".genie");
 };
-const inputs = new InputControls($("inputs-section"), () => {
-  if (viewing() && !inputs.running) showCurrent(true, false);
+const inputs = new InputControls($("inputs-section"), (resumed) => {
+  // While time runs every frame is drawn anyway; letting it run again has to start that off.
+  if (viewing() && (resumed || !inputs.running)) showCurrent(true, false);
 });
 
 // ---------- view ----------
