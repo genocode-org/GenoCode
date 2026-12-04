@@ -426,7 +426,7 @@ export const KEYWORD_HELP: ReadonlyMap<string, Help> = new Map([
     "music",
     h(
       "music.bass",
-      "What the music is doing now: how loud it is (`level`, `bass`, `mid`, `high`), its hits (`hit`, `bass_hit`, `mid_hit`, `high_hit`), its mood (`tempo`, `energy`, `bright`, `rough`), its left–right `balance`, its notes (`note`, `clear`, `key`, `major`, `pitch`) where the song is going (`quiet`, `build`, `drop`, `change`) and its singing (`words`, `chorus`). All are 0 when no music is playing.",
+      "What the music is doing now: how loud it is (`level`, `bass`, `mid`, `high`), its hits (`hit`, `bass_hit`, `mid_hit`, `high_hit`), its mood (`tempo`, `energy`, `bright`, `rough`), its left–right `balance`, its notes (`note`, `clear`, `key`, `major`, `pitch`), where the song is going (`quiet`, `build`, `drop`, `change`), its singing (`words`, `chorus`) and how far into the song it is (`position`). All are 0 when no music is playing.",
       "16",
     ),
   ],
@@ -583,6 +583,14 @@ export const MEMBER_HELP: ReadonlyMap<string, ReadonlyMap<string, Help>> = new M
         h(
           "music.chorus",
           "Rises while a line the song keeps coming back to (the chorus) is being sung, 0–1. 0 when the app can't find the song's timed words.",
+          "16",
+        ),
+      ],
+      [
+        "position",
+        h(
+          "music.position",
+          "How many seconds into the song it is: where a song file has reached, so it starts again at 0 when the song does, and stays put while it's paused. For the microphone or another tab, the seconds since listening started. 0 when no music is playing.",
           "16",
         ),
       ],

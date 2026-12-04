@@ -1411,12 +1411,15 @@ A creature can react to time and music through these read-only values:
 | `music.change`   | 0–1       | jumps up when a new part of the song starts (the sound differs much more than usual from the seconds before) and falls back                                                                                                                                          |
 | `music.words`    | 0–1       | rises while a line of the song is being sung, and falls between lines and in instrumental breaks. It comes from the song's timed words, not from the sound                                                                                                           |
 | `music.chorus`   | 0–1       | rises while a line the song keeps coming back to is being sung: one sung at least three times, or a run of lines sung again in the same order                                                                                                                        |
+| `music.position` | seconds   | how far into the song it is: where a song file has reached, so it goes back to 0 when the song starts again, and it stays put while the song is paused. For live sound, the seconds since listening started                                                          |
 
 ```
 gene flap = 30 in 0..70 // how hard the wings beat with the bass
 gene sway = 15 in 0..40 // how far the body sways, music or not
 
 yaw sway * wave(time / 4)
+// Two minutes into the song it grows bigger, over ten seconds.
+grow 1 + 0.3 * smoothmix(0, 1, (music.position - 120) / 10)
 symmetric x {
   wing(side)
 }
@@ -1441,6 +1444,10 @@ part wing(side) {
 - `music.words` and `music.chorus`, which the wing opens with in the example, come from the song's
   timed words, which the app looks up for a song file. They stay 0 when it finds none, and for
   live sound (a microphone or another tab), where there's no song to look up.
+- `music.position` is for a creature whose story follows a song, as the body growing two minutes
+  in does in the example. Unlike `time`, which counts from when the dance started, it is the same
+  at the same point of the song however late the dance started, so a recording can begin at any
+  time and the song restarted from the beginning.
 - **The rest pose** is the creature with `time`, `beat` and every `music` value at 0. It is used
   wherever a still picture is wanted, such as thumbnails.
 - The app keeps every `music` value within its range in the table whatever the volume of the
