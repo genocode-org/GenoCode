@@ -146,6 +146,7 @@ describe("completions", () => {
       "change",
       "words",
       "chorus",
+      "position",
     ]);
     expect(labels(completionsHere("creature T\nmove turtle.he|\n"))).toContain("heading");
   });

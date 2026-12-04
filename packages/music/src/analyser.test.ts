@@ -32,10 +32,12 @@ function seeded(seed: number): () => number {
 }
 
 describe("MusicAnalyser", () => {
-  it("reads silence as all zeros, with no beat", () => {
+  it("reads silence as all zeros, with no beat, but counts the seconds heard", () => {
     const a = new MusicAnalyser(RATE);
     play(a, 2, () => 0);
-    expect(Object.values(a.music).every((v) => v === 0)).toBe(true);
+    const { position, ...rest } = a.music;
+    expect(Object.values(rest).every((v) => v === 0)).toBe(true);
+    expect(position).toBeCloseTo(2, 1);
     expect(a.beat()).toBe(0);
     expect(a.tempo).toBeUndefined();
   });

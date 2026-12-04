@@ -277,6 +277,8 @@ export class MusicAnalyser {
       // The singing comes from the song's timed words, not the sound: the player adds it.
       words: 0,
       chorus: 0,
+      // Seconds of sound heard so far; the player gives a song file's own place instead.
+      position: this.time,
     };
     this.onsets(this.all.peak.value);
   }

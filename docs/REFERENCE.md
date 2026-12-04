@@ -3064,13 +3064,18 @@ music.part
 ```
 
 **Type:** number, from 0 to 1 unless the table gives another range, whatever the volume. All are 0
-when no music is playing.
+when no music is playing, except `music.position` while a song is paused.
 
 **Remarks**
 
 - `music.words` and `music.chorus` come from the song's timed words, which the app looks up online
   for a song file. They stay 0 when no timed words are found, and for the microphone or another tab.
   In the example, the wings open while a line is sung and lift higher on the chorus.
+- `music.position` counts seconds into the song, not from 0 to 1. It is where a song file has
+  reached, so it goes back to 0 when the song starts again and stays put while it's paused; for the
+  microphone or another tab it is the seconds since listening started. Unlike `time`, it is the same
+  at the same point of the song however late the dance started. In the example, the creature grows
+  bigger two minutes into the song.
 
 | Part             | Description                                                                                                                                                                                                           |
 | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -3098,6 +3103,7 @@ when no music is playing.
 | `music.change`   | Jumps up when a new part of the song starts, then falls back.                                                                                                                                                         |
 | `music.words`    | Rises while a line of the song is being sung, and falls between lines and in the breaks.                                                                                                                              |
 | `music.chorus`   | Rises while a line the song keeps coming back to (the chorus) is being sung.                                                                                                                                          |
+| `music.position` | How many seconds into the song it is.                                                                                                                                                                                 |
 
 **Example**
 
@@ -3108,6 +3114,7 @@ yaw 20 * music.balance // leans to the side the sound comes from
 // The colour of the note that's sounding: strong when it's clear, lighter when the tune is high.
 colour hsv(music.note, 0.3 + 0.7 * music.clear, 0.7 + 0.3 * music.pitch)
 grow 1 + 0.5 * music.drop - 0.4 * music.quiet // swells on a drop, small through a quiet part
+grow 1 + 0.3 * smoothmix(0, 1, (music.position - 120) / 10) // bigger two minutes in
 symmetric x {
   roll 10 + flap * music.bass + 20 * music.chorus // higher on the chorus
   yaw 90 - 30 * music.words // opens while a line is sung

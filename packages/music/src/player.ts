@@ -154,14 +154,16 @@ export class MusicPlayer {
 
   /** The inputs for building a frame now: silence when there's no music or it's paused. */
   inputs(): { beat: number; music: MusicInputs } {
-    if (this.analyser === undefined || this.paused) return { beat: 0, music: silence() };
-    const music = this.analyser.music;
+    if (this.analyser === undefined) return { beat: 0, music: silence() };
+    // A song file's place is where it has reached, so a creature that follows the song is at the
+    // same point whenever the song is: after a pause, a jump or a start from the beginning.
+    const at = this.live ? undefined : this.audio.currentTime;
+    // While paused everything is still but the place, so the story doesn't jump back.
+    if (this.paused) return { beat: 0, music: { ...silence(), position: at ?? 0 } };
+    const music = at === undefined ? this.analyser.music : { ...this.analyser.music, position: at };
     // The singing comes from the song's timed words, at the place the song has reached.
-    if (this.words === undefined || this.live) return { beat: this.analyser.beat(), music };
-    return {
-      beat: this.analyser.beat(),
-      music: { ...music, ...this.words.at(this.audio.currentTime) },
-    };
+    if (this.words === undefined || at === undefined) return { beat: this.analyser.beat(), music };
+    return { beat: this.analyser.beat(), music: { ...music, ...this.words.at(at) } };
   }
 
   /**
