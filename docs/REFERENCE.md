@@ -1612,7 +1612,8 @@ spin follows x from slowest to fastest smooth t upright
 - With a [turn](#turn) line, the input is read each time the axis turns; without one, all the time.
 - `upright` keeps the creature standing, as in the example: it only turns about its up axis,
   each [turn](#turn) reverses the spin instead of picking a new axis, and [flat](#flat) doesn't
-  tip it over.
+  tip it over. The camera then frames it by its height and width, so a tall creature fills a tall
+  screen.
 
 **Example**
 
