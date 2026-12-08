@@ -49,6 +49,8 @@ export class DanceFloor {
   private started = 0;
   private last = 0;
   private faceOn = false;
+  /** Whether the style keeps the creature upright, so the camera frames it as upright. */
+  private upright = false;
   private dancing = false;
   private readonly builder = new FrameBuilder();
   /** The build on show. */
@@ -157,6 +159,8 @@ export class DanceFloor {
   stop(): void {
     cancelAnimationFrame(this.frame);
     this.dancing = false;
+    this.upright = false;
+    this.view.frameUpright(false);
     this.view.setPose([0, 0, 0, 1], 0);
     this.view.lockCamera(false);
   }
@@ -185,6 +189,15 @@ export class DanceFloor {
       else styleOk = this.style.dance === undefined;
     }
     this.dancer.step(style, dt);
+    // A creature that only turns about its up axis is framed by its height and width separately,
+    // so a tall one fills a tall screen. Face-on, it spins flat instead, so it's framed whole.
+    const upright = style.spin?.upright === true && !this.faceOn;
+    if (upright !== this.upright) {
+      this.upright = upright;
+      this.view.frameUpright(upright);
+      // The first frame frames the camera anyway, when the creature is put on show.
+      if (!first) this.reframe();
+    }
 
     // The dancer counts in creatures; the loop runs from 0 to 1.
     const at = this.dancer.morph / this.members.length;

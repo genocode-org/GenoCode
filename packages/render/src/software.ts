@@ -30,6 +30,11 @@ export interface RasterOptions {
   view?: View | undefined;
   /** The creature's focus point (`BuildResult.focus`), where the camera looks; if left out, the middle of its shapes. */
   focus?: readonly [number, number, number] | undefined;
+  /**
+   * Frames the creature as one that only turns about its up axis, by its height and width
+   * separately, as the app does while it dances upright (`frameCamera`). Seen from the front only.
+   */
+  upright?: boolean | undefined;
 }
 
 export interface Image {
@@ -181,7 +186,7 @@ export function rasterize(shapes: readonly LaidShape[], options: RasterOptions):
 
   const bounds = creatureBounds(shapes, options.focus);
   const aspect = options.width / options.height;
-  const cam = frameCamera(bounds, aspect, options.view);
+  const cam = frameCamera(bounds, aspect, options.view, options.upright);
   const eye = cam.position;
   const axes = cameraAxes(cam);
   const { right, up } = axes;

@@ -1513,6 +1513,9 @@ first. Values are numbers. Settings left out take the default shown.
 building should be: it only turns about its up axis, each `turn` trigger reverses the direction of
 the spin instead of picking a new axis, and `flat` never lays it face-on. If the dance switches to
 an upright style while the creature is tumbling, it rights itself over about `smooth` seconds.
+Because it never tips over, the camera frames it by its height and its width separately, instead
+of by a ball round the whole creature: a tall creature like the tree fills a tall screen, such as a
+phone held upright, from top to bottom.
 
 ```
 dance {
@@ -1782,7 +1785,9 @@ own, so it isn't saved yet: a saved creature that uses `random` starts again fro
    and the current time and music inputs. Every `lay` adds one shape. The result is a list of
    shapes, each with its placement, shape, colour, shine, sharpness, texture and wear.
 3. **Showing.** The app draws the shapes, with the background and dance effects. Its camera looks
-   at the focus point ([11.8](#118-the-focus-point)), from far enough away to see every shape.
+   at the focus point ([11.8](#118-the-focus-point)), from far enough away to see every shape
+   however the creature turns. While it dances upright ([section 17](#17-dance-styles)), it only
+   needs to see every shape as the creature turns about its up axis, so it comes nearer.
    - A **static** creature (one that doesn't read `time`, `beat` or `music`) is built once for each
      set of gene values. Morph frames can be built in advance.
    - A **live** creature is rebuilt every frame with the current inputs, and while morphing, with

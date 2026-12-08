@@ -54,18 +54,43 @@ function viewAxes(view: View): { back: V3; up: V3 } {
 /**
  * Looks at the creature's face (the turtle starts facing +z, towards the viewer), from a little
  * above; or, given a side or a view, from there.
+ *
+ * The camera stands back far enough to see a sphere round the whole creature, fitted into the
+ * narrower of the picture's two directions, so every shape stays in the picture whichever way the
+ * creature or the camera turns. With `upright`, for a creature that only turns about its up axis
+ * (an upright dance, docs/LANGUAGE.md section 17) seen from the front, it fits the creature's
+ * height into the picture's height and the circle it turns in into the picture's width instead,
+ * so a tall creature fills a tall screen and a wide one a wide screen.
  */
-export function frameCamera(bounds: Bounds, aspect: number, side?: Side | View): CameraPlacement {
+export function frameCamera(
+  bounds: Bounds,
+  aspect: number,
+  side?: Side | View,
+  upright = false,
+): CameraPlacement {
   const half = (FIELD_OF_VIEW * Math.PI) / 360;
-  // The narrower of the two directions decides how far back the camera goes.
-  const fit = Math.min(Math.sin(half), Math.sin(Math.atan(Math.tan(half) * aspect)));
-  const distance = (bounds.radius / fit) * 1.1;
+  const cylinder = upright && side === undefined ? bounds.upright : undefined;
+  let distance: number;
+  // How much nearer the camera than the centre a shape can be.
+  let reach: number;
+  if (cylinder) {
+    const tall = Math.tan(half);
+    const wide = tall * aspect;
+    // A shape on the near side of the circle is `around` nearer the camera, and looks bigger.
+    distance = (Math.max(cylinder.height / tall, cylinder.around / wide) + cylinder.around) * 1.05;
+    reach = cylinder.around;
+  } else {
+    // The narrower of the two directions decides how far back the camera goes.
+    const fit = Math.min(Math.sin(half), Math.sin(Math.atan(Math.tan(half) * aspect)));
+    distance = (bounds.radius / fit) * 1.1;
+    reach = bounds.radius;
+  }
   const [x, y, z] = bounds.centre;
   const { back, up } =
     typeof side === "object"
       ? viewAxes(side)
       : {
-          back: side ? SIDES[side] : ([0, 0.3 * (bounds.radius / distance), 1] as V3),
+          back: side ? SIDES[side] : ([0, 0.3 * (reach / distance), 1] as V3),
           up: [0, 1, 0] as V3,
         };
   const [dx, dy, dz] = back;
@@ -73,7 +98,7 @@ export function frameCamera(bounds: Bounds, aspect: number, side?: Side | View):
     position: [x + dx * distance, y + dy * distance, z + dz * distance],
     target: [x, y, z],
     up,
-    near: Math.max(distance - bounds.radius * 2, distance / 1000),
+    near: Math.max(distance - reach * 2, distance / 1000),
     far: distance + bounds.radius * 4,
   };
 }

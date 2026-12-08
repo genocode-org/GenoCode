@@ -639,17 +639,20 @@ class CreatureScene {
 
   /**
    * Points the camera at the whole creature, from the front and a little above; or at `around`,
-   * other shapes than the ones on show.
+   * other shapes than the ones on show. `upright` frames a creature that only turns about its up
+   * axis by its height and width separately (`frameCamera`).
    */
   frame(
     camera: PerspectiveCamera,
     aspect: number,
     side?: Side,
     around: Around = { shapes: this.shapes, focus: this.focus },
+    upright = false,
   ): CameraPlacement {
     this.aspect = aspect;
     this.coverBackground();
-    const placement = frameCamera(creatureBounds(around.shapes, around.focus), aspect, side);
+    const bounds = creatureBounds(around.shapes, around.focus);
+    const placement = frameCamera(bounds, aspect, side, upright);
     camera.position.set(...placement.position);
     camera.near = placement.near / 4;
     camera.far = placement.far * 4;
@@ -693,6 +696,8 @@ export class CreatureView {
   private readonly stopListening: () => void;
   private readonly ray = new Raycaster();
   private hovered: PathStep | undefined;
+  /** Whether the creature is framed as one that only turns about its up axis (`frameUpright`). */
+  private upright = false;
   /** Where the pointer went down, to tell a click from a drag of the camera. */
   private downAt: { x: number; y: number } | undefined;
   /** Called when the pointer moves onto a step of the path, or off the path (undefined). */
@@ -823,6 +828,15 @@ export class CreatureView {
     this.requestFrame();
   }
 
+  /**
+   * Frames the creature from now on as one that only turns about its up axis, as an upright dance
+   * does: by its height and its width separately, so a tall creature fills a tall screen. It
+   * doesn't move the camera; the next `viewFrom` or `resetView` does.
+   */
+  frameUpright(on: boolean): void {
+    this.upright = on;
+  }
+
   /** Frames the whole creature, seen from the front and a little above. */
   resetView(): void {
     this.viewFrom(undefined);
@@ -840,7 +854,7 @@ export class CreatureView {
       this.look.frame(this.camera, aspect, undefined, around);
       this.frontTurn.copy(this.camera.quaternion);
     }
-    const placement = this.look.frame(this.camera, aspect, side, around);
+    const placement = this.look.frame(this.camera, aspect, side, around, this.upright);
     if (side === undefined) this.frontTurn.copy(this.camera.quaternion);
     this.controls.target.set(...placement.target);
     this.controls.minDistance = 0;

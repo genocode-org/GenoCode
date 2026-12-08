@@ -141,14 +141,63 @@ describe("framing", () => {
     const b = creatureBounds(shapes("lay\nforward 4\nlay"));
     expect(b.centre).toEqual([0, 0, 2]);
     expect(b.radius).toBeCloseTo(Math.hypot(1, 1, 5) / 2);
-    expect(creatureBounds([])).toEqual({ centre: [0, 0, 0], radius: 1 });
+    expect(creatureBounds([])).toEqual({
+      centre: [0, 0, 0],
+      radius: 1,
+      upright: { height: 1, around: 1 },
+    });
   });
 
   it("centres the sphere on a focus point, reaching the furthest shape", () => {
     const b = creatureBounds(shapes("lay\nforward 4\nlay"), [0, 0, 0]);
     expect(b.centre).toEqual([0, 0, 0]);
     expect(b.radius).toBeCloseTo(Math.hypot(0.5, 0.5, 4.5));
-    expect(creatureBounds([], [1, 2, 3])).toEqual({ centre: [1, 2, 3], radius: 1 });
+    expect(creatureBounds([], [1, 2, 3])).toEqual({
+      centre: [1, 2, 3],
+      radius: 1,
+      upright: { height: 1, around: 1 },
+    });
+  });
+
+  it("puts an upright cylinder round every shape, about the same centre", () => {
+    // A column of balls, 6 high, on the focus point at its foot.
+    const b = creatureBounds(shapes("pitch -90\nrepeat 6 {\n  lay\n  forward 1\n}"), [0, 0, 0]);
+    expect(b.upright!.height).toBeCloseTo(5.5);
+    expect(b.upright!.around).toBeCloseTo(Math.hypot(0.5, 0.5));
+  });
+
+  it("frames an upright creature by its height on a tall screen", () => {
+    const tall = {
+      centre: [0, 0, 0] as [number, number, number],
+      radius: 5,
+      upright: { height: 5, around: 1 },
+    };
+    const sphere = frameCamera(tall, 9 / 16);
+    const cylinder = frameCamera(tall, 9 / 16, undefined, true);
+    // Much nearer, so it fills the height instead of a square across the width.
+    expect(cylinder.position[2]).toBeLessThan(sphere.position[2] * 0.6);
+    // Still far enough that its top and bottom stay in the picture.
+    const half = (20 * Math.PI) / 180;
+    expect(cylinder.position[2] - 1).toBeGreaterThan(5 / Math.tan(half));
+    // A wide creature on a tall screen is framed by its width.
+    const wide = {
+      centre: [0, 0, 0] as [number, number, number],
+      radius: 3,
+      upright: { height: 1, around: 3 },
+    };
+    const w = frameCamera(wide, 9 / 16, undefined, true).position[2];
+    expect(w - 3).toBeGreaterThan(3 / (Math.tan(half) * (9 / 16)));
+  });
+
+  it("frames as a sphere when seen from a side, or without the cylinder", () => {
+    const bounds = {
+      centre: [0, 0, 0] as [number, number, number],
+      radius: 5,
+      upright: { height: 5, around: 1 },
+    };
+    expect(frameCamera(bounds, 0.5, "front", true)).toEqual(frameCamera(bounds, 0.5, "front"));
+    const plain = { centre: [0, 0, 0] as [number, number, number], radius: 5 };
+    expect(frameCamera(plain, 0.5, undefined, true)).toEqual(frameCamera(plain, 0.5));
   });
 
   it("places the camera in front of the creature, far enough to see all of it", () => {

@@ -70,12 +70,25 @@ export function shapeGeometry(
 export interface Bounds {
   centre: [number, number, number];
   radius: number;
+  /**
+   * An upright cylinder round the shapes, about the vertical line through the centre: for framing
+   * a creature that only turns about its up axis, which a tall screen can then show at full height.
+   */
+  upright?: Upright;
+}
+
+export interface Upright {
+  /** How far the furthest corner is above or below the centre. */
+  height: number;
+  /** How far the furthest corner is from the vertical line through the centre. */
+  around: number;
 }
 
 /**
  * A sphere around all the shapes, from the corners of each shape's 1×1×1 box. With a focus point
  * (`focuspoint`, docs/LANGUAGE.md section 11.8), the sphere is centred there and reaches the
- * furthest corner; without one, it's centred in the middle of the box that holds them all.
+ * furthest corner; without one, it's centred in the middle of the box that holds them all. It also
+ * gives the upright cylinder round the shapes about the same centre.
  */
 export function creatureBounds(
   shapes: readonly LaidShape[],
@@ -86,12 +99,13 @@ export function creatureBounds(
     eachCorner(shapes, (v) => {
       far = Math.max(far, Math.hypot(v[0] - focus[0], v[1] - focus[1], v[2] - focus[2]));
     });
-    return {
-      centre: [focus[0], focus[1], focus[2]],
-      radius: shapes.length === 0 ? 1 : Math.max(1e-3, far),
-    };
+    const centre: [number, number, number] = [focus[0], focus[1], focus[2]];
+    if (shapes.length === 0) return { centre, radius: 1, upright: { height: 1, around: 1 } };
+    return { centre, radius: Math.max(1e-3, far), upright: uprightAbout(shapes, centre) };
   }
-  if (shapes.length === 0) return { centre: [0, 0, 0], radius: 1 };
+  if (shapes.length === 0) {
+    return { centre: [0, 0, 0], radius: 1, upright: { height: 1, around: 1 } };
+  }
   const lo = [Infinity, Infinity, Infinity];
   const hi = [-Infinity, -Infinity, -Infinity];
   eachCorner(shapes, (v) => {
@@ -106,7 +120,21 @@ export function creatureBounds(
     (lo[2]! + hi[2]!) / 2,
   ];
   const radius = Math.max(1e-3, Math.hypot(hi[0]! - lo[0]!, hi[1]! - lo[1]!, hi[2]! - lo[2]!) / 2);
-  return { centre, radius };
+  return { centre, radius, upright: uprightAbout(shapes, centre) };
+}
+
+/** The upright cylinder round the shapes' corners, about the vertical line through `centre`. */
+function uprightAbout(
+  shapes: readonly LaidShape[],
+  centre: readonly [number, number, number],
+): Upright {
+  let height = 0;
+  let around = 0;
+  eachCorner(shapes, (v) => {
+    height = Math.max(height, Math.abs(v[1] - centre[1]));
+    around = Math.max(around, Math.hypot(v[0] - centre[0], v[2] - centre[2]));
+  });
+  return { height: Math.max(1e-3, height), around: Math.max(1e-3, around) };
 }
 
 /**

@@ -1,0 +1,265 @@
+creature Lumen_Spire
+// Made by Jan Piorek with Claude, written from scratch for GenoCode.
+// A tall glowing stalk made for phone screens held upright. Pairs of leaves spiral up a swaying
+// stem, each holding a lantern, and a bloom crowns the top. The stalk is a vertical equaliser:
+// its foot answers the bass, its middle the voices and its crown the cymbals, and on every beat a
+// band of light climbs from the root to the bloom. With no music it sways and glows by itself.
+// It is about six times taller than it is wide, and its dance keeps it upright, so the app frames
+// it by its height and it fills a tall screen instead of sitting in a square in the middle of it.
+// The creature and its variants morph smoothly into one another: they all lay the same shapes.
+
+// --- The stalk ---
+
+gene size = 1 in 0.6..1.6 log // how big the whole creature is
+gene height = 9 in 7..11 // how tall the stalk is
+gene thick = 0.32 in 0.15..0.5 // how thick the stalk is at its foot
+gene bend = 0 in -6..6 // a gentle S-curve in the stalk, in degrees a node
+gene stalk_lo = hsv(150, 0.7, 0.45) in hsv(90, 0.3, 0.2)..hsv(220, 1, 0.8) // the stalk's colour at its foot
+gene stalk_hi = hsv(190, 0.5, 0.85) in hsv(150, 0.2, 0.5)..hsv(290, 1, 1) // the stalk's colour at its top
+
+// --- Leaves and lanterns ---
+
+gene twist = 137.5 in 90..170 // how far round the stalk each pair of leaves turns from the last
+gene reach = 1.2 in 0.5..1.7 // how long the leaves are
+gene lift = 50 in 25..75 // how steeply the leaves point upwards, in degrees from level
+gene leaf = hsv(140, 0.65, 0.7) in hsv(90, 0.3, 0.3)..hsv(300, 1, 1) // the leaves' colour
+gene lantern = 0.42 in 0.2..0.7 // how big the lanterns are
+gene glow = hsv(40, 0.85, 1) in hsv(10, 0.4, 0.7)..hsv(200, 1, 1) // the lanterns' lit colour
+
+// --- The bloom on top ---
+
+gene crown_size = 1 in 0.6..1.5 // how big the bloom is
+gene petal = hsv(320, 0.6, 1) in hsv(200, 0.3, 0.6)..hsv(350, 1, 1) // the petals' colour
+
+// --- Dancing ---
+
+gene sway = 5 in 0..10 // how far the stalk sways, in degrees a node
+gene answer = 0.5 in 0..1 // how much each height opens up with its own part of the music
+gene idle = 0.6 in 0..1 // how much it dances by itself when no music plays
+gene idle_tempo = 0.5 in 0.2..1.5 // its own beats a second, when it dances by itself
+gene flow = 0.25 in 0.05..0.6 // how fast the sway travels up the stalk, in waves a second
+
+// --- How the music moves it ---
+
+// The stalk is built from this many nodes, each with a pair of leaves.
+let nodes = 16
+let step_len = height / nodes
+
+let own_beat = frac(time * idle_tempo)
+let listening = clamp(music.level * 4, 0, 1)
+let swing = groove(1, 0.5 + 0.8 * music.mid)
+let phase = time * flow
+
+// --- The creature ---
+
+grow size
+pitch -90 // the heading points up the stalk
+back height / 2 // start at the foot, so the stalk stands round the middle of the creature
+
+// The root: a squat bulb the stalk grows out of.
+branch {
+  colour stalk_lo
+  shine 0.3
+  back 0.15
+  lay { grow (1.3, 1.3, 0.8) }
+}
+
+// The stalk, as one smooth tube through every node.
+branch {
+  shine 0.4
+  stroke {
+    for k from 0 to nodes {
+      let t = k / nodes
+      colour hsv(mix(stalk_lo.hue, stalk_hi.hue, t), mix(stalk_lo.sat, stalk_hi.sat, t), mix(stalk_lo.val, stalk_hi.val, t))
+      lay { grow thick * (1 - 0.55 * t) * (1 + 0.25 * band_at(t)) }
+      rise(k)
+    }
+  }
+}
+
+// The same walk again, laying a pair of leaves with lanterns at each node, then the bloom.
+branch {
+  for k from 0 to nodes {
+    let t = k / nodes
+    if k >= 1 {
+      node(k, t)
+    }
+    // The camera looks at the middle of the stalk; the root and the bloom are about the same
+    // distance from it, so the creature fills the frame evenly from top to bottom.
+    if k == nodes / 2 {
+      focuspoint
+    }
+    if k < nodes {
+      rise(k)
+    }
+  }
+  crown
+}
+
+// --- What the creature is made of ---
+
+// The beat it dances to: the music's when there is some, its own when there isn't. Blending the
+// two by how loud the music is lets it slip from one to the other without a jerk.
+function groove(by_itself, to_music) {
+  return mix(idle * by_itself, to_music, listening)
+}
+
+// How loud the music is at height t (0 the foot, 1 the top): bass low down, the middle in the
+// middle, the highs at the top, each fading into the next.
+function band_at(t) {
+  let low = clamp(1 - 2 * t, 0, 1)
+  let middle = 1 - abs(2 * t - 1)
+  let top = clamp(2 * t - 1, 0, 1)
+  return low * music.bass + middle * music.mid + top * music.high
+}
+
+// A band of light at p (0 to 1 along the beat), climbing from below the foot to above the top.
+function climb_light(t, p) {
+  return max(0, 1 - abs(p * 1.4 - 0.2 - t) * 6)
+}
+
+// How lit the lanterns at height t are: the climbing band, on the music's beat or its own.
+function lit_at(t) {
+  let by_itself = climb_light(t, own_beat)
+  let to_music = climb_light(t, beat) * (0.4 + 0.6 * music.level) + 0.5 * band_at(t)
+  return clamp(groove(by_itself, to_music), 0, 1)
+}
+
+// One node up the stalk: the S-curve, the travelling sway, then a step up.
+part rise(k) {
+  let t = k / nodes
+  yaw bend * wave(t)
+  yaw sway * swing * wave(t * 1.2 - phase)
+  pitch 0.6 * sway * swing * wave(t * 0.9 - phase * 0.7 + 0.25)
+  forward step_len
+}
+
+// A pair of leaves, one either side of the stalk, each with a lantern at its tip.
+part node(k, t) {
+  let open = answer * band_at(t)
+  let lit = lit_at(t)
+  // Leaves shrink towards the top, so the outline tapers like a flame.
+  let len = reach * (1.1 - 0.5 * t) * (1 + 0.6 * open)
+  for s from 0 to 1 {
+    branch {
+      roll k * twist + s * 180
+      // Tipped out from the stalk; the music opens them further out.
+      pitch 90 - lift + 25 * open
+      forward thick * 0.5
+      colour leaf
+      shine 0.5
+      sharpness 0.4
+      lay { forward len * 0.5; grow (len * 0.38, 0.06, len) }
+      forward len
+      colour mix(hsv(glow.hue, glow.sat * 0.6, 0.55), glow, lit)
+      shine 0.8
+      sharpness 0.7
+      lay { grow lantern * (1 - 0.35 * t) * (0.75 + 0.5 * lit) }
+    }
+  }
+}
+
+// The bloom: a ring of petals round a glowing heart, opening with the highs.
+part crown {
+  let open = answer * music.high + groove(0.3 * bump(own_beat), 0.4 * music.high_hit)
+  let lit = lit_at(1)
+  grow crown_size
+  colour petal
+  shine 0.6
+  sharpness 0.5
+  for i from 0 to 6 {
+    branch {
+      roll i * 360 / 7
+      pitch 35 + 30 * open
+      lay { forward 0.55; grow (0.4, 0.08, 1.1) }
+    }
+  }
+  forward 0.15
+  colour mix(hsv(glow.hue, glow.sat * 0.6, 0.6), glow, lit)
+  shine 0.9
+  sharpness 0.8
+  lay { grow 0.55 * (0.85 + 0.3 * lit) }
+}
+
+// --- The background ---
+
+// A night sky that is darkest at the foot and lightens towards the top, so a tall screen reads as
+// depth rather than empty space.
+background {
+  gene sky = 240 in 180..300 // the sky's hue
+  fill gradient(hsv(sky, 0.7, 0.05), hsv(sky + 20, 0.6, 0.18) at 0.6, hsv(sky + 40, 0.45, 0.32))
+}
+
+// --- Its dance ---
+
+dance {
+  gene drive = 0.5 in 0.1..2 // how fast the music moves it from variant to variant, in variants a second
+  gene nearer = 0.12 in 0..0.5 // how far the kick drum brings it forward
+
+  morph follows music.mid speed drive settle 3
+  zoom follows music.bass_hit amount nearer settle 3
+  // Upright: it only turns about the stalk, so it stays tall whichever way it faces, and the app
+  // frames it by its height, so it fills a tall screen from top to bottom.
+  spin follows music.level from 10 to 60 smooth 2 upright
+  turn on music.mid changes by 0.6
+  reverse on music.bass drops by 0.5 on 8 off 8
+}
+
+// --- The family ---
+
+// A slender reed in a still pond: thin, straight, pale, with small cool lanterns.
+variant Reed {
+  height = 10.5
+  thick = 0.2
+  reach = 0.8
+  lift = 68
+  lantern = 0.3
+  crown_size = 0.75
+  stalk_lo = hsv(170, 0.5, 0.35)
+  stalk_hi = hsv(200, 0.3, 0.9)
+  leaf = hsv(175, 0.45, 0.75)
+  glow = hsv(185, 0.6, 1)
+  petal = hsv(220, 0.4, 0.95)
+}
+
+// A fire lily: an S-curved stem with broad leaves, amber lanterns and a hot pink bloom.
+variant Fire_Lily {
+  bend = 5
+  thick = 0.36
+  reach = 1.5
+  lift = 40
+  twist = 150
+  leaf = hsv(110, 0.8, 0.55)
+  glow = hsv(25, 1, 1)
+  petal = hsv(340, 0.9, 1)
+  crown_size = 1.35
+}
+
+// A deep-sea lantern stalk: violet stem, big blue-green lanterns, a slow wide sway.
+variant Abyss {
+  height = 8.5
+  bend = -3
+  sway = 8
+  reach = 1.1
+  lantern = 0.6
+  stalk_lo = hsv(210, 0.9, 0.3)
+  stalk_hi = hsv(275, 0.7, 0.75)
+  leaf = hsv(255, 0.6, 0.55)
+  glow = hsv(160, 0.9, 1)
+  petal = hsv(290, 0.7, 0.9)
+}
+
+// A golden wheat spire: tight spiral, steep leaves, yellow lanterns, a small bloom.
+variant Gold {
+  size = 1.1
+  height = 9.5
+  twist = 100
+  lift = 62
+  reach = 1
+  stalk_lo = hsv(100, 0.6, 0.4)
+  stalk_hi = hsv(160, 0.35, 0.9)
+  leaf = hsv(95, 0.55, 0.8)
+  glow = hsv(52, 0.9, 1)
+  petal = hsv(205, 0.5, 1)
+  crown_size = 0.9
+}
