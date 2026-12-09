@@ -79,9 +79,10 @@ the genes, the code and the blocks:
   **Add as variant** puts the creature you picked into the open creature as a new variant.
 - **Morph** blends the creature through its variants, or the creatures chosen in the grid, in a
   loop.
-- **Dance** moves the creature to music (a file, a web address, the microphone or another browser
-  tab), by a dance style. Its bar has the music and the style;
-  `[` and `]` step through the creatures and the number keys through the styles. For a song file,
+- **Dance** moves the creature to music (files, a folder of songs played one after another, a web
+  address, the microphone or another browser tab), by a dance style. Its bar has the music and the
+  style; `[` and `]` step through the creatures, `,` and `.` through the songs of a folder, and the
+  number keys through the styles. For a song file,
   the app looks up the song's timed words on [lrclib.net](https://lrclib.net), a free library of
   song words, so creatures can follow the singing (`music.words` and `music.chorus`). Only the
   song's artist, title and length are sent; **Follow the singing** in the Music menu turns it off.

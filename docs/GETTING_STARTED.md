@@ -16,8 +16,8 @@ and each mode's tools float in a bar under it:
   for the genes, the code and the blocks. On a computer, the bar under the creature has shortcuts
   to **Morph**, **Dance**, **Breed** and **Picture**.
 - **Morph** blends a creature into its variants and back, in a loop.
-- **Dance** moves the creature to music: a music file, a web address, the microphone or another
-  browser tab. A song pauses when you leave Dance, and carries on when you come back.
+- **Dance** moves the creature to music: music files, a folder of songs, a web address, the
+  microphone or another browser tab. A song pauses when you leave Dance, and carries on when you come back.
 - **Breed** shows a grid of variations. Click creatures to choose them as parents, then **Mutate**
   or **Breed** for a new grid. Double-click one to open it.
 - **Patterns** designs the textures and backgrounds creatures wear.
@@ -138,6 +138,13 @@ Add that line at the end of the snowman and press **Morph**: the snowman grows i
 and back. In **Dance**, music carries it through the same loop. Pick a music file, or the
 microphone, and a dance style. Songs you've danced to are kept under **Recent** in the Music menu,
 ready to play again.
+
+Pick several music files at once, or **A folder of music…**, and the songs play one after another,
+sorted by their names; drop them on the page to do the same. The buttons beside Play (or the `,` and
+`.` keys) go to the song before and the next one. The same creature dances to them all, and changes
+its look a little with each song while the new-look button beside 2D is on. Under **Playing** in the
+Music menu, **Shuffle** mixes up the order, and **A new creature for each song** brings the next
+creature in the creature menu with each song, in its own dance style if it has one.
 
 For a song file, the app also looks up the song's timed words on [lrclib.net](https://lrclib.net),
 a free library of song words, so creatures that use `music.words` and `music.chorus` can follow the
