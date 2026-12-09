@@ -5,7 +5,10 @@ screen: swipe sideways for the next one, up for all of them and down for the dan
 dance is the web app's own (`@genocode/stage`), so a creature dances the same in both.
 
 Music comes from three demo tracks (instrumentals made with the ACE-Step music model, in
-`public/demos/`; `scripts/demos.md` says how), a song file on the phone, or the microphone.
+`public/demos/`; `scripts/demos.md` says how), songs on the phone, or the microphone. Several songs
+picked at once play one after another (`SongList` from `@genocode/music`), with buttons for the
+next song and the one before; the setting "A new creature for each song" brings the next creature
+with each one, in its own dance style if it has one.
 
 ## In a browser
 
