@@ -8,7 +8,7 @@ import "@fontsource/figtree/700.css";
 import "@fontsource/unbounded/600.css";
 import "@fontsource/unbounded/800.css";
 import { silence, type CheckResult } from "@genocode/core";
-import { MusicPlayer } from "@genocode/music";
+import { MusicPlayer, SongList } from "@genocode/music";
 import { CreatureView, Thumbnails } from "@genocode/render";
 import {
   buildCreature,
@@ -60,6 +60,7 @@ const settings = {
   autohide: $<HTMLInputElement>("autohide"),
   awake: $<HTMLInputElement>("awake"),
   saver: $<HTMLInputElement>("saver"),
+  newcreature: $<HTMLInputElement>("newcreature"),
 };
 for (const [key, input] of Object.entries(settings)) {
   input.checked = store.get(key, input.checked);
@@ -126,9 +127,13 @@ function show(e: Entry): void {
 }
 
 let switching = false;
-/** Shrinks the creature away and grows the next one (or the one given) in its place. */
-function change(to: Entry | number): void {
+/**
+ * Shrinks the creature away and grows the next one (or the one given) in its place. `bySong` when
+ * a new song brought it: then it dances in its own style if it has one.
+ */
+function change(to: Entry | number, bySong = false): void {
   if (switching) return;
+  ownFirst = bySong;
   list = entries();
   const at = list.findIndex((e) => e.shelf === entry.shelf && e.name === entry.name);
   const next =
@@ -159,6 +164,8 @@ interface StyleOption {
 
 const OWN = "Its own";
 let chosen = store.get("style", OWN);
+/** Set while a creature a new song brought is on show: its own style comes first. */
+let ownFirst = false;
 
 function styleOptions(): StyleOption[] {
   const own = members[0]?.program.dance !== undefined;
@@ -174,6 +181,7 @@ function styleOptions(): StyleOption[] {
 function chosenOption(): StyleOption {
   const options = styleOptions();
   return (
+    (ownFirst ? options.find((o) => o.name === OWN) : undefined) ??
     options.find((o) => o.name === chosen) ??
     options.find((o) => o.name === OWN) ??
     options.find((o) => o.name === "Groove") ??
@@ -263,7 +271,12 @@ function showPlaying(): void {
     const isDemo = demo !== undefined && player.name === demoName(demo);
     name = isDemo ? demo!.name : player.name.replace(/\.[^.]+$/, "");
     const at = player.position;
-    meta = `${isDemo ? "Demo track" : "Your song"} · ${player.paused ? "paused" : at ? minutes(at.at) : ""}`;
+    const what = isDemo
+      ? "Demo track"
+      : songs
+        ? `Song ${songs.place} of ${songs.length}`
+        : "Your song";
+    meta = `${what} · ${player.paused ? "paused" : at ? minutes(at.at) : ""}`;
   }
   if ($("song-name").textContent !== name) $("song-name").textContent = name;
   if ($("song-meta").textContent !== meta) $("song-meta").textContent = meta;
@@ -305,6 +318,7 @@ async function music(change: () => Promise<void>, problem: string): Promise<void
 }
 
 function playDemo(d: Demo): Promise<void> {
+  endSongs();
   return music(async () => {
     demo = d;
     store.set("demo", d.name);
@@ -316,7 +330,87 @@ function playSong(file: File): Promise<void> {
   return music(() => player.playFile(file), "That song didn't play. Try an MP3 or M4A file.");
 }
 
+// ---------- several songs ----------
+
+// Several songs picked at once play one after another, and start again after the last. The same
+// creature dances to them all, unless "A new creature for each song" is on.
+
+let songs: SongList<File> | undefined;
+
+/** Plays the music among `files`: one song on its own, or several one after another. */
+function playSongs(files: File[]): Promise<void> {
+  const list = new SongList(files);
+  if (list.length === 0) {
+    toast("That isn't music the player can open.");
+    return Promise.resolve();
+  }
+  if (list.length === 1) {
+    endSongs();
+    return playSong(list.current!);
+  }
+  songs = list;
+  player.loop = false;
+  showSongs();
+  return playSong(list.current!);
+}
+
+/** Back to one song that starts again when it ends. */
+function endSongs(): void {
+  songs = undefined;
+  player.loop = true;
+  showSongs();
+}
+
+/** The next song, or the one before (`by` -1), with the next creature too if that's wanted. */
+function stepSong(by: 1 | -1, jumpTo?: number): void {
+  if (!songs) return;
+  if (jumpTo !== undefined) songs.goTo(jumpTo);
+  else if (by > 0) songs.next();
+  else songs.previous();
+  if (settings.newcreature.checked) change(by, true);
+  showSongs();
+  void playSong(songs.current!);
+}
+player.onSongEnd = () => stepSong(1);
+
+/** The buttons for the next song and the one before, and the list in the music sheet. */
+function showSongs(): void {
+  $("previous").hidden = songs === undefined;
+  $("next").hidden = songs === undefined;
+  $("playing").hidden = songs === undefined;
+  if (!songs) return;
+  const list = songs;
+  $("playing-head").textContent = `Playing song ${list.place} of ${list.length}`;
+  $<HTMLInputElement>("shuffle").checked = list.shuffle;
+  $("song-list").replaceChildren(
+    ...list.songs.map((song, i) => {
+      const on = i === list.index;
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = `source${on ? " on" : ""}`;
+      b.innerHTML = `<span class="ico"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${
+        on ? '<path d="M4 10h3v4H4zM10.5 6h3v12h-3zM17 8h3v8h-3z"/>' : '<path d="M8 5v14l11-7z"/>'
+      }</svg></span><div><b></b></div>`;
+      b.querySelector("b")!.textContent = song.name.replace(/\.[^.]+$/, "");
+      b.addEventListener("click", () => {
+        closeSheet();
+        if (!on) stepSong(1, i);
+      });
+      return b;
+    }),
+  );
+}
+
+$<HTMLInputElement>("shuffle").addEventListener("change", (e) => {
+  songs?.setShuffle((e.target as HTMLInputElement).checked);
+  showSongs();
+  showPlaying();
+});
+$("previous").addEventListener("click", () => stepSong(-1));
+$("next").addEventListener("click", () => stepSong(1));
+
 function listen(): Promise<void> {
+  endSongs();
   return music(
     () => player.listen(),
     "The microphone isn't allowed. Turn it on for GenoCode Player in the phone's settings.",
@@ -386,11 +480,11 @@ $("song-button").addEventListener("click", () => {
 });
 $<HTMLInputElement>("song-file").addEventListener("change", (e) => {
   const input = e.target as HTMLInputElement;
-  const file = input.files?.[0];
+  const files = [...(input.files ?? [])];
   input.value = "";
-  if (!file) return;
+  if (files.length === 0) return;
   closeSheet();
-  void playSong(file);
+  void playSongs(files);
 });
 $("mic").addEventListener("click", () => {
   closeSheet();
@@ -695,6 +789,7 @@ function pickStyle(i: number, remember = true): void {
   $("style-name").textContent = o.name;
   if (!remember) return;
   chosen = o.name;
+  ownFirst = false;
   store.set("style", chosen);
   floor.setStyle(chosenStyle());
 }
