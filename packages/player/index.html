@@ -144,6 +144,29 @@
             </div>
           </label>
           <input type="file" id="song-file" accept="audio/*" multiple hidden />
+          <button class="source" id="song-folder" type="button">
+            <span class="ico">
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                aria-hidden="true"
+              >
+                <path
+                  d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"
+                />
+              </svg>
+            </span>
+            <div>
+              <b>A folder of music</b>
+              <span
+                >Play all the songs in a folder, and the folders inside it, one after another.</span
+              >
+            </div>
+          </button>
+          <input type="file" id="folder-file" webkitdirectory hidden />
           <button class="source" id="mic" type="button">
             <span class="ico">
               <svg
