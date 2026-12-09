@@ -5,8 +5,8 @@ screen: swipe sideways for the next one, up for all of them and down for the dan
 dance is the web app's own (`@genocode/stage`), so a creature dances the same in both.
 
 Music comes from three demo tracks (instrumentals made with the ACE-Step music model, in
-`public/demos/`; `scripts/demos.md` says how), songs on the phone, or the microphone. Several songs
-picked at once play one after another (`SongList` from `@genocode/music`), with buttons for the
+`public/demos/`; `scripts/demos.md` says how), songs on the phone, a folder of songs, or the microphone. Several songs
+picked at once, or a folder, play one after another (`SongList` from `@genocode/music`), with buttons for the
 next song and the one before; the setting "A new creature for each song" brings the next creature
 with each one, in its own dance style if it has one.
 
@@ -94,3 +94,12 @@ The iPhone app needs a Mac with Xcode to build and sign.
 
 Links of the form `genocode://open?example=Medusa` or `genocode://open?community=Pesky` open a
 creature in the app.
+
+## Folders of music
+
+A phone's web page has no folder picker, so the app has its own small plugin, `MusicFolder`
+(`src/folder.ts` on the page's side). On Android it's `MusicFolderPlugin.java`: Android's folder
+picker, then the songs listed through the folder's content address and read straight from there.
+On iOS it's in `SceneDelegate.swift`: the Files app's folder picker, and each song is copied into
+the app's temporary folder when it plays, because the page may only read the app's own files. In
+a browser, the folder button uses the browser's own folder input instead.

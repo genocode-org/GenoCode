@@ -21,6 +21,7 @@ import {
   type DanceFrame,
 } from "@genocode/stage";
 import { DEMOS, demoFile, demoName, type Demo } from "./demos.js";
+import { fileSong, nativeFolders, pickFolder, type Song } from "./folder.js";
 import { entries, find, label, open, styles, type Entry } from "./library.js";
 import { buzz, onBack, onHide, onLink, stayAwake } from "./native.js";
 
@@ -326,22 +327,25 @@ function playDemo(d: Demo): Promise<void> {
   }, "The demo track didn't play. Try again.");
 }
 
-function playSong(file: File): Promise<void> {
-  return music(() => player.playFile(file), "That song didn't play. Try an MP3 or M4A file.");
+function playSong(song: Song): Promise<void> {
+  return music(
+    async () => player.playFile(await song.open()),
+    "That song didn't play. Try an MP3 or M4A file.",
+  );
 }
 
 // ---------- several songs ----------
 
-// Several songs picked at once play one after another, and start again after the last. The same
-// creature dances to them all, unless "A new creature for each song" is on.
+// Several songs picked at once, or a folder, play one after another, and start again after the
+// last. The same creature dances to them all, unless "A new creature for each song" is on.
 
-let songs: SongList<File> | undefined;
+let songs: SongList<Song> | undefined;
 
-/** Plays the music among `files`: one song on its own, or several one after another. */
-function playSongs(files: File[]): Promise<void> {
-  const list = new SongList(files);
+/** Plays the music among `found`: one song on its own, or several one after another. */
+function playSongs(found: Song[], empty = "That isn't music the player can open."): Promise<void> {
+  const list = new SongList(found, (s) => s.path);
   if (list.length === 0) {
-    toast("That isn't music the player can open.");
+    toast(empty);
     return Promise.resolve();
   }
   if (list.length === 1) {
@@ -484,7 +488,29 @@ $<HTMLInputElement>("song-file").addEventListener("change", (e) => {
   input.value = "";
   if (files.length === 0) return;
   closeSheet();
-  void playSongs(files);
+  void playSongs(files.map(fileSong));
+});
+// A folder: the app's own picker on the phone, the browser's where there's no app.
+$("song-folder").addEventListener("click", async () => {
+  if (!nativeFolders) {
+    $("folder-file").click();
+    return;
+  }
+  closeSheet();
+  try {
+    const folder = await pickFolder();
+    if (folder) await playSongs(folder.songs, `There's no music in ${folder.name}.`);
+  } catch {
+    toast("That folder can't be read.");
+  }
+});
+$<HTMLInputElement>("folder-file").addEventListener("change", (e) => {
+  const input = e.target as HTMLInputElement;
+  const files = [...(input.files ?? [])];
+  input.value = "";
+  if (files.length === 0) return;
+  closeSheet();
+  void playSongs(files.map(fileSong), "There's no music in that folder.");
 });
 $("mic").addEventListener("click", () => {
   closeSheet();
