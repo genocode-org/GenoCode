@@ -425,7 +425,8 @@ input[type="range"] {
 }
 
 .menu > button,
-.menu > a {
+.menu > a,
+#music-list > button {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -443,18 +444,22 @@ input[type="range"] {
 
 .menu > button:hover,
 .menu > a:hover,
-.menu > button:focus-visible {
+.menu > button:focus-visible,
+#music-list > button:hover,
+#music-list > button:focus-visible {
   background: rgb(255 255 255 / 0.08);
   outline: none;
 }
 
 .menu > button .ico,
-.menu > a .ico {
+.menu > a .ico,
+#music-list > button .ico {
   color: var(--muted);
 }
 
 /* A menu choice that's on or off: its tick shows when it's on. */
-.menu > button[aria-checked="false"] .tick {
+.menu > button[aria-checked="false"] .tick,
+#music-list > button[aria-checked="false"] .tick {
   visibility: hidden;
 }
 
@@ -517,6 +522,16 @@ input[type="range"] {
 
 .recent-row .recent-forget:hover {
   color: var(--text);
+}
+
+/* The songs of a folder or of several files, in the Music menu: the one playing stands out. */
+#music-list-songs {
+  max-height: 240px;
+  overflow: auto;
+}
+
+.recent-row.on button {
+  color: var(--accent);
 }
 
 /* The creature menu's way to the community's other creatures, in the library (picker.ts). */

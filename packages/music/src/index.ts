@@ -8,4 +8,5 @@ export { Notes, noteAngle, type NoteInputs } from "./notes.js";
 export { SongShape, type ShapeInputs } from "./shape.js";
 export { BLOCK, OCTAVES, octaves, toInt16 } from "./octaves.js";
 export { MusicPlayer, type MusicSource } from "./player.js";
+export { SongList, isMusic } from "./songlist.js";
 export { SongWords, findWords, parseLrc, songFromFileName, type TimedLine } from "./words.js";

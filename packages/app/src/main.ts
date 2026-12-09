@@ -26,7 +26,7 @@ import {
 } from "@genocode/core";
 import { hooks } from "@genocode/blocks";
 import { InputControls, type GeneEditing } from "@genocode/controls";
-import { MusicPlayer } from "@genocode/music";
+import { MusicPlayer, SongList, isMusic } from "@genocode/music";
 import { CreatureView, type Side } from "@genocode/render";
 import {
   breedable,
@@ -1158,8 +1158,9 @@ function fillStyleMenu(keep = false): void {
   });
   styleSelect.replaceChildren(...options);
   const remembered = rememberedStyle();
-  const wanted = wantedStyle ?? before;
+  const wanted = ownStyleFirst && own ? OWN_STYLE : (wantedStyle ?? before);
   wantedStyle = undefined;
+  ownStyleFirst = false;
   styleSelect.value = wanted
     ? wanted
     : own
@@ -1168,6 +1169,12 @@ function fillStyleMenu(keep = false): void {
         ? remembered
         : (styleNames.find((n) => n === "Groove") ?? styleNames[0] ?? "");
 }
+
+/**
+ * Set when the next song brings a new creature: it dances in its own style if it has one, and
+ * otherwise in the style that was chosen.
+ */
+let ownStyleFirst = false;
 
 function chosenStyle(): CheckResult | undefined {
   return styleSelect.value === OWN_STYLE ? current?.program : libraryStyle(styleSelect.value);
@@ -1307,6 +1314,7 @@ function showDanceHint(styleOk = true): void {
   const music = player.active
     ? [
         `${player.name}${player.paused ? " (paused)" : ""}`,
+        ...(songList ? [`song ${songList.place} of ${songList.length}`] : []),
         ...(at ? [`${minutes(at.at)} of ${minutes(at.length)}`] : []),
         ...(tempo ? [`${Math.round(tempo)} beats a minute`] : []),
         ...(player.live || songWords.state === undefined ? [] : [WORDS_HINT[songWords.state]]),
@@ -1343,8 +1351,14 @@ async function playMusic(start: () => Promise<void>): Promise<void> {
   showDanceHint();
 }
 
-/** Plays a music file, and puts it at the top of the recent songs. */
+/** Plays a music file on its own, starting again when it ends. */
 function playFile(file: File): Promise<void> {
+  endSongList();
+  return playSong(file);
+}
+
+/** Plays a music file, and puts it at the top of the recent songs. */
+function playSong(file: File): Promise<void> {
   return playMusic(async () => {
     await player.playFile(file);
     void songWords.lookUp(file);
@@ -1354,12 +1368,181 @@ function playFile(file: File): Promise<void> {
 
 /** Plays music from a web address, and puts it at the top of the recent songs. */
 function playUrl(url: string): Promise<void> {
+  endSongList();
   return playMusic(async () => {
     await player.playUrl(url);
     void songWords.lookUp(url);
     await recent.played(url);
   });
 }
+
+// ---------- song lists ----------
+
+// A folder, or several songs picked or dropped at once, play one after another, and the list
+// starts again after the last. The same creature dances to them all, unless "A new creature for
+// each song" is on.
+
+let songList: SongList<File> | undefined;
+let newCreatureEachSong = (() => {
+  try {
+    return localStorage.getItem("genocode.newCreatureEachSong") === "on";
+  } catch {
+    return false;
+  }
+})();
+
+/** Plays the music among `files` one after another; `path` is where each is, to sort them by. */
+async function playFiles(files: File[], path?: (f: File) => string): Promise<void> {
+  const list = new SongList(files, path);
+  if (list.length === 0) return tell("There's no music there to dance to.");
+  if (current && mode !== "dance") setMode("dance");
+  if (list.length === 1) return playFile(list.current!);
+  songList = list;
+  player.loop = false;
+  await playListSong(0);
+}
+
+/** Back to one song that starts again when it ends. */
+function endSongList(): void {
+  songList = undefined;
+  player.loop = true;
+  showSongList();
+}
+
+/**
+ * Plays the list's song. `by` says which way the list moved, to bring the next (or the one
+ * before) creature too, if that's wanted.
+ */
+async function playListSong(by: number): Promise<void> {
+  const song = songList?.current;
+  if (!song) return;
+  // A creature with changes that aren't kept stays, rather than asking in the middle of a dance.
+  if (by !== 0 && newCreatureEachSong && mode === "dance" && !dirty()) {
+    ownStyleFirst = true;
+    stepCreature(by);
+  }
+  showSongList();
+  await playSong(song);
+}
+
+/** The next song in the list, or the one before. */
+function stepSong(by: 1 | -1): void {
+  if (!songList) return;
+  if (by > 0) songList.next();
+  else songList.previous();
+  void playListSong(by);
+}
+
+// A song that ends brings the next, except while the whole song is being filmed: the video ends
+// with it.
+player.onSongEnd = () => {
+  if (songList && !recorder.recording) stepSong(1);
+};
+
+/** Shows the list's songs in the Music menu, and the buttons for the next song and the one before. */
+function showSongList(): void {
+  $("music-list").hidden = songList === undefined;
+  $("music-previous").hidden = songList === undefined;
+  $("music-next").hidden = songList === undefined;
+  if (!songList) return;
+  const list = songList;
+  $("music-list-head").textContent = `Playing song ${list.place} of ${list.length}`;
+  $("music-shuffle").setAttribute("aria-checked", String(list.shuffle));
+  $("music-new-creature").setAttribute("aria-checked", String(newCreatureEachSong));
+  $("music-list-songs").replaceChildren(
+    ...list.songs.map((song, i) => {
+      const row = document.createElement("div");
+      row.className = `recent-row${i === list.index ? " on" : ""}`;
+      const play = document.createElement("button");
+      play.type = "button";
+      play.setAttribute("role", "menuitem");
+      play.title = `Dance to ${song.name}`;
+      play.innerHTML = `<svg class="ico sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l11-2v13" /><circle cx="6" cy="18" r="3" /><circle cx="17" cy="16" r="3" /></svg>`;
+      play.append(songLabel({ kind: "file", name: song.name }));
+      play.addEventListener("click", () => {
+        if (i === list.index) return;
+        list.goTo(i);
+        void playListSong(1);
+      });
+      row.append(play);
+      return row;
+    }),
+  );
+}
+
+$("music-shuffle").addEventListener("click", () => {
+  songList?.setShuffle(!songList.shuffle);
+  showSongList();
+  showDanceHint();
+});
+$("music-new-creature").addEventListener("click", () => {
+  newCreatureEachSong = !newCreatureEachSong;
+  try {
+    localStorage.setItem("genocode.newCreatureEachSong", newCreatureEachSong ? "on" : "off");
+  } catch {
+    // Not remembered, then.
+  }
+  showSongList();
+});
+$("music-previous").addEventListener("click", () => stepSong(-1));
+$("music-next").addEventListener("click", () => stepSong(1));
+
+/** A folder the browser lets the page read, with what's in it. */
+interface FolderHandle {
+  kind: "directory";
+  name: string;
+  values(): AsyncIterable<FolderHandle | (FileHandleLike & { kind: "file" })>;
+}
+
+/** The most songs taken from one folder, so a whole music collection doesn't stall the page. */
+const MOST_SONGS = 2000;
+
+/** The music files in a folder and the folders inside it, each with where it is. */
+async function folderSongs(
+  folder: FolderHandle,
+  path = folder.name,
+  out: { file: File; path: string }[] = [],
+): Promise<{ file: File; path: string }[]> {
+  for await (const entry of folder.values()) {
+    if (out.length >= MOST_SONGS) break;
+    if (entry.kind === "directory") await folderSongs(entry, `${path}/${entry.name}`, out);
+    else if (isMusic({ name: entry.name })) {
+      out.push({ file: await entry.getFile(), path: `${path}/${entry.name}` });
+    }
+  }
+  return out;
+}
+
+/** Plays the songs found in folders and files, sorted by where they are. */
+function playFound(found: { file: File; path: string }[]): Promise<void> {
+  const paths = new Map(found.map((f) => [f.file, f.path]));
+  return playFiles(
+    found.map((f) => f.file),
+    (f) => paths.get(f) ?? f.name,
+  );
+}
+
+$("music-folder").addEventListener("click", async () => {
+  const pick = (window as { showDirectoryPicker?: (o: object) => Promise<FolderHandle> })
+    .showDirectoryPicker;
+  if (!pick) {
+    $("music-folder-input").click();
+    return;
+  }
+  let folder: FolderHandle;
+  try {
+    folder = await pick({ id: "music", startIn: "music" });
+  } catch {
+    return; // The picker was closed.
+  }
+  await playFound(await folderSongs(folder));
+});
+$<HTMLInputElement>("music-folder-input").addEventListener("change", (e) => {
+  const input = e.target as HTMLInputElement;
+  const files = [...(input.files ?? [])];
+  input.value = "";
+  void playFound(files.map((file) => ({ file, path: file.webkitRelativePath || file.name })));
+});
 
 // The recent songs, at the bottom of the Music menu, nearest the button: each plays at a click,
 // and the cross beside it takes it off the list.
@@ -1404,9 +1587,10 @@ const musicInput = $<HTMLInputElement>("music-input");
 dropdown($("music-button"), $("music-menu"), showRecent);
 $("music-file").addEventListener("click", () => musicInput.click());
 musicInput.addEventListener("change", () => {
-  const file = musicInput.files?.[0];
-  if (file) void playFile(file);
+  const files = [...(musicInput.files ?? [])];
   musicInput.value = "";
+  if (files.length === 1) void playFile(files[0]!);
+  else if (files.length > 1) void playFiles(files);
 });
 $("music-url").addEventListener("click", async () => {
   const url = await askText(
@@ -1417,6 +1601,7 @@ $("music-url").addEventListener("click", async () => {
   if (url) void playUrl(url);
 });
 $("music-mic").addEventListener("click", () => {
+  endSongList();
   songWords.clear();
   void playMusic(() => player.listen());
 });
@@ -1427,6 +1612,7 @@ $("music-tab").addEventListener(
   () =>
     void playMusic(async () => {
       try {
+        endSongList();
         songWords.clear();
         await player.listenToTab();
       } catch (e) {
@@ -1448,9 +1634,6 @@ player.onEnd = () => {
   showDanceHint();
 };
 $("music-play").addEventListener("click", () => void playMusic(() => player.togglePause()));
-
-const isMusic = (f: File) =>
-  f.type.startsWith("audio/") || /\.(mp3|wav|ogg|oga|opus|flac|m4a|aac|webm)$/i.test(f.name);
 
 // ---------- videos ----------
 
@@ -1796,17 +1979,54 @@ window.addEventListener("dragleave", (e) => {
 window.addEventListener("drop", async (e) => {
   e.preventDefault();
   drop.hidden = true;
-  const item = e.dataTransfer?.items[0] as
+  // What was dropped is only readable until the first await, so it's all taken first.
+  const items = [...(e.dataTransfer?.items ?? [])].filter((i) => i.kind === "file");
+  const entries = items.map((i) => i.webkitGetAsEntry());
+  const files = [...(e.dataTransfer?.files ?? [])];
+  const item = items[0] as
     (DataTransferItem & { getAsFileSystemHandle?: () => Promise<unknown> }) | undefined;
-  const handle = await item?.getAsFileSystemHandle?.();
-  if (handle && (handle as { kind?: string }).kind === "file")
-    return openHandle(handle as FileHandleLike);
-  const file = e.dataTransfer?.files[0];
+  const handle = item?.getAsFileSystemHandle?.().catch(() => undefined);
+  // Folders, or several songs, play one after another.
+  if (entries.some((en) => en?.isDirectory) || files.filter(isMusic).length > 1) {
+    const found: { file: File; path: string }[] = [];
+    for (const entry of entries) if (entry) await entrySongs(entry, found);
+    await playFound(found);
+    return;
+  }
+  const file = files[0];
   if (file && isMusic(file)) {
     if (current && mode !== "dance") setMode("dance");
     await playFile(file);
-  } else if (file) await openFile(file);
+    return;
+  }
+  const opened = await handle;
+  if (opened && (opened as { kind?: string }).kind === "file")
+    return openHandle(opened as FileHandleLike);
+  if (file) await openFile(file);
 });
+
+/** The music files in something dropped: a file, or a folder and the folders inside it. */
+async function entrySongs(
+  entry: FileSystemEntry,
+  out: { file: File; path: string }[],
+): Promise<void> {
+  if (out.length >= MOST_SONGS) return;
+  if (entry.isFile) {
+    if (!isMusic({ name: entry.name })) return;
+    const file = await new Promise<File>((ok, fail) =>
+      (entry as FileSystemFileEntry).file(ok, fail),
+    );
+    out.push({ file, path: entry.fullPath });
+    return;
+  }
+  const reader = (entry as FileSystemDirectoryEntry).createReader();
+  // A folder's entries come a batch at a time, until an empty batch.
+  for (;;) {
+    const batch = await new Promise<FileSystemEntry[]>((ok, fail) => reader.readEntries(ok, fail));
+    if (batch.length === 0) break;
+    for (const child of batch) await entrySongs(child, out);
+  }
+}
 
 $("reset").addEventListener("click", () => view.resetView());
 
@@ -1826,6 +2046,7 @@ function showShortcuts(): void {
     [
       "F: full screen, in View, Morph and Dance (Esc or F again to leave)",
       "[ and ]: the previous or next creature, while dancing",
+      ", and .: the song before or the next song, while a folder or several songs play",
       "1 to 9: the dance styles in the Style menu, while dancing",
       "F12 or Ctrl+click (⌘+click on a Mac) on a name in the code: jump to where it's defined",
       "F2 on a name in the code: rename it everywhere it's used",
@@ -1950,6 +2171,8 @@ window.addEventListener("keydown", (e) => {
   if (e.key === "?") showShortcuts();
   // [ and ] switch creatures while dancing, so it can be done in full screen.
   if (mode === "dance" && (e.key === "[" || e.key === "]")) stepCreature(e.key === "]" ? 1 : -1);
+  // , and . switch songs while a list plays.
+  if (songList && (e.key === "," || e.key === ".")) stepSong(e.key === "." ? 1 : -1);
   // Number keys switch styles while dancing, as the original's function keys did.
   const n = Number(e.key);
   if (mode === "dance" && Number.isInteger(n) && n >= 1 && n <= styleSelect.options.length) {

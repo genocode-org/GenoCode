@@ -218,7 +218,7 @@ export class VideoRecorder {
     this.player.stopRecordingSound();
     if (this.songEnded) {
       this.player.audio.removeEventListener("ended", this.songEnded);
-      this.player.audio.loop = true;
+      this.player.audio.loop = this.player.loop;
       this.songEnded = undefined;
     }
     this.observer.disconnect();

@@ -49,10 +49,27 @@ export class MusicPlayer {
   words: SongWords | undefined;
   /** Called when the music stops by itself, as when the user stops sharing a tab. */
   onEnd: (() => void) | undefined;
+  /** Called when a song file or address plays to its end, which it only does when not looping. */
+  onSongEnd: (() => void) | undefined;
+  private looping = true;
 
   constructor() {
     this.audio.crossOrigin = "anonymous";
     this.audio.loop = true;
+    this.audio.addEventListener("ended", () => this.onSongEnd?.());
+  }
+
+  /**
+   * Whether a song starts again when it ends: yes for one song on its own, no while a list of songs
+   * plays, so the next one can follow.
+   */
+  get loop(): boolean {
+    return this.looping;
+  }
+
+  set loop(on: boolean) {
+    this.looping = on;
+    this.audio.loop = on;
   }
 
   /** Plays a music file. */
