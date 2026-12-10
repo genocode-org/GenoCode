@@ -47,7 +47,12 @@ jobs:
           retention-days: 14
 
   ios:
-    runs-on: macos-15
+    # Intel Macs: on 2026-12-09 the Apple-chip (arm64) Macs were so busy that three iOS builds never got
+    # one and were cancelled without running. macos-15-intel is GitHub's last Intel image, so move back
+    # to macos-15 before it is retired.
+    runs-on: macos-15-intel
+    # The build takes about 2 minutes on an Apple-chip Mac; this stops a stuck one.
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
