@@ -77,6 +77,22 @@ describe("strokes", () => {
     expect(Math.max(...zs)).toBeCloseTo(2.5);
   });
 
+  it("keeps its width when the turtle steps sideways along it, so the side axis runs along the tube", () => {
+    for (const step of ["move (1, 0, 0)", "move (0, 1, 0)"]) {
+      const mesh = strokeMesh(
+        strokeOf(`stroke {\n  repeat 4 {\n    lay\n    ${step}\n  }\n}`).points!,
+      )!;
+      const axis = step === "move (1, 0, 0)" ? 0 : 1;
+      let widest = 0;
+      for (let i = 0; i < mesh.position.length / 3; i++) {
+        const p = corner(mesh.position, i);
+        p[axis] = 0;
+        widest = Math.max(widest, Math.hypot(p[0]!, p[1]!, p[2]!));
+      }
+      expect(widest).toBeCloseTo(0.5);
+    }
+  });
+
   it("faces every triangle outwards, also on curved, flattened and mirrored strokes", () => {
     for (const body of [
       "stroke {\n  repeat 6 {\n    lay { grow (0.6, 0.2, 1) }\n    forward 1\n    yaw 40\n    roll 30\n  }\n}",
