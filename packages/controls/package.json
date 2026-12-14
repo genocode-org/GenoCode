@@ -1,6 +1,6 @@
 {
   "name": "@genocode/controls",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "description": "Controls for trying GenoCode creatures in a web page: a control for each gene, and sliders for time, beat and music.",
   "keywords": [
     "genocode",
@@ -32,7 +32,7 @@
     "LICENSE"
   ],
   "dependencies": {
-    "@genocode/core": "^0.11.8"
+    "@genocode/core": "^0.12.0"
   },
   "publishConfig": {
     "access": "public"
