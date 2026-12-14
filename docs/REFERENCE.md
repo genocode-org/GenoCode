@@ -214,14 +214,14 @@ file.
 **Remarks**
 
 - A kit holds only `use` lines, genes, parts, functions and patterns. Nothing in it runs on its
-  own: in the example, `fin` and `swing` wait for a creature to call them.
+  own: in the first example, `fin` and `swing` wait for a creature to call them.
 - Kit code is self-contained: it can't use a creature's genes or variables. A creature passes in
-  what the kit needs, as `fin`'s `size` here.
-- `version 2` after a part's, function's or pattern's name, or at the end of a gene line at the
-  top, makes it the item's second version; without it, it's version 1. Here `fin` has two. The app
+  what the kit needs, as `fin`'s `size` in the first example.
+- `version 2` after a part's, function's or pattern's name makes it the item's second version;
+  without it, it's version 1. In the first example, `fin` has two. The app
   adds versions when you change an item that creatures use, so they keep building as they did.
-- A `kit Name { … }` block carries a kit inside a file. The app adds one for each kit a creature
-  uses when you share it.
+- A `kit Name { … }` block carries a kit inside a file, as in the second example, where Puffer
+  brings its own kit `Spikes`. The app adds one for each kit a creature uses when you share it.
 
 **Example**
 
@@ -241,6 +241,29 @@ part fin(size) version 2 {
 
 function swing(amount) {
   return sin(time * 360) * amount
+}
+```
+
+```
+creature Puffer
+
+use Spikes
+
+shape ball
+lay { grow 2 }
+spikes(12)
+
+kit Spikes {
+  part spikes(n) {
+    shape cone
+    repeat n as i {
+      branch {
+        yaw i * 360 / n
+        forward 1
+        lay { grow (0.2, 0.2, 0.6) }
+      }
+    }
+  }
 }
 ```
 
@@ -267,11 +290,14 @@ use Name item version … { gene = value … }
 
 **Remarks**
 
-- The app writes the versions when it saves the creature; items not named are their newest
-  version. Here `fin 1` keeps the first `fin`, with no `sway`.
-- The kit's genes become the creature's, named after the kit: `Fins.fin.sway`. The block lists only
-  those whose value differs from the kit's.
-- The creature's own part, function or pattern comes before a kit's of the same name.
+- The app writes the versions when it saves the creature; an item it doesn't name is its newest
+  version. In the examples, Fish says `fin 1`, so it keeps the first `fin`, which doesn't sway.
+  Swayer names no version, so it gets the newest, `fin` version 2, which sways.
+- The kit's genes become the creature's, named after the kit: Swayer's version 2 `fin` brings the
+  gene `Fins.fin.sway`. The block lists only those whose value differs from the kit's: Swayer
+  sways by 40, not the kit's 20. Variants set them by that name, as `Calm` does.
+- The creature's own part, function or pattern comes before a kit's of the same name: Fish's own
+  `swing` is used by Fish's code, while the kit's `fin` still uses the kit's own `swing`.
 
 **Example**
 
@@ -284,7 +310,13 @@ shape ball
 lay { grow (1, 1, 2) }
 symmetric x {
   move (0.8, 0, 0)
+  yaw swing(1)
   fin(1)
+}
+
+// Fish's own swing, used above in place of the kit's
+function swing(amount) {
+  return amount * 10
 }
 ```
 
