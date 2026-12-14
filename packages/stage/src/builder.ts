@@ -6,7 +6,7 @@
 
 import type { BuildOptions, BuildResult, Value } from "@genocode/core";
 import type { BuildReply, BuildRequest } from "./build.worker.js";
-import { buildCreature, type Creature } from "./creature.js";
+import { buildCreature, kitTexts, type Creature } from "./creature.js";
 
 export interface Built {
   built: BuildResult;
@@ -36,7 +36,13 @@ export class FrameBuilder {
     if (this.waiting === undefined) {
       const id = ++this.next;
       this.waiting = id;
-      const request: BuildRequest = { id, text: c.program.text, values: [...c.values], inputs };
+      const request: BuildRequest = {
+        id,
+        text: c.program.text,
+        values: [...c.values],
+        inputs,
+        kits: kitTexts(c.program),
+      };
       worker.postMessage(request);
     }
     // Nothing has come back yet: this frame is built here, as before.

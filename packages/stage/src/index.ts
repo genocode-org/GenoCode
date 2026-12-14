@@ -9,6 +9,9 @@ export {
   checkText,
   familyOf,
   fromProgram,
+  kitSheet,
+  kitTexts,
+  setKits,
   type Creature,
 } from "./creature.js";
 export { DanceFloor, type DanceFrame } from "./dance.js";

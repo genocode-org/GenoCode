@@ -27,6 +27,8 @@ export interface LibraryActions {
   remove(entry: LibraryEntry): void;
   /** The name of the creature on show, which backgrounds and dances can be put into. */
   creature(): string | undefined;
+  /** The files kept here that use the kit called `name`. */
+  users(name: string): string[];
 }
 
 /** The kind of a file, from its header. */
@@ -34,7 +36,8 @@ export function kindOf(text: string): EntryKind {
   return checkText(text).file.kind;
 }
 
-export type Shelf = "yours" | "creatures" | "community" | "backgrounds" | "patterns" | "dances";
+export type Shelf =
+  "yours" | "kits" | "creatures" | "community" | "backgrounds" | "patterns" | "dances";
 
 export class LibraryView {
   private shelf: Shelf | undefined;
@@ -67,6 +70,12 @@ export class LibraryView {
         label: "Yours",
         hint: "Kept in this browser. Click one to open it.",
         list: entries.filter((e) => e.yours),
+      },
+      {
+        id: "kits",
+        label: "Kits",
+        hint: "Parts, patterns and genes that many creatures can share. A creature takes a kit with a line such as use Sea. Click one to open it.",
+        list: entries.filter((e) => e.kind === "kit"),
       },
       {
         id: "creatures",
@@ -169,6 +178,17 @@ export class LibraryView {
       .map((c) => c.text.replace(/^\/\/\s?/, ""))
       .join(" ");
     tile.append(label, about);
+    if (entry.kind === "kit") {
+      const users = this.actions.users(entry.name);
+      const used = document.createElement("div");
+      used.className = "library-used";
+      used.textContent =
+        users.length === 0
+          ? "No creature uses it yet"
+          : `Used by ${users.length === 1 ? users[0] : `${users.length} creatures`}`;
+      if (users.length > 1) used.title = users.join(", ");
+      tile.append(used);
+    }
 
     const buttons = document.createElement("div");
     buttons.className = "library-buttons";
