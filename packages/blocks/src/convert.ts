@@ -28,8 +28,28 @@ export const MAIN = "g_main";
 
 // ---------- code to blocks ----------
 
+/**
+ * Why a file (without errors) can't be shown as blocks, or undefined if it can. Kits, `use` lines
+ * and versions (docs/LANGUAGE.md section 3.1) have no blocks yet.
+ */
+export function notAsBlocks(file: SourceFile): string | undefined {
+  const message =
+    "Kits can't be shown as blocks yet: these blocks show the last version that could.";
+  if (file.kind === "kit") return message;
+  const has = (items: Stmt[]): boolean =>
+    items.some(
+      (s) =>
+        s.kind === "Use" ||
+        s.kind === "Kit" ||
+        ("version" in s && s.version !== undefined) ||
+        ("body" in s && s.body !== undefined && has(s.body.items)),
+    );
+  return has(file.items) ? message : undefined;
+}
+
 /** A syntax tree (without errors) as blocks: the main block first, then each definition. */
 export function toBlocks(file: SourceFile): WorkspaceState {
+  if (file.kind === "kit") throw new Error("A kit can't be shown as blocks.");
   const statements = file.items.filter((s) => !isDefinition(s));
   const definitions = file.items.filter(isDefinition);
   const main: BlockState = {
@@ -283,6 +303,9 @@ function stmtBlock(s: Stmt): BlockState {
       fields["GENE"] = s.gene;
       value("VALUE", s.value);
       break;
+    case "Use":
+    case "Kit":
+      throw new Error("Kits can't be shown as blocks yet.");
     case "ErrorStmt":
       throw new Error("Code with syntax errors can't be shown as blocks.");
   }

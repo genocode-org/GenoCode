@@ -66,7 +66,8 @@ const hex = (v: Value): string => {
 
 /** The control for a gene, or nothing for genes that can't be set here (the automatic `seed`). */
 export function geneControl(g: GeneInfo, value: Value, edit: GeneEditing): HTMLElement | undefined {
-  if (g.decl === undefined) return undefined;
+  // A kit's genes have no line of their own here, but their values go in the `use` block.
+  if (g.decl === undefined && g.kit === undefined) return undefined;
   const input = (v: Value) => edit.input(g, v);
   const change = (v: Value) => edit.change(g, v);
 

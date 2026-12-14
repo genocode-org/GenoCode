@@ -28,7 +28,8 @@ are always in degrees.
 
 ## Contents
 
-1. [Files](#1-files): [creature](#creature), [breed](#breed), [variant](#variant)
+1. [Files](#1-files): [creature](#creature), [breed](#breed), [variant](#variant), [kit](#kit),
+   [use](#use)
 2. [Genes, variables, parts and functions](#2-genes-variables-parts-and-functions):
    [gene](#gene), [let](#let), [assignment](#assignment), [part](#part), [function](#function),
    [return](#return)
@@ -89,8 +90,8 @@ creature Name
   [pattern](#pattern-blocks-and-files) blocks.
 - Comment lines directly below the header are the creature's description, which the app shows.
 - The top-level statements run from the top each time the creature is built.
-- Other files start with `background Name`, `dance Name` or `pattern Name` instead; see their
-  entries.
+- Other files start with `background Name`, `dance Name`, `pattern Name` or `kit Name` instead;
+  see their entries.
 
 **Example**
 
@@ -193,6 +194,118 @@ variant Wide {
 | `cap`  | 1.6          | 1      | 2.6                          |
 
 **See also:** [gene](#gene), [Variants](LANGUAGE.md#66-variants)
+
+### kit
+
+Starts a kit: parts, functions, patterns and genes for creatures to share with [use](#use).
+
+```text
+kit Name
+kit Name { … }
+```
+
+| Parameter | Type | Description                                                         |
+| --------- | ---- | ------------------------------------------------------------------- |
+| `Name`    | name | The kit's name, which creatures use it by and its genes start with. |
+
+**Used in:** the first line of a kit file; `kit Name { … }` at the top level of a creature or kit
+file.
+
+**Remarks**
+
+- A kit holds only `use` lines, genes, parts, functions and patterns. Nothing in it runs on its
+  own: in the example, `fin` and `swing` wait for a creature to call them.
+- Kit code is self-contained: it can't use a creature's genes or variables. A creature passes in
+  what the kit needs, as `fin`'s `size` here.
+- `version 2` after a part's, function's or pattern's name, or at the end of a gene line at the
+  top, makes it the item's second version; without it, it's version 1. Here `fin` has two. The app
+  adds versions when you change an item that creatures use, so they keep building as they did.
+- A `kit Name { … }` block carries a kit inside a file. The app adds one for each kit a creature
+  uses when you share it.
+
+**Example**
+
+```
+kit Fins
+// Fins that sway.
+
+part fin(size) {
+  lay { grow (size, 0.1, size) }
+}
+
+part fin(size) version 2 {
+  gene sway = 20 in 0..60
+  yaw swing(sway)
+  lay { grow (size, 0.1, size * 1.5) }
+}
+
+function swing(amount) {
+  return sin(time * 360) * amount
+}
+```
+
+**See also:** [use](#use), [Kits](LANGUAGE.md#31-kits)
+
+### use
+
+Takes a kit's parts, functions and patterns into the creature, and its genes.
+
+```text
+use Name
+use Name item version … { gene = value … }
+```
+
+| Parameter | Type      | Description                                                          |
+| --------- | --------- | -------------------------------------------------------------------- |
+| `Name`    | name      | The kit's name.                                                      |
+| `item`    | name      | One of the kit's parts, functions, patterns or genes.                |
+| `version` | number    | Which version of `item` the creature uses.                           |
+| `gene`    | full name | One of the kit's genes, by its full name inside the kit: `fin.sway`. |
+| `value`   | any       | The creature's own value for that gene: in its range, or an option.  |
+
+**Used in:** the top level of a creature or a kit.
+
+**Remarks**
+
+- The app writes the versions when it saves the creature; items not named are their newest
+  version. Here `fin 1` keeps the first `fin`, with no `sway`.
+- The kit's genes become the creature's, named after the kit: `Fins.fin.sway`. The block lists only
+  those whose value differs from the kit's.
+- The creature's own part, function or pattern comes before a kit's of the same name.
+
+**Example**
+
+```
+creature Fish
+
+use Fins fin 1
+
+shape ball
+lay { grow (1, 1, 2) }
+symmetric x {
+  move (0.8, 0, 0)
+  fin(1)
+}
+```
+
+```
+creature Swayer
+
+use Fins {
+  fin.sway = 40
+}
+
+shape ball
+lay
+forward 1
+fin(1.5)
+
+variant Calm {
+  Fins.fin.sway = 5
+}
+```
+
+**See also:** [kit](#kit), [variant](#variant), [Kits](LANGUAGE.md#31-kits)
 
 ## 2. Genes, variables, parts and functions
 

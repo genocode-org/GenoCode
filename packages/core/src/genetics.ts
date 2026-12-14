@@ -2,7 +2,7 @@
 // gene values back into its program, which is how a bred creature is saved.
 
 import { check, type CheckResult } from "./checker.js";
-import type { Stmt } from "./ast.js";
+import type { Stmt, UseDecl } from "./ast.js";
 import { hueDelta, mixHue, wrapHue } from "./colour.js";
 import { formatText } from "./format.js";
 import { inHueArc, type GeneInfo, type HueArc } from "./genes.js";
@@ -385,13 +385,52 @@ export function geneEdits(
   values: GeneValues,
 ): { start: number; end: number; text: string }[] {
   const edits: { start: number; end: number; text: string }[] = [];
+  // Kit genes without a line yet in their `use` block, by `use` line (section 3.1).
+  const added = new Map<UseDecl, string[]>();
   for (const g of program.genes) {
     const v = values.get(g.fullName);
-    if (g.decl === undefined || v === undefined || valuesEqual(v, g.value)) continue;
+    if (v === undefined || valuesEqual(v, g.value)) continue;
+    if (g.kit) {
+      const setting = g.kit.setting;
+      if (setting) {
+        const span = setting.value.span;
+        edits.push({ start: span.start, end: span.end, text: geneLiteral(g, v) });
+      } else {
+        const lines = added.get(g.kit.use) ?? [];
+        added.set(g.kit.use, lines);
+        lines.push(`${g.kit.name} = ${geneLiteral(g, v)}`);
+      }
+      continue;
+    }
+    if (g.decl === undefined) continue;
     const span = g.decl.value.span;
     edits.push({ start: span.start, end: span.end, text: geneLiteral(g, v) });
   }
+  for (const [use, lines] of added) {
+    const body = use.body;
+    const last = body?.items[body.items.length - 1];
+    if (last) {
+      // After the block's last line, at its indentation.
+      const lineStart = program.text.lastIndexOf("\n", last.span.start) + 1;
+      const indent = program.text.slice(lineStart, last.span.start);
+      const at = last.trailing?.span.end ?? last.span.end;
+      edits.push({ start: at, end: at, text: lines.map((l) => `\n${indent}${l}`).join("") });
+    } else {
+      const block = `{\n${lines.map((l) => `  ${l}\n`).join("")}}`;
+      if (body) edits.push({ start: body.span.start, end: body.span.end, text: block });
+      else {
+        const end = useHeaderEnd(use);
+        edits.push({ start: end, end, text: ` ${block}` });
+      }
+    }
+  }
   return edits.sort((p, q) => p.start - q.start);
+}
+
+/** Where a `use` line's header ends: after its last pin, or the kit's name. */
+function useHeaderEnd(use: UseDecl): number {
+  const last = use.pins[use.pins.length - 1];
+  return last ? last.versionSpan.end : use.nameSpan.end;
 }
 
 const NAME = /^[\p{L}_][\p{L}\p{N}_]*$/u;

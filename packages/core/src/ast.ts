@@ -235,6 +235,8 @@ export type Stmt =
   | Fill
   | Effect
   | PatternDecl
+  | UseDecl
+  | KitDecl
   | ValueStmt
   | ErrorStmt;
 
@@ -242,12 +244,20 @@ export type GeneRange =
   | { kind: "Range"; min: Expr; max: Expr; step: Expr | undefined; log: boolean }
   | { kind: "Choice"; options: Expr[] };
 
+/** `version 2` after a kit item's header: which version of the item this is (section 3.1). */
+export interface ItemVersion {
+  value: number;
+  span: Span;
+}
+
 export interface GeneDecl extends StmtBase {
   kind: "Gene";
   name: string;
   nameSpan: Span;
   value: Expr;
   range: GeneRange | undefined;
+  /** Only in kits. */
+  version?: ItemVersion | undefined;
 }
 
 export interface Param {
@@ -261,6 +271,8 @@ export interface PartDecl extends StmtBase {
   nameSpan: Span;
   params: Param[];
   body: Block;
+  /** Only in kits. */
+  version?: ItemVersion | undefined;
 }
 
 export interface FunctionDecl extends StmtBase {
@@ -269,6 +281,8 @@ export interface FunctionDecl extends StmtBase {
   nameSpan: Span;
   params: Param[];
   body: Block;
+  /** Only in kits. */
+  version?: ItemVersion | undefined;
 }
 
 export interface BackgroundDecl extends StmtBase {
@@ -306,6 +320,37 @@ export interface DanceDecl extends StmtBase {
 /** `pattern Name { … }`: a pattern kind written in GenoCode (section 14.1). */
 export interface PatternDecl extends StmtBase {
   kind: "Pattern";
+  name: string;
+  nameSpan: Span;
+  body: Block;
+  /** Only in kits. */
+  version?: ItemVersion | undefined;
+}
+
+/** In a `use` line: which version of a kit's item the creature uses, as in `tentacle 2`. */
+export interface UsePin {
+  name: string;
+  nameSpan: Span;
+  version: number;
+  versionSpan: Span;
+}
+
+/**
+ * `use Sea tentacle 2 { tentacle.length = 3 }`: the creature uses the kit `Sea` (section 3.1).
+ * The pins say which version of each item; the block holds the creature's own values for the
+ * kit's genes, as `GeneSetting`s.
+ */
+export interface UseDecl extends StmtBase {
+  kind: "Use";
+  name: string;
+  nameSpan: Span;
+  pins: UsePin[];
+  body: Block | undefined;
+}
+
+/** `kit Sea { … }`: a copy of a kit, carried in the file so it builds anywhere (section 3.1). */
+export interface KitDecl extends StmtBase {
+  kind: "Kit";
   name: string;
   nameSpan: Span;
   body: Block;
@@ -466,7 +511,7 @@ export interface ErrorStmt extends StmtBase {
 
 // ---------- files ----------
 
-export type FileKind = "creature" | "background" | "dance" | "pattern";
+export type FileKind = "creature" | "background" | "dance" | "pattern" | "kit";
 
 export interface SourceFile {
   kind: FileKind;

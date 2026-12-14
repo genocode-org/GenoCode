@@ -18,11 +18,13 @@ import {
   type GeneRange,
   type GradientStop,
   type IfBranch,
+  type ItemVersion,
   type MaterialProperty,
   type Param,
   type SourceFile,
   type Stmt,
   type StmtBase,
+  type UsePin,
 } from "./ast.js";
 import { lex, type Token } from "./lexer.js";
 import type { Diagnostic, LineMap, Span } from "./source.js";
@@ -186,10 +188,12 @@ class Parser {
     let nameSpan: Span = { start: first.span.start, end: first.span.start };
 
     const patternFile = first.kind === "name" && first.text === "pattern";
+    const kitFile = first.kind === "name" && first.text === "kit";
     if (
       (first.kind === "keyword" &&
         (first.text === "creature" || first.text === "background" || first.text === "dance")) ||
-      patternFile
+      patternFile ||
+      kitFile
     ) {
       this.next();
       kind = first.text as FileKind;
@@ -209,7 +213,7 @@ class Parser {
     } else {
       this.error(
         first.span,
-        "A GenoCode file starts with `creature <Name>`, `background <Name>`, `dance <Name>` or `pattern <Name>`.",
+        "A GenoCode file starts with `creature <Name>`, `background <Name>`, `dance <Name>`, `pattern <Name>` or `kit <Name>`.",
       );
     }
 
@@ -373,13 +377,18 @@ class Parser {
 
     if (t.kind === "name") {
       if (ctx === "dance" && EFFECT_NAMES.has(t.text)) return this.parseEffect();
-      if (t.text === "pattern" && this.peek(1).kind === "name" && this.isOp("{", 2)) {
+      if (
+        t.text === "pattern" &&
+        this.peek(1).kind === "name" &&
+        (this.isOp("{", 2) || this.isVersion(2))
+      ) {
         this.next();
         const name = this.next();
+        const version = this.parseVersion();
         this.patternDepth++;
         let body: Block;
         try {
-          body = this.parseBlock("the pattern's name");
+          body = this.parseBlock(version ? "the version" : "the pattern's name");
         } finally {
           this.patternDepth--;
         }
@@ -389,8 +398,22 @@ class Parser {
           name: name.text,
           nameSpan: name.span,
           body,
+          version,
         });
       }
+      if (t.text === "kit" && this.peek(1).kind === "name" && this.isOp("{", 2)) {
+        this.next();
+        const name = this.next();
+        const body = this.parseBlock("the kit's name");
+        return this.endCompound({
+          kind: "Kit",
+          ...this.base(start),
+          name: name.text,
+          nameSpan: name.span,
+          body,
+        });
+      }
+      if (t.text === "use" && this.peek(1).kind === "name") return this.parseUse();
       const after = this.peek(1);
       if (
         this.patternDepth > 0 &&
@@ -658,6 +681,7 @@ class Parser {
       this.expectOp("]", "after the options");
       range = { kind: "Choice", options };
     }
+    const version = this.parseVersion();
     return this.endSimple({
       kind: "Gene",
       ...this.base(start),
@@ -665,6 +689,64 @@ class Parser {
       nameSpan: name.span,
       value,
       range,
+      version,
+    });
+  }
+
+  /** `version 2` comes next, at `offset`. */
+  private isVersion(offset = 0): boolean {
+    const t = this.peek(offset);
+    return t.kind === "name" && t.text === "version" && this.peek(offset + 1).kind === "number";
+  }
+
+  /** `version 2` after a kit item's header, if it's there (section 3.1). */
+  private parseVersion(): ItemVersion | undefined {
+    if (!this.isVersion()) return undefined;
+    const start = this.next().span.start;
+    const n = this.next();
+    const value = Number(n.text);
+    if (!Number.isInteger(value) || value < 1) {
+      this.error(n.span, "A version is a whole number, 1 or more.");
+    }
+    return { value, span: this.spanFrom(start) };
+  }
+
+  /** `use Sea tentacle 2 fin 1 { tentacle.length = 3 }` (section 3.1). */
+  private parseUse(): Stmt {
+    const start = this.next().span.start;
+    const name = this.next();
+    const pins: UsePin[] = [];
+    while (this.peek().kind === "name") {
+      const item = this.next();
+      const n = this.peek();
+      if (n.kind !== "number") {
+        this.fail(n.span, `Expected the version of \`${item.text}\` after its name.`);
+      }
+      this.next();
+      const version = Number(n.text);
+      if (!Number.isInteger(version) || version < 1) {
+        this.error(n.span, "A version is a whole number, 1 or more.");
+      }
+      pins.push({ name: item.text, nameSpan: item.span, version, versionSpan: n.span });
+    }
+    if (this.isOp("{")) {
+      const body = this.parseBlock(`use ${name.text}`, "variant");
+      return this.endCompound({
+        kind: "Use",
+        ...this.base(start),
+        name: name.text,
+        nameSpan: name.span,
+        pins,
+        body,
+      });
+    }
+    return this.endSimple({
+      kind: "Use",
+      ...this.base(start),
+      name: name.text,
+      nameSpan: name.span,
+      pins,
+      body: undefined,
     });
   }
 
@@ -680,7 +762,8 @@ class Parser {
         "A function needs brackets after its name, even with no parameters: `function f() {`.",
       );
     }
-    const body = this.parseBlock(`${word} ${name.text}`);
+    const version = this.parseVersion();
+    const body = this.parseBlock(version ? "the version" : `${word} ${name.text}`);
     return this.endCompound({
       kind: word === "part" ? "Part" : "Function",
       ...this.base(start),
@@ -688,6 +771,7 @@ class Parser {
       nameSpan: name.span,
       params,
       body,
+      version,
     });
   }
 

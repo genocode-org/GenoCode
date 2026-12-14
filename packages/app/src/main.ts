@@ -221,7 +221,8 @@ function show(text: string, keepView: boolean, carried?: ReadonlyMap<string, Val
     // Genes without a line in the code, such as `seed`, keep the values they came with.
     for (const g of program.genes) {
       const v = carried?.get(g.fullName);
-      if (g.decl === undefined && v !== undefined) current.values.set(g.fullName, v);
+      if (g.decl === undefined && g.kit === undefined && v !== undefined)
+        current.values.set(g.fullName, v);
     }
   } else if (!keepView) current = undefined;
   pickShown();
@@ -1914,7 +1915,9 @@ async function openFile(file: File): Promise<void> {
 async function offerDefinition(text: string): Promise<boolean> {
   const file = checkText(text).file;
   const creature = current?.program.file;
-  if (file.kind === "creature" || creature?.kind !== "creature") return false;
+  // A kit is used by name (`use Sea`), not put into a creature, so it opens on its own.
+  if (file.kind === "creature" || file.kind === "kit" || creature?.kind !== "creature")
+    return false;
   const question =
     file.kind === "background"
       ? `Put the background ${file.name} behind ${creature.name}?`
@@ -1934,7 +1937,7 @@ async function offerDefinition(text: string): Promise<boolean> {
 function putIn(text: string): boolean {
   const { kind, name } = checkText(text).file;
   const lines = definitionLines(text);
-  if (kind === "creature" || !lines) return false;
+  if (kind === "creature" || kind === "kit" || !lines) return false;
   const out = withDefinition(editor.text, kind, lines, name);
   if (out === undefined) return false;
   editor.setText(out);
