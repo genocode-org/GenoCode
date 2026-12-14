@@ -47,7 +47,14 @@ import { SongWordsFinder, type WordsState } from "./songwords.js";
 import { ask, askText, choose, tell, type Choice } from "./dialog.js";
 import { CodeEditor } from "./editor.js";
 import { kindOf, LibraryView, type LibraryEntry } from "./libraryview.js";
-import { deleteCreature, saveCreature, savedNames, savedText } from "./library.js";
+import {
+  deleteCreature,
+  findKitsHere,
+  kitUsers,
+  saveCreature,
+  savedNames,
+  savedText,
+} from "./library.js";
 import {
   definitionLines,
   PatternDesigner,
@@ -69,6 +76,9 @@ import { canRecord, LONGEST, VideoRecorder, type Video, type VideoShape } from "
 import { dropdown, Shell, type Mode } from "./shell.js";
 import { canShare, shareWithCommunity } from "./sharing.js";
 import { readCredit } from "@genocode/community";
+
+// Creatures that say `use Sea` find the kits kept in this browser.
+findKitsHere();
 
 // The starter creatures in the repository's creatures/ folder.
 const examples = import.meta.glob("../../../creatures/*.genie", {
@@ -1047,6 +1057,14 @@ const library = new LibraryView(librarySection, {
     if (putIn(entry.text)) setMode(entry.kind === "dance" ? "dance" : "view");
   },
   async remove(entry) {
+    // A kit that creatures use stays: without it they wouldn't build (LANGUAGE.md section 3.1).
+    const users = entry.kind === "kit" ? kitUsers(entry.name) : [];
+    if (users.length > 0) {
+      await tell(
+        `${users.join(", ")} ${users.length === 1 ? "uses" : "use"} the kit ${entry.name}, so it can't be deleted yet. Take the line use ${entry.name} out of ${users.length === 1 ? "it" : "them"} first.`,
+      );
+      return;
+    }
     if (!(await ask(`Delete ${entry.name} from this browser?`, "Delete", { danger: true }))) return;
     deleteCreature(entry.name);
     if (source.kind === "mine" && source.name === entry.name) {
@@ -1060,6 +1078,7 @@ const library = new LibraryView(librarySection, {
     const file = current?.program.file;
     return file?.kind === "creature" ? file.name : undefined;
   },
+  users: kitUsers,
 });
 
 /** Everything the library shows: what's kept in this browser, then what comes with GenoCode. */

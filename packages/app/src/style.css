@@ -1955,6 +1955,14 @@ select.gene-control {
   overflow: hidden;
 }
 
+/* A kit's tile: which creatures use it. */
+.library-used {
+  padding: 0 12px;
+  margin: -6px 0 12px;
+  color: var(--muted);
+  font-size: 0.8em;
+}
+
 .library-buttons {
   display: flex;
   flex-wrap: wrap;
