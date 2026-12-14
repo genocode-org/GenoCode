@@ -1,0 +1,200 @@
+// Keeping kits backward compatible (docs/LANGUAGE.md section 3.1). When a file that uses a kit is
+// saved, its `use` lines name the version of each item it needs, so a later change to the kit can't
+// change it. When a kit is saved and an item that something uses has changed, the old version stays
+// in the kit as it was, and the change becomes the item's next version. Tools (the app) call these;
+// nobody has to type a version.
+
+import type { Stmt } from "./ast.js";
+import type { CheckResult } from "./checker.js";
+import { versioned, versionOf, type KitUse } from "./kits.js";
+import { parse } from "./parser.js";
+
+/** A change to a text: `text` replaces `start` to `end`. */
+interface Edit {
+  start: number;
+  end: number;
+  text: string;
+}
+
+/** The names a piece of code mentions: every word in it. Too many is fine; they only add pins. */
+function words(text: string): Set<string> {
+  return new Set(text.match(/[A-Za-z_][A-Za-z0-9_]*/g) ?? []);
+}
+
+/** The items of a checked kit that are in use, one version of each, by name. */
+function itemsOf(kit: KitUse): Map<string, Stmt> {
+  const out = new Map<string, Stmt>();
+  for (const s of kit.program.file.items) {
+    if (versioned(s) && kit.versions.get(s.name) === versionOf(s)) out.set(s.name, s);
+  }
+  return out;
+}
+
+/**
+ * What each kit's `use` line needs, by kit: the items the file's own code mentions, and those
+ * the items mention in turn, with the version used of each.
+ */
+export function kitNeeds(program: CheckResult): Map<KitUse, Map<string, number>> {
+  // The file's own code, without the kit blocks it carries.
+  let own = program.text;
+  for (const s of program.file.items) {
+    if (s.kind === "Kit") {
+      own =
+        own.slice(0, s.span.start) + " ".repeat(s.span.end - s.span.start) + own.slice(s.span.end);
+    }
+  }
+  const mentioned = words(own);
+  const out = new Map<KitUse, Map<string, number>>();
+  for (const kit of program.kits) {
+    const items = itemsOf(kit);
+    const needs = new Map<string, number>();
+    const todo = [...items.keys()].filter((n) => mentioned.has(n));
+    while (todo.length > 0) {
+      const name = todo.pop()!;
+      if (needs.has(name)) continue;
+      needs.set(name, kit.versions.get(name)!);
+      const item = items.get(name)!;
+      for (const w of words(kit.program.text.slice(item.span.start, item.span.end))) {
+        if (items.has(w) && !needs.has(w)) todo.push(w);
+      }
+    }
+    // A pin already written stays, needed or not.
+    for (const pin of kit.use.pins) {
+      if (kit.versions.has(pin.name)) needs.set(pin.name, kit.versions.get(pin.name)!);
+    }
+    out.set(kit, needs);
+  }
+  return out;
+}
+
+/**
+ * The edits that write, on each `use` line of a file, the version of every item it needs, in the
+ * kit's order: `use Sea` becomes `use Sea tentacle 1 fin 3`. Empty when they're all written.
+ */
+export function pinEdits(program: CheckResult): Edit[] {
+  const edits: Edit[] = [];
+  for (const [kit, needs] of kitNeeds(program)) {
+    const order = [...itemsOf(kit).keys()];
+    const pins = [...needs]
+      .sort(([a], [b]) => order.indexOf(a) - order.indexOf(b))
+      .map(([name, v]) => ` ${name} ${v}`)
+      .join("");
+    const use = kit.use;
+    const start = use.nameSpan.end;
+    const end = use.pins.length > 0 ? use.pins[use.pins.length - 1]!.versionSpan.end : start;
+    if (program.text.slice(start, end) !== pins) edits.push({ start, end, text: pins });
+  }
+  return edits;
+}
+
+/** Applies edits to a text. */
+export function applyTextEdits(text: string, edits: readonly Edit[]): string {
+  let out = text;
+  for (const e of [...edits].sort((a, b) => b.start - a.start)) {
+    out = out.slice(0, e.start) + e.text + out.slice(e.end);
+  }
+  return out;
+}
+
+/** An item's code, without its version and with all spacing made one space: what it does. */
+function meaning(text: string, item: Stmt): string {
+  let code = text.slice(item.span.start, item.span.end);
+  if (versioned(item) && item.version) {
+    const v = item.version.span;
+    code = code.slice(0, v.start - item.span.start) + code.slice(v.end - item.span.start);
+  }
+  return code
+    .replace(/\/\/[^\n]*/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function itemKey(s: Stmt): string | undefined {
+  return versioned(s) ? `${s.name}#${versionOf(s)}` : undefined;
+}
+
+/** An item kept as it was, or a changed item that became a new version. */
+export interface KeptVersion {
+  name: string;
+  /** The version kept as it was. */
+  kept: number;
+  /** The new version the change became, or undefined when the item was taken out of the kit. */
+  becomes: number | undefined;
+}
+
+/**
+ * A kit being saved over `before`: the edits to `after` that keep every item something uses as it
+ * was. A used item that changed keeps its old code under its old version, and the change becomes
+ * the item's next version; a used item taken out is put back at the end. `used(name, version)`
+ * says whether a creature or kit uses that version of the item.
+ */
+export function keepVersions(
+  before: string,
+  after: string,
+  used: (name: string, version: number) => boolean,
+): { edits: Edit[]; kept: KeptVersion[] } {
+  const old = parse(before).file;
+  const now = parse(after).file;
+  if (old.kind !== "kit" || now.kind !== "kit") return { edits: [], kept: [] };
+  const oldItems = new Map<string, Stmt>();
+  for (const s of old.items) {
+    const key = itemKey(s);
+    if (key && !oldItems.has(key)) oldItems.set(key, s);
+  }
+  const newest = new Map<string, number>();
+  for (const s of [...old.items, ...now.items]) {
+    if (versioned(s)) newest.set(s.name, Math.max(newest.get(s.name) ?? 0, versionOf(s)));
+  }
+  const edits: Edit[] = [];
+  const kept: KeptVersion[] = [];
+  const seen = new Set<string>();
+  for (const s of now.items) {
+    const key = itemKey(s);
+    if (!key || seen.has(key) || !versioned(s)) continue;
+    seen.add(key);
+    const was = oldItems.get(key);
+    if (!was || !used(s.name, versionOf(s))) continue;
+    if (meaning(before, was) === meaning(after, s)) continue;
+    const next = newest.get(s.name)! + 1;
+    newest.set(s.name, next);
+    // The new code becomes the next version...
+    if (s.version) {
+      edits.push({ start: s.version.span.start, end: s.version.span.end, text: `version ${next}` });
+    } else if (s.kind === "Gene") {
+      edits.push({ start: s.span.end, end: s.span.end, text: ` version ${next}` });
+    } else {
+      edits.push({ start: s.body.span.start, end: s.body.span.start, text: `version ${next} ` });
+    }
+    // ...and the old code goes back above it, as it was.
+    const lineStart = after.lastIndexOf("\n", startOf(s) - 1) + 1;
+    edits.push({
+      start: lineStart,
+      end: lineStart,
+      text: `${oldText(before, was)}${s.kind === "Gene" ? "\n" : "\n\n"}`,
+    });
+    kept.push({ name: s.name, kept: versionOf(s), becomes: next });
+  }
+  // Used items taken out of the kit come back, at the end.
+  const back: string[] = [];
+  for (const [key, was] of oldItems) {
+    if (seen.has(key) || !versioned(was) || !used(was.name, versionOf(was))) continue;
+    back.push(oldText(before, was));
+    kept.push({ name: was.name, kept: versionOf(was), becomes: undefined });
+  }
+  if (back.length > 0) {
+    const end = after.replace(/\s*$/, "").length;
+    edits.push({ start: end, end: after.length, text: `\n\n${back.join("\n\n")}\n` });
+  }
+  return { edits, kept };
+}
+
+/** Where an item starts, with the comments above it. */
+function startOf(s: Stmt): number {
+  return s.leading[0]?.span.start ?? s.span.start;
+}
+
+/** An item's code with the comments above it and at the end of its line. */
+function oldText(text: string, s: Stmt): string {
+  const end = s.trailing?.span.end ?? s.span.end;
+  return text.slice(startOf(s), end);
+}
