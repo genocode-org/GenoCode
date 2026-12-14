@@ -51,9 +51,11 @@ import {
   deleteCreature,
   findKitsHere,
   kitUsers,
+  prepareSave,
   saveCreature,
   savedNames,
   savedText,
+  type Saving,
 } from "./library.js";
 import {
   definitionLines,
@@ -1813,7 +1815,14 @@ $("save").addEventListener("click", async () => {
     editor.setText(text);
     show(text, true);
   }
+  let saving: Saving;
   try {
+    // Versions go on its `use` lines, and a kit keeps the old versions creatures use.
+    saving = prepareSave(name, editor.text);
+    if (saving.text !== editor.text) {
+      editor.setText(saving.text);
+      show(saving.text, true);
+    }
     saveCreature(name, editor.text);
   } catch {
     await tell(
@@ -1824,7 +1833,25 @@ $("save").addEventListener("click", async () => {
   source = { kind: "mine", name };
   savedAs = editor.text;
   showSource();
+  if (saving.kept.length > 0) await tell(keptMessage(saving));
 });
+
+/** Says which items a kit kept as they were, and why: plain words for someone new to kits. */
+function keptMessage(saving: Saving): string {
+  const who = saving.users.length === 1 ? saving.users[0]! : saving.users.join(", ");
+  const changes = saving.kept.map((k) =>
+    k.becomes === undefined
+      ? `${k.name} stays in the kit`
+      : `your new ${k.name} is saved as version ${k.becomes}`,
+  );
+  return `${who} ${saving.users.length === 1 ? "uses" : "use"} the old ${listOf(saving.kept.map((k) => k.name))}, so ${saving.users.length === 1 ? "it keeps" : "they keep"} it as it was: ${listOf(changes)}. New creatures get the newest.`;
+}
+
+function listOf(words: string[]): string {
+  return words.length <= 1
+    ? words.join("")
+    : `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`;
+}
 
 // Sharing needs the share relay, which only the website's build is given.
 $("share").hidden = !canShare();

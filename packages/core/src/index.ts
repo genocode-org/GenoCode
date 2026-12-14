@@ -10,6 +10,13 @@ export { parse, type ParseResult } from "./parser.js";
 export { check, type CheckResult, type NameReference, type Variant } from "./checker.js";
 export { type CheckOptions, type KitUse } from "./kits.js";
 export {
+  applyTextEdits,
+  keepVersions,
+  kitNeeds,
+  pinEdits,
+  type KeptVersion,
+} from "./versioning.js";
+export {
   applyEdits,
   rename,
   symbolAt,

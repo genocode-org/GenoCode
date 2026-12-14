@@ -1,7 +1,15 @@
 // The user's own creatures, kept in the browser's storage until there's somewhere better to keep them.
 // Their kits are kept the same way, and are where creatures find the kits they use.
 
-import { parse } from "@genocode/core";
+import {
+  applyTextEdits,
+  check,
+  keepVersions,
+  kitNeeds,
+  parse,
+  pinEdits,
+  type KeptVersion,
+} from "@genocode/core";
 import { setKits } from "@genocode/stage";
 
 const KEY = "genocode.creatures";
@@ -44,14 +52,86 @@ export function deleteCreature(name: string): void {
  * saved as Sea. Called again after every save, so creatures follow a changed kit.
  */
 export function findKitsHere(): void {
+  setKits(savedKits());
+}
+
+/** The kits kept here, by name, as `check` takes them. */
+function savedKits(): (name: string) => string | undefined {
   const kinds = new Map<string, string | undefined>();
-  setKits((name) => {
+  return (name) => {
     if (!kinds.has(name)) {
       const text = savedText(name);
       kinds.set(name, text !== undefined && parse(text).file.kind === "kit" ? text : undefined);
     }
     return kinds.get(name);
-  });
+  };
+}
+
+/** What saving changes besides the file itself. */
+export interface Saving {
+  /** The text to save: with versions on its `use` lines, and a kit's old versions kept. */
+  text: string;
+  /** For a kit: the items kept as they were, because something here uses them. */
+  kept: KeptVersion[];
+  /** The files here that use them. */
+  users: string[];
+}
+
+/**
+ * Gets a file ready to save as `name` (docs/LANGUAGE.md section 3.1). Its `use` lines get the
+ * version of each item it needs, so a later change to a kit can't change it. A kit saved over an
+ * older one keeps the old code of every changed item that something here uses, and the change
+ * becomes the item's next version. Files here that use the kit without naming versions (saved
+ * before kits had them) get them now, from the older kit, and are saved again.
+ */
+export function prepareSave(name: string, text: string): Saving {
+  let out = text;
+  let kept: KeptVersion[] = [];
+  const users = new Set<string>();
+  const before = savedText(name);
+  if (
+    before !== undefined &&
+    parse(before).file.kind === "kit" &&
+    parse(text).file.kind === "kit"
+  ) {
+    const others = savedKits();
+    const kits = (n: string) => (n === name ? before : others(n));
+    // What each file here needs from the kit as it was, by item, by version.
+    const needs = new Map<string, Map<string, number>>();
+    for (const user of savedNames()) {
+      if (user === name) continue;
+      const userText = savedText(user)!;
+      if (!userText.includes(name)) continue;
+      const program = check(userText, { kits });
+      for (const [kit, items] of kitNeeds(program)) {
+        if (kit.name !== name || kit.from !== "library") continue;
+        needs.set(user, items);
+        const pinned = applyTextEdits(userText, pinEdits(program));
+        if (pinned !== userText) saveCreature(user, pinned);
+      }
+    }
+    const result = keepVersions(before, text, (item, version) => {
+      let any = false;
+      for (const [user, items] of needs) {
+        if (items.get(item) === version) {
+          users.add(user);
+          any = true;
+        }
+      }
+      return any;
+    });
+    out = applyTextEdits(text, result.edits);
+    kept = result.kept;
+    // Only the users of the kept items are worth naming.
+    for (const user of [...users]) {
+      const items = needs.get(user)!;
+      if (!kept.some((k) => items.get(k.name) === k.kept)) users.delete(user);
+    }
+  }
+  // Its own `use` lines name their versions, from the kits as they are now.
+  const program = check(out, { kits: savedKits() });
+  out = applyTextEdits(out, pinEdits(program));
+  return { text: out, kept, users: [...users].sort() };
 }
 
 /** The files kept here that use the kit called `name`, by their `use` lines. */
