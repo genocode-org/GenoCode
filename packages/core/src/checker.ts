@@ -15,6 +15,7 @@ import {
   type PartDecl,
   type SourceFile,
   type Stmt,
+  type UseDecl,
   type VariantDecl,
 } from "./ast.js";
 import {
@@ -26,6 +27,15 @@ import {
 import { hexColour } from "./colour.js";
 import { hueArc, inHueArc, seedGene, type GeneInfo, type GeneSection } from "./genes.js";
 import { MUSIC_FIELDS } from "./interpreter.js";
+import {
+  KitLibrary,
+  listWords,
+  selectVersions,
+  versioned,
+  type CheckOptions,
+  type KitSource,
+  type KitUse,
+} from "./kits.js";
 import { parse } from "./parser.js";
 import type { Diagnostic, LineMap, Span } from "./source.js";
 import {
@@ -74,6 +84,15 @@ export interface CheckResult {
    * where they're declared and wherever they're used, in no particular order.
    */
   references: NameReference[];
+  /** The kits the file uses, one for each `use` line (section 3.1). */
+  kits: KitUse[];
+  /**
+   * The parts, functions and patterns the file takes from its kits, by name, and the kit each
+   * comes from. A name the file defines itself isn't here: its own comes first.
+   */
+  imports: Map<string, KitUse>;
+  /** In a kit: the version of each item it has, the newest unless a `use` line pins another. */
+  versions: Map<string, number>;
 }
 
 /** A name in the text, and the name in its declaration (the same span for the declaration). */
@@ -89,16 +108,47 @@ export interface Variant {
   decl: VariantDecl;
 }
 
-/** Parses and checks a GenoCode file. */
-export function check(text: string): CheckResult {
+/**
+ * Parses and checks a GenoCode file. A file that uses kits finds them in its own `kit { }` blocks,
+ * then through `options.kits`.
+ */
+export function check(text: string, options: CheckOptions = {}): CheckResult {
   const parsed = parse(text);
-  const checker = new Checker(parsed.file, parsed.diagnostics);
+  const library = new KitLibrary(options);
+  library.addBlocks(parsed.file, text, parsed.lines);
+  if (parsed.file.kind === "kit") library.stack.push(parsed.file.name);
+  const checker = new Checker(parsed.file, parsed.diagnostics, library, text, undefined);
   checker.run();
-  const diagnostics = parsed.diagnostics.sort((a, b) => a.span.start - b.span.start);
+  return result(checker, text, parsed.file, parsed.lines, parsed.diagnostics);
+}
+
+/** A kit, checked with the versions `pins` asks for, as one file uses it. */
+function checkKit(
+  source: KitSource,
+  pins: ReadonlyMap<string, number>,
+  library: KitLibrary,
+): CheckResult {
+  const diagnostics = [...source.diagnostics];
+  const checker = new Checker(source.file, diagnostics, library, source.text, {
+    pins,
+    block: source.from === "block",
+  });
+  checker.run();
+  return result(checker, source.text, source.file, source.lines, diagnostics);
+}
+
+function result(
+  checker: Checker,
+  text: string,
+  file: SourceFile,
+  lines: LineMap,
+  diagnostics: Diagnostic[],
+): CheckResult {
+  diagnostics.sort((a, b) => a.span.start - b.span.start);
   return {
     text,
-    file: parsed.file,
-    lines: parsed.lines,
+    file,
+    lines,
     diagnostics,
     ok: !diagnostics.some((d) => d.severity === "error"),
     genes: checker.genes,
@@ -113,6 +163,9 @@ export function check(text: string): CheckResult {
     variants: checker.variants,
     breedable: checker.breedable,
     references: checker.references,
+    kits: checker.kits,
+    imports: checker.imports,
+    versions: checker.versions,
   };
 }
 
@@ -126,8 +179,10 @@ interface Sym {
   type: StaticType;
   /** Parts, functions and part genes. */
   paramCount?: number;
-  /** The name in its declaration. Undefined for `side`, which has none. */
+  /** The name in its declaration. Undefined for `side`, which has none, and for kits' items. */
   decl?: Span;
+  /** For a part, function or pattern from a kit: the kit's name. */
+  kit?: string;
 }
 
 class Scope {
@@ -213,6 +268,9 @@ const PATTERN_STATEMENTS = new Set([
   "Value",
   "ErrorStmt",
 ]);
+
+/** What a kit may hold at its top level (section 3.1). */
+const KIT_ITEMS = new Set(["Use", "Kit", "Gene", "Part", "Function", "Pattern", "ErrorStmt"]);
 
 const TURTLE_STATEMENTS = new Set([
   "Branch",
@@ -326,11 +384,27 @@ class Checker {
   references: NameReference[] = [];
   private randomSpan: Span | undefined;
   private readonly fullNames = new Set<string>();
+  kits: KitUse[] = [];
+  imports = new Map<string, KitUse>();
+  versions = new Map<string, number>();
+  /** Parts and patterns taken from kits. */
+  private readonly kitParts = new Map<string, PartDecl>();
+  private readonly kitPatterns = new Set<string>();
+  /** Names that more than one kit has, and the kits. */
+  private readonly kitClashes = new Map<string, string[]>();
+  /** Checking a kit: a kit file, or a kit as a `use` line asks for it. */
+  private readonly kitMode: boolean;
 
   constructor(
     private readonly file: SourceFile,
     private readonly diagnostics: Diagnostic[],
-  ) {}
+    private readonly library: KitLibrary,
+    private readonly text: string,
+    /** A kit being used: the versions asked for, and whether it's a block in a file. */
+    private readonly use: { pins: ReadonlyMap<string, number>; block: boolean } | undefined,
+  ) {
+    this.kitMode = file.kind === "kit";
+  }
 
   private error(span: Span, message: string): void {
     this.diagnostics.push({ severity: "error", message, span });
@@ -365,7 +439,7 @@ class Checker {
     } else {
       this.checkCreature(file.items);
     }
-    if (this.usesRandom) {
+    if (this.usesRandom && !this.kitMode) {
       if (this.fullNames.has("seed")) {
         const g = this.genes.find((x) => x.fullName === "seed");
         if (g)
@@ -495,7 +569,9 @@ class Checker {
   // ---------- creatures ----------
 
   private checkCreature(items: Stmt[]): void {
-    const module = new Scope(undefined);
+    if (this.kitMode) items = this.selectItems(items);
+    const kitScope = new Scope(undefined);
+    const module = new Scope(kitScope);
 
     // Parts and functions first, so genes and code can refer to them in any order.
     for (const item of items) {
@@ -526,6 +602,9 @@ class Checker {
       this.patterns.set(item.name, item.body.items);
       this.patternDecls.set(item.name, item.nameSpan);
     }
+
+    // Kits: their parts, functions and patterns, where the file has none of the same name.
+    this.useKits(items, module, kitScope);
 
     for (const item of items) {
       if (item.kind === "Gene") this.declareGene(item, module, "creature", undefined);
@@ -584,6 +663,208 @@ class Checker {
     this.warnUnusedShapes(items, true);
     for (const part of this.parts.values()) this.warnUnusedShapes(part.body.items, false);
     this.warnUnbranchedCalls(items);
+  }
+
+  // ---------- kits (section 3.1) ----------
+
+  /** A part, the file's own or from a kit. */
+  private partOf(name: string): PartDecl | undefined {
+    return this.parts.get(name) ?? this.kitParts.get(name);
+  }
+
+  /** A kit's items, with one version of each: the newest, or the one asked for. */
+  private selectItems(items: Stmt[]): Stmt[] {
+    const seen = new Map<string, Set<number>>();
+    for (const s of items) {
+      if (!versioned(s)) continue;
+      const v = s.version?.value ?? 1;
+      const versions = seen.get(s.name) ?? new Set<number>();
+      seen.set(s.name, versions);
+      if (versions.has(v)) {
+        this.error(
+          s.version?.span ?? s.nameSpan,
+          `There's already a version ${v} of \`${s.name}\` in this kit.`,
+        );
+      }
+      versions.add(v);
+    }
+    const pins = new Map(
+      [...(this.use?.pins ?? new Map<string, number>())].map(([name, version]) => [
+        name,
+        { version, nameSpan: this.file.nameSpan, versionSpan: this.file.nameSpan },
+      ]),
+    );
+    // Pins that don't fit were reported on the `use` line, and the newest is used instead.
+    const selection = selectVersions(this.file.name, items, pins);
+    this.versions = selection.versions;
+    return selection.items;
+  }
+
+  /** The `use` lines: checks each kit and takes in its items and genes. */
+  private useKits(items: Stmt[], module: Scope, kitScope: Scope): void {
+    const used = new Set<string>();
+    for (const item of items) {
+      if (item.kind !== "Use") continue;
+      if (used.has(item.name)) {
+        this.error(item.nameSpan, `\`${item.name}\` is already used above.`);
+        continue;
+      }
+      used.add(item.name);
+      const kit = this.useKit(item);
+      if (kit === undefined) continue;
+      this.kits.push(kit);
+      const program = kit.program;
+      const take = (name: string, sym: Sym) => {
+        if (module.symbols.has(name)) return; // the file's own comes first
+        const other = this.imports.get(name);
+        if (other || this.kitClashes.has(name)) {
+          const kits = this.kitClashes.get(name) ?? [other!.name];
+          this.kitClashes.set(name, [...kits, kit.name]);
+          this.imports.delete(name);
+          kitScope.symbols.delete(name);
+          this.kitParts.delete(name);
+          this.kitPatterns.delete(name);
+          return;
+        }
+        this.imports.set(name, kit);
+        kitScope.symbols.set(name, { ...sym, kit: kit.name });
+        if (sym.kind === "part") this.kitParts.set(name, program.parts.get(name)!);
+        if (sym.kind === "pattern") this.kitPatterns.add(name);
+      };
+      for (const [name, decl] of program.parts) {
+        take(name, { kind: "part", type: "unknown", paramCount: decl.params.length });
+      }
+      for (const [name, decl] of program.functions) {
+        take(name, { kind: "function", type: "unknown", paramCount: decl.params.length });
+      }
+      for (const name of program.patterns.keys()) {
+        take(name, { kind: "pattern", type: "patternKind" });
+      }
+      this.kitGenes(kit);
+      this.usesRandom ||= program.usesRandom;
+      if (program.usesRandom) this.randomSpan ??= item.nameSpan;
+      this.live ||= program.live;
+    }
+  }
+
+  /** Finds and checks the kit a `use` line asks for. */
+  private useKit(use: UseDecl): KitUse | undefined {
+    const name = use.name;
+    if (this.library.stack.includes(name)) {
+      const path = [...this.library.stack.slice(this.library.stack.indexOf(name)), name];
+      this.error(
+        use.nameSpan,
+        `\`${name}\` would use itself: ${path.map((k) => `\`${k}\``).join(" uses ")}.`,
+      );
+      return undefined;
+    }
+    const source = this.library.source(name);
+    if (source === undefined) {
+      this.error(
+        use.nameSpan,
+        `There's no kit called \`${name}\`. Add it to your kits, or put its \`kit ${name} { … }\` block in this file.`,
+      );
+      return undefined;
+    }
+    if (source.file.kind !== "kit") {
+      this.error(
+        use.nameSpan,
+        `\`${name}\` is a ${source.file.kind}, not a kit, so it can't be used.`,
+      );
+      return undefined;
+    }
+    const pins = new Map<string, { version: number; nameSpan: Span; versionSpan: Span }>();
+    for (const p of use.pins) {
+      if (pins.has(p.name)) {
+        this.error(p.nameSpan, `The version of \`${p.name}\` is already given.`);
+        continue;
+      }
+      pins.set(p.name, p);
+    }
+    const selection = selectVersions(name, source.file.items, pins);
+    for (const problem of selection.problems) this.error(problem.span, problem.message);
+    const program = this.library.instance(name, selection.versions, () =>
+      checkKit(source, selection.versions, this.library),
+    );
+    this.reportKitProblems(use, program);
+    return { name, use, program, from: source.from, versions: selection.versions };
+  }
+
+  /**
+   * A kit's mistakes. A block's are in this file, so they're shown where they are; a kit file's
+   * are summed up on the `use` line.
+   */
+  private reportKitProblems(use: UseDecl, program: CheckResult): void {
+    if (program.text === this.text) {
+      for (const d of program.diagnostics) {
+        const already = this.diagnostics.some(
+          (e) => e.span.start === d.span.start && e.message === d.message,
+        );
+        if (!already) this.diagnostics.push(d);
+      }
+      return;
+    }
+    const errors = program.diagnostics.filter((d) => d.severity === "error");
+    if (errors.length === 0) return;
+    const first = errors[0]!;
+    const line = program.lines.position(first.span.start).line;
+    const more = errors.length > 1 ? ` (and ${errors.length - 1} more)` : "";
+    this.error(
+      use.nameSpan,
+      `The kit \`${use.name}\` has a mistake on its line ${line}${more}: ${first.message}`,
+    );
+  }
+
+  /**
+   * A kit's genes become the file's, named after the kit: `Sea.tentacle.length`. The `use` block
+   * gives the file's own values; the others keep the kit's.
+   */
+  private kitGenes(kit: KitUse): void {
+    const use = kit.use;
+    const settings = new Map<string, Extract<Stmt, { kind: "GeneSetting" }>>();
+    for (const s of use.body?.items ?? []) {
+      if (s.kind !== "GeneSetting") continue;
+      const gene = kit.program.genes.find((g) => g.fullName === s.gene && g.fullName !== "seed");
+      if (!gene) {
+        this.error(s.geneSpan, `The kit \`${kit.name}\` has no gene called \`${s.gene}\`.`);
+        continue;
+      }
+      if (settings.has(s.gene)) {
+        this.error(s.geneSpan, `\`${s.gene}\` is already set here.`);
+        continue;
+      }
+      settings.set(s.gene, s);
+    }
+    for (const g of kit.program.genes) {
+      if (g.fullName === "seed") continue;
+      const fullName = `${kit.name}.${g.fullName}`;
+      if (this.fullNames.has(fullName)) {
+        this.error(
+          use.nameSpan,
+          `The kit's gene \`${g.fullName}\` would be called \`${fullName}\`, but there's already a gene of that name.`,
+        );
+        continue;
+      }
+      this.fullNames.add(fullName);
+      const setting = settings.get(g.fullName);
+      let value = g.value;
+      if (setting) {
+        try {
+          value = this.variantValue({ ...g, fullName }, setting.value);
+        } catch (e) {
+          if (!(e instanceof ConstError)) throw e;
+          this.error(e.span, e.message);
+        }
+      }
+      this.genes.push({
+        ...g,
+        fullName,
+        value,
+        span: setting?.geneSpan ?? use.nameSpan,
+        decl: undefined,
+        kit: { use, name: g.fullName, setting },
+      });
+    }
   }
 
   // ---------- warnings: code that builds, but rarely does what it says ----------
@@ -782,6 +1063,7 @@ class Checker {
     const outer = scope.lookup(name);
     if (
       outer &&
+      outer.kit === undefined &&
       (outer.kind === "gene" ||
         outer.kind === "part" ||
         outer.kind === "function" ||
@@ -831,7 +1113,7 @@ class Checker {
       const first = info.options?.[0];
       const part =
         first && typeof first === "object" && first.type === "part"
-          ? this.parts.get(first.name)
+          ? this.partOf(first.name)
           : undefined;
       this.define(scope, decl.name, {
         kind: "partGene",
@@ -874,7 +1156,7 @@ class Checker {
       // Part choice genes name parts.
       if (
         decl.value.kind === "Name" &&
-        this.parts.has(decl.value.name) &&
+        this.partOf(decl.value.name) &&
         scope.lookup(decl.value.name)?.kind === "part"
       ) {
         return { ...base, ...this.partGene(decl) };
@@ -1025,9 +1307,9 @@ class Checker {
     const options: Value[] = [];
     let count: number | undefined;
     for (const o of range.options) {
-      if (o.kind !== "Name" || !this.parts.has(o.name))
+      if (o.kind !== "Name" || !this.partOf(o.name))
         throw new ConstError(o.span, "Every option of a part gene must be a part.");
-      const n = this.parts.get(o.name)!.params.length;
+      const n = this.partOf(o.name)!.params.length;
       if (count !== undefined && n !== count) {
         throw new ConstError(
           o.span,
@@ -1092,6 +1374,7 @@ class Checker {
           this.references.push({ span: expr.span, declaration: this.patternDecls.get(expr.name)! });
           return { type: "patternKind", name: expr.name };
         }
+        if (this.kitPatterns.has(expr.name)) return { type: "patternKind", name: expr.name };
         const v = BUILTIN_CONSTANTS.get(expr.name);
         if (v === undefined) {
           return fail(`Gene values must be constant: \`${expr.name}\` isn't a built-in constant.`);
@@ -1205,7 +1488,39 @@ class Checker {
       return;
     }
 
+    if (this.kitMode && creatureTop && !KIT_ITEMS.has(stmt.kind)) {
+      this.error(
+        stmt.span,
+        "A kit only holds `use` lines, genes, parts, functions and patterns. The creatures that use it do the rest.",
+      );
+      return;
+    }
+    if (versioned(stmt) && stmt.version) {
+      if (!this.kitMode) {
+        this.error(
+          stmt.version.span,
+          "Only a kit's parts, functions, patterns and genes have versions.",
+        );
+      } else if (!creatureTop) {
+        this.error(
+          stmt.version.span,
+          "Only the genes at the top of a kit have versions. A part's genes go with the part's version.",
+        );
+      }
+    }
+
     switch (stmt.kind) {
+      case "Use":
+        if (!creatureTop)
+          this.error(stmt.span, "A `use` line can only be at the top level of a creature or kit.");
+        return;
+      case "Kit":
+        if (!creatureTop || this.use?.block)
+          this.error(
+            stmt.span,
+            "A kit block can only be at the top level of a creature or kit file, not inside anything.",
+          );
+        return;
       case "Gene":
         if (ctx.inPicture) {
           this.error(stmt.span, "Genes can't be declared inside `picture { }`.");
@@ -1323,7 +1638,10 @@ class Checker {
         } else if (sym !== undefined || BUILTIN_CONSTANTS.has(stmt.name)) {
           this.error(stmt.nameSpan, `\`${stmt.name}\` isn't a part, so it can't be called.`);
         } else {
-          this.error(stmt.nameSpan, `There's no part called \`${stmt.name}\`.`);
+          this.error(
+            stmt.nameSpan,
+            this.clashMessage(stmt.name) ?? `There's no part called \`${stmt.name}\`.`,
+          );
         }
         return;
       }
@@ -1756,9 +2074,16 @@ class Checker {
         `${sectionName(ctx.section)} can't use the creature's \`${name}\`; it must be self-contained.`,
       );
     } else {
-      this.error(span, `There's nothing called \`${name}\`.`);
+      this.error(span, this.clashMessage(name) ?? `There's nothing called \`${name}\`.`);
     }
     return "unknown";
+  }
+
+  /** When `name` is in more than one kit the file uses, which ones, and what to do. */
+  private clashMessage(name: string): string | undefined {
+    const kits = this.kitClashes.get(name);
+    if (!kits) return undefined;
+    return `\`${name}\` is in more than one kit: ${listWords(kits.map((k) => `\`${k}\``))}. so it can't tell which one you mean. Use only one of them, or write your own \`${name}\`.`;
   }
 
   private checkCall(expr: Extract<Expr, { kind: "Call" }>, ctx: Ctx): StaticType {

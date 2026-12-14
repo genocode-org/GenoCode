@@ -6,7 +6,7 @@
 import { checkText } from "@genocode/stage";
 import { drawPicturesWhenSeen, onPicturesStale } from "./pictures.js";
 
-export type EntryKind = "creature" | "background" | "dance" | "pattern";
+export type EntryKind = "creature" | "background" | "dance" | "pattern" | "kit";
 
 export interface LibraryEntry {
   kind: EntryKind;

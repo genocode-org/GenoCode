@@ -883,6 +883,23 @@ function symbolsAt(program: CheckResult, offset: number): InScope[] {
       contains(s.span, offset),
   );
   if (!selfContained) {
+    // From kits first, so the creature's own, of the same name, come after them and win.
+    for (const [name, kit] of program.imports) {
+      const part = kit.program.parts.get(name);
+      const fn = kit.program.functions.get(name);
+      const what = part ? "part" : fn ? "function" : "pattern";
+      out.push({
+        name,
+        kind: what === "pattern" ? "constant" : what,
+        help: h(
+          what === "pattern"
+            ? `pattern ${name}`
+            : `${what} ${signature(name, (part ?? fn)!.params)}`,
+          `A ${what === "pattern" ? "pattern kind" : what} from the kit \`${kit.name}\`.`,
+          "3.1",
+        ),
+      });
+    }
     for (const s of items) {
       if (s.kind === "Part" || s.kind === "Function") {
         out.push({
@@ -1015,6 +1032,47 @@ export const PATTERN_WORD_HELP: ReadonlyMap<string, Help> = new Map([
   ],
 ]);
 
+/** The words of kits, which aren't keywords (section 3.1). */
+export const KIT_WORD_HELP: ReadonlyMap<string, Help> = new Map([
+  [
+    "kit",
+    h(
+      "kit Name",
+      "Starts a kit: parts, functions, patterns and genes that creatures share with `use Name`. A `kit Name { … }` block carries a copy of a kit inside a creature's file.",
+      "3.1",
+    ),
+  ],
+  [
+    "use",
+    h(
+      "use Name",
+      "Uses the kit called `Name`: its parts, functions and patterns, and its genes, which become this creature's. The app writes which version of each item it uses, and the block holds the creature's own values for the kit's genes.",
+      "3.1",
+    ),
+  ],
+  [
+    "version",
+    h(
+      "version 2",
+      "Which version of a kit's item this is. Creatures keep the version they were made with, so a kit can change without changing them.",
+      "3.1",
+    ),
+  ],
+]);
+
+/** Whether a kit word at `start` is the word itself rather than a name: a `use` line, a kit
+ * block or a `version`. */
+function kitWordAt(node: unknown, start: number, word: string): boolean {
+  if (typeof node !== "object" || node === null) return false;
+  if (Array.isArray(node)) return node.some((n) => kitWordAt(n, start, word));
+  const n = node as { kind?: unknown; span?: Span; version?: { span: Span } };
+  if (n.span && (start < n.span.start || start >= n.span.end)) return false;
+  if (word === "version" && n.version?.span.start === start) return true;
+  const kind = { use: "Use", kit: "Kit" }[word];
+  if (kind && n.kind === kind && n.span?.start === start) return true;
+  return Object.entries(n).some(([key, value]) => key !== "span" && kitWordAt(value, start, word));
+}
+
 /** The `picture { }` in `node` whose block holds `offset`, if any. */
 function pictureAt(node: unknown, offset: number): PictureExpr | undefined {
   if (typeof node !== "object" || node === null) return undefined;
@@ -1094,6 +1152,15 @@ export function helpAt(
   if (t.kind === "name" && PATTERN_WORD_HELP.has(t.text)) {
     if (patternWordAt(program.file.items, t.span.start, t.text) || isPatternHeader(program, t)) {
       return found(PATTERN_WORD_HELP.get(t.text));
+    }
+  }
+  if (t.kind === "name" && KIT_WORD_HELP.has(t.text)) {
+    const header =
+      t.text === "kit" &&
+      program.file.kind === "kit" &&
+      tokens.find((x) => x.kind !== "newline")?.span.start === t.span.start;
+    if (header || kitWordAt(program.file.items, t.span.start, t.text)) {
+      return found(KIT_WORD_HELP.get(t.text));
     }
   }
   if (t.kind === "name") {

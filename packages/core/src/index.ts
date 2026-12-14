@@ -8,6 +8,7 @@ export type * from "./ast.js";
 export { lex, KEYWORDS, type Token, type TokenKind, type LexResult } from "./lexer.js";
 export { parse, type ParseResult } from "./parser.js";
 export { check, type CheckResult, type NameReference, type Variant } from "./checker.js";
+export { type CheckOptions, type KitUse } from "./kits.js";
 export {
   applyEdits,
   rename,
@@ -74,6 +75,7 @@ export {
   geneRange,
   helpAt,
   KEYWORD_HELP,
+  KIT_WORD_HELP,
   MEMBER_HELP,
   type Completion,
   type CompletionKind,

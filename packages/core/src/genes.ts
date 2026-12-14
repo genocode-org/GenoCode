@@ -1,6 +1,6 @@
 // What the checker learns about each gene (docs/LANGUAGE.md section 6).
 
-import type { GeneDecl } from "./ast.js";
+import type { GeneDecl, GeneSetting, UseDecl } from "./ast.js";
 import { wrapHue } from "./colour.js";
 import type { Span } from "./source.js";
 import type { Value } from "./values.js";
@@ -40,8 +40,14 @@ export interface GeneInfo {
   /** From a comment at the end of the gene's line. */
   description: string | undefined;
   span: Span;
-  /** Undefined for the automatic `seed` gene. */
+  /** Undefined for the automatic `seed` gene, and for a kit's genes (see `kit`). */
   decl: GeneDecl | undefined;
+  /**
+   * For a gene of a kit the file uses (section 3.1): the `use` line it comes through, its name
+   * there (`tentacle.length` for `Sea.tentacle.length`), and the line in the `use` block that
+   * gives the creature's own value, if there is one.
+   */
+  kit?: { use: UseDecl; name: string; setting: GeneSetting | undefined } | undefined;
 }
 
 export function hueArc(from: number, to: number): HueArc {

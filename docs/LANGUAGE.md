@@ -12,6 +12,7 @@ function, input and constant on its own, with its parameters and an example.
 1. [Overview](#1-overview)
 2. [A first creature](#2-a-first-creature)
 3. [Files](#3-files)
+   - [3.1 Kits](#31-kits)
 4. [Lexical structure](#4-lexical-structure)
 5. [Values and types](#5-values-and-types)
 6. [Genes](#6-genes)
@@ -122,7 +123,7 @@ part whorl(scale) {
 
 ## 3. Files
 
-GenoCode files have the extension **`.genie`** and are encoded in UTF-8. There are four kinds,
+GenoCode files have the extension **`.genie`** and are encoded in UTF-8. There are five kinds,
 depending on the first line.
 
 **Creature files** start with `creature <Name>`. After the header, in any order:
@@ -132,7 +133,8 @@ depending on the first line.
 - `part` and `function` definitions,
 - at most one `background { … }` block ([section 15](#15-backgrounds)),
 - at most one `dance { … }` block ([section 17](#17-dance-styles)),
-- `pattern <Name> { … }` blocks, the creature's own textures ([section 14.1](#141-your-own-patterns)).
+- `pattern <Name> { … }` blocks, the creature's own textures ([section 14.1](#141-your-own-patterns)),
+- `use <Name>` lines and `kit <Name> { … }` blocks ([section 3.1](#31-kits)).
 
 **Background files** start with `background <Name>` and hold the contents of one background block.
 
@@ -140,11 +142,105 @@ depending on the first line.
 
 **Pattern files** start with `pattern <Name>` and hold the contents of one pattern block.
 
-The name after `creature`, `background`, `dance` or `pattern` is a name in the sense of
+**Kit files** start with `kit <Name>` and hold parts, functions, patterns and genes that creatures
+share ([section 3.1](#31-kits)).
+
+The name after `creature`, `background`, `dance`, `pattern` or `kit` is a name in the sense of
 [section 4](#4-lexical-structure). Comment lines directly below the header are the file's
 **description**, which the app shows.
 
 Parts and functions can be used before they are defined. There are no forward declarations.
+
+### 3.1 Kits
+
+A **kit** holds parts, functions, patterns and genes that many creatures can share, so a part
+written once can grow on every creature that wants it. A kit file starts with `kit <Name>`:
+
+```
+kit Sea
+// Parts for sea creatures.
+
+part tentacle(n) {
+  gene reach = 0.6 in 0.2..2 // how far each piece reaches
+  gene curl = 15 in 0..40
+  repeat n {
+    forward reach
+    pitch curl
+    lay { grow (0.3, 0.3, reach) }
+  }
+}
+```
+
+A creature takes a kit with a `use` line, and can then call its parts and functions, and wear its
+patterns, as if they were its own:
+
+```
+creature Squid
+
+use Sea {
+  tentacle.reach = 0.9
+}
+
+colour hsv(330, 0.5, 0.9)
+shape ball
+lay { grow (2, 2, 3) }
+repeat 8 as i {
+  branch {
+    roll i * 45
+    pitch 160
+    tentacle(6)
+  }
+}
+```
+
+- **A kit holds only `use` lines, genes, parts, functions and patterns.** Nothing in it runs on its
+  own: the creatures that use it call its parts.
+- **`use <Name>` goes at the top level** of a creature or a kit. The creature's own part, function
+  or pattern of the same name comes before the kit's. When two kits a creature uses have the same
+  name in them, the creature can use neither by that name.
+- **Kit code is self-contained,** like a pattern's. It can use its own genes, parts, functions and
+  patterns, its parameters, the turtle, `time`, `beat`, `music` and the library, but not the
+  creature's genes, variables or parts. The creature passes in what the kit needs: in the example,
+  Squid says how long each tentacle is, `tentacle(6)`. `random` and `noise` follow the creature's
+  `seed` ([section 18.5](#185-noise-and-randomness)).
+- **The kit's genes become the creature's,** with the kit's name in front of their full names
+  ([section 6.3](#63-full-names)): `Sea.tentacle.reach`. They breed, mutate and morph with the
+  creature's other genes, and each creature has its own values. The block after `use` holds them:
+  like a variant ([section 6.6](#66-variants)), it lists only the genes that differ from the kit,
+  by their full names inside the kit. In the example, Squid's tentacles reach 0.9; its `curl` is
+  the kit's 15. The app writes this block when it changes the kit's genes. Variants set them by
+  their whole full names, such as `Sea.tentacle.reach = 1.5`.
+- **Kits can use kits.** A kit's genes from a kit it uses are named after both: `Reef.Sea.tentacle.reach`.
+  A creature gets only the parts, functions and patterns of the kits it uses itself.
+
+**Versions.** Changing a part that creatures use would change those creatures, so a kit keeps the
+old part beside the new one. `version 2` after a part's, function's or pattern's name, or at the
+end of a gene line at the top of the kit, says which version it is; without it, it's version 1.
+A part's genes go with the part's version.
+
+```
+part tentacle(n) version 2 {
+  gene reach = 0.6 in 0.2..2
+  repeat n {
+    forward reach
+    lay { grow (0.3, 0.3, reach) }
+  }
+}
+```
+
+The `use` line names the version of each item the creature uses, `use Sea tentacle 2`; an item it
+doesn't name is its newest version. You never type these numbers: when you change an item that
+creatures use, the app keeps the old version and adds yours as the next one, and when it saves a
+creature it writes the versions it was made with. So a creature always builds as it did, until
+you choose to move it to a newer version.
+
+**Kit blocks.** A file can carry a kit inside it, as a `kit <Name> { … }` block at its top level
+holding what a kit file holds, as a creature carries its own patterns. When you share a creature,
+the app adds a block for each kit it uses, cut down to what it uses, so the file builds anywhere
+on its own. A block in the file comes before a kit of the same name from elsewhere.
+
+**Where kits come from.** The app finds a kit among your kits. Tools that read files look for
+`<Name>.genie` in the creature's folder, then in a `kits` folder beside the creature.
 
 ## 4. Lexical structure
 
@@ -319,12 +415,13 @@ Genes can't be assigned to: `twist = 5` is an error.
 
 A gene's **full name** is its name, prefixed by where it's declared:
 
-| Declared in              | Full name        |
-| ------------------------ | ---------------- |
-| top level                | `twist`          |
-| part or function `whorl` | `whorl.petals`   |
-| background block         | `background.hue` |
-| dance block              | `dance.drive`    |
+| Declared in              | Full name                        |
+| ------------------------ | -------------------------------- |
+| top level                | `twist`                          |
+| part or function `whorl` | `whorl.petals`                   |
+| background block         | `background.hue`                 |
+| dance block              | `dance.drive`                    |
+| a kit used as `Sea`      | `Sea.tentacle.reach`, `Sea.curl` |
 
 Full names must be unique within a file. The app uses full names to match genes between creatures
 when breeding and morphing, so renaming a gene cuts it off from other creatures' versions of it.
@@ -1836,25 +1933,33 @@ EBNF. `{ x }` means zero or more, `[ x ]` means optional. `NL` is the end of a s
 end ([section 4](#4-lexical-structure)) or `;`.
 
 ```
-file          = creature_file | background_file | dance_file | pattern_file ;
+file          = creature_file | background_file | dance_file | pattern_file | kit_file ;
 creature_file = "creature" NAME NL { item } ;
 background_file = "background" NAME NL bg_body ;
 dance_file    = "dance" NAME NL dance_body ;
 pattern_file  = "pattern" NAME NL pattern_body ;
+kit_file      = "kit" NAME NL { kit_item } ;
 
 item          = gene | part | function | statement
               | "background" "{" bg_body "}"
               | "dance" "{" dance_body "}"
-              | "pattern" NAME "{" pattern_body "}"
-              | "variant" NAME "{" { gene_ref "=" expr NL } "}" ;
+              | pattern
+              | "variant" NAME "{" { gene_ref "=" expr NL } "}"
+              | use | kit_block ;
+pattern       = "pattern" NAME [ version ] "{" pattern_body "}" ;
+
+kit_item      = use | gene | part | function | pattern | kit_block ;
+kit_block     = "kit" NAME "{" { kit_item } "}" ;
+use           = "use" NAME { NAME NUMBER } [ "{" { gene_ref "=" expr NL } "}" ] NL ;
+version       = "version" NUMBER ;
 gene_ref      = ( NAME | "background" | "dance" ) { "." NAME } ;
 
-gene          = "gene" NAME "=" expr [ gene_range ] NL ;
+gene          = "gene" NAME "=" expr [ gene_range ] [ version ] NL ;
 gene_range    = "in" expr ".." expr [ "step" expr | "log" ]
               | "from" "[" expr { "," expr } "]" ;
 
-part          = "part" NAME [ "(" [ params ] ")" ] body ;
-function      = "function" NAME "(" [ params ] ")" body ;
+part          = "part" NAME [ "(" [ params ] ")" ] [ version ] body ;
+function      = "function" NAME "(" [ params ] ")" [ version ] body ;
 params        = NAME { "," NAME } ;
 body          = "{" { gene | statement } "}" ;
 block         = "{" { statement } "}" ;
@@ -1936,8 +2041,9 @@ Rules the grammar doesn't express are given in the sections above: where genes m
 ([12.1](#121-strokes)), what functions may do ([section 10](#10-parts-and-functions)),
 constant expressions ([6.1](#61-declaring-genes)), where strings are allowed
 ([section 4](#4-lexical-structure)), and what pattern code and `picture { }` may use
-([section 14.1](#141-your-own-patterns)). `"picture"` and `"value"` are only words in pattern
-code.
+([section 14.1](#141-your-own-patterns)), and what a kit may hold and where `version` may go
+([section 3.1](#31-kits)). `"picture"` and `"value"` are only words in pattern code, and `"kit"`,
+`"use"` and `"version"` only in the places the grammar shows; elsewhere they are ordinary names.
 
 ## 23. Not yet settled
 

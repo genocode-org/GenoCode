@@ -21,7 +21,7 @@ const blocks = examples(spec);
 const reference = doc("REFERENCE.md");
 const guide = doc("GETTING_STARTED.md");
 
-const isFile = (b: string) => /^(creature|background|dance|pattern) \w+\n/.test(b);
+const isFile = (b: string) => /^(creature|background|dance|pattern|kit) \w+\n/.test(b);
 const isWrappedBlock = (b: string) => /^(background|dance) \{\n/.test(b);
 const isCode = (b: string) =>
   !b.includes("…") &&
@@ -29,12 +29,15 @@ const isCode = (b: string) =>
   !b.includes("file          =") &&
   !b.startsWith("creature gene part");
 
-/** Tests for each example: files check. */
+/** Tests for each example: files check, finding the kits they use among the examples. */
 function checkExamples(blocks: string[]): void {
+  const kits = new Map(
+    blocks.filter((b) => b.startsWith("kit ")).map((b) => [b.split(/\s/)[1]!, b] as const),
+  );
   for (const [i, b] of blocks.entries()) {
     if (isFile(b)) {
       it(`example ${i} (${b.split("\n")[0]}) checks`, () => {
-        const r = check(b);
+        const r = check(b, { kits: (name) => kits.get(name) });
         expect(r.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
       });
     } else if (isWrappedBlock(b)) {
@@ -85,7 +88,7 @@ describe("docs/REFERENCE.md", () => {
       ...["repeat", "for", "while", "forward", "back", "move", "pitch", "yaw", "roll", "rotate"],
       ...["grow", "mirror", "branch", "symmetric", "reshape", "shape", "lay", "colour", "shine"],
       ...["sharpness", "texture", "wear", "background", "fill", "dance", "print", "time", "beat"],
-      ...["music", "turtle", "pattern", "picture", "value", "gradient", "spectrum"],
+      ...["music", "turtle", "pattern", "picture", "value", "gradient", "spectrum", "kit", "use"],
       ...EFFECT_HELP.keys(),
     ];
     expect(statements.filter((n) => !headings.has(n))).toEqual([]);
