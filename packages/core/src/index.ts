@@ -16,6 +16,7 @@ export {
   kitsFromBlocks,
   newerItems,
   pinEdits,
+  renameKitEdits,
   staleSettingEdits,
   updateEdits,
   withKitBlocks,

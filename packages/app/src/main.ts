@@ -60,6 +60,7 @@ import {
   findKitsHere,
   kitUsers,
   prepareSave,
+  renameKitUses,
   saveCreature,
   savedKits,
   savedNames,
@@ -303,7 +304,7 @@ async function addCarriedKits(p: CheckResult): Promise<void> {
     .filter((name) => kept(name) === undefined && savedText(name) !== undefined);
   if (taken.length > 0) {
     await tell(
-      `You already have something called ${listOf(taken)} that isn't a kit. Rename it first, then add the kits.`,
+      `You already have something called ${listOf(taken)} that isn't a kit, so the kit can't be kept under that name. Save yours under another name and delete the old one, then add the kits.`,
     );
     return;
   }
@@ -1957,8 +1958,22 @@ function askSaveName(): Promise<string | undefined> {
 $("save").addEventListener("click", async () => {
   const name = await askSaveName();
   if (name === undefined) return;
-  // A new name goes into the code's header too, so the file says what it's called.
+  // A kit that creatures use, saved under a new name: renamed everywhere, or copied.
   const { file } = checkText(editor.text);
+  const from = source.kind === "mine" ? source.name : undefined;
+  let renaming: string | undefined;
+  if (file.kind === "kit" && from !== undefined && from !== name) {
+    const users = kitUsers(from);
+    if (users.length > 0) {
+      const choice = await choose(
+        `${listOf(users)} ${users.length === 1 ? "uses" : "use"} the kit ${from}. Rename it to ${name} everywhere, or save a copy called ${name} and leave ${from} as it is?`,
+        [{ label: "Save a copy" }, { label: "Rename", main: true }],
+      );
+      if (choice === -1) return;
+      if (choice === 1) renaming = from;
+    }
+  }
+  // A new name goes into the code's header too, so the file says what it's called.
   if (file.name !== "" && file.name !== name) {
     const { start, end } = file.nameSpan;
     const text = editor.text.slice(0, start) + name + editor.text.slice(end);
@@ -1968,12 +1983,17 @@ $("save").addEventListener("click", async () => {
   let saving: Saving;
   try {
     // Versions go on its `use` lines, and a kit keeps the old versions creatures use.
-    saving = prepareSave(name, editor.text);
+    // A renamed kit is compared with itself under its old name, so its users keep what they use.
+    saving = prepareSave(renaming ?? name, editor.text);
     if (saving.text !== editor.text) {
       editor.setText(saving.text);
       show(saving.text, true);
     }
     saveCreature(name, editor.text);
+    if (renaming !== undefined) {
+      renameKitUses(renaming, name);
+      deleteCreature(renaming);
+    }
   } catch {
     await tell(
       "This browser won't keep it (its storage is full or turned off). Use Download instead.",
