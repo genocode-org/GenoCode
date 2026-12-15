@@ -8,6 +8,7 @@ import {
   kitNeeds,
   parse,
   pinEdits,
+  renameKitEdits,
   type KeptVersion,
 } from "@genocode/core";
 import { setKits } from "@genocode/stage";
@@ -138,4 +139,22 @@ export function prepareSave(name: string, text: string): Saving {
 export function kitUsers(name: string): string[] {
   const line = new RegExp(`^[ \\t]*use[ \\t]+${name}\\b`, "m");
   return savedNames().filter((n) => n !== name && line.test(savedText(n)!));
+}
+
+/**
+ * Makes the files kept here that use the kit `from` use it as `to`: their `use` lines and their
+ * variants' kit genes. Call it while `from` is still kept. Gives the files changed.
+ */
+export function renameKitUses(from: string, to: string): string[] {
+  const kits = savedKits();
+  const changed: string[] = [];
+  for (const user of kitUsers(from)) {
+    const text = savedText(user)!;
+    const renamed = applyTextEdits(text, renameKitEdits(check(text, { kits }), from, to));
+    if (renamed !== text) {
+      saveCreature(user, renamed);
+      changed.push(user);
+    }
+  }
+  return changed;
 }

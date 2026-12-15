@@ -402,3 +402,22 @@ export function kitsFromBlocks(
   out.text = `${rest.replace(/\s*$/, "")}\n`;
   return out;
 }
+
+/**
+ * The edits that make a file use the kit `from` under its new name `to`: its `use` lines, and the
+ * full names of the kit's genes that its variants set (`Sea.tentacle.reach`). A kit the file
+ * carries as a block of its own is left alone.
+ */
+export function renameKitEdits(program: CheckResult, from: string, to: string): Edit[] {
+  const kit = program.kits.find((k) => k.name === from && k.from === "library");
+  if (!kit) return [];
+  const edits: Edit[] = [{ ...kit.use.nameSpan, text: to }];
+  for (const variant of program.variants) {
+    for (const s of variant.decl.body.items) {
+      if (s.kind === "GeneSetting" && s.gene.startsWith(`${from}.`)) {
+        edits.push({ start: s.geneSpan.start, end: s.geneSpan.start + from.length, text: to });
+      }
+    }
+  }
+  return edits;
+}

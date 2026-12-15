@@ -6,6 +6,7 @@ import {
   kitsFromBlocks,
   newerItems,
   pinEdits,
+  renameKitEdits,
   staleSettingEdits,
   updateEdits,
   withKitBlocks,
@@ -200,5 +201,22 @@ describe("kit blocks for sharing", () => {
     expect(kitsFromBlocks(shared, (n) => (n === "Sea" ? other : undefined)).clashes).toEqual([
       { kit: "Sea", item: "fin", version: 2 },
     ]);
+  });
+});
+
+describe("renaming a kit", () => {
+  it("moves the use line and the variants' kit genes to the new name", () => {
+    const text =
+      "creature A\n\nuse Sea tentacle 1 {\n  tentacle.reach = 0.9\n}\n\ntentacle(2)\n\nvariant Long {\n  Sea.tentacle.reach = 1.5\n}\n";
+    const program = check(text, { kits: kits(SEA) });
+    expect(program.ok).toBe(true);
+    const renamed = applyTextEdits(text, renameKitEdits(program, "Sea", "Ocean"));
+    expect(renamed).toContain("use Ocean tentacle 1 {");
+    expect(renamed).toContain("  Ocean.tentacle.reach = 1.5\n");
+    const ocean = SEA.replace("kit Sea", "kit Ocean");
+    const after = check(renamed, { kits: (n) => (n === "Ocean" ? ocean : undefined) });
+    expect(after.ok).toBe(true);
+    expect(after.variants[0]!.values.get("Ocean.tentacle.reach")).toBe(1.5);
+    expect(renameKitEdits(program, "Reef", "Rock")).toEqual([]);
   });
 });
