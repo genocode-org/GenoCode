@@ -56,6 +56,7 @@ import { RecentSongs, songLabel } from "./recent.js";
 import { SongWordsFinder, type WordsState } from "./songwords.js";
 import { ask, askText, choose, tell, type Choice } from "./dialog.js";
 import { pictureOf } from "./pictures.js";
+import { NEW_CREATURE, NEW_KIT } from "./templates.js";
 import { CodeEditor } from "./editor.js";
 import { kindOf, LibraryView, type LibraryEntry } from "./libraryview.js";
 import {
@@ -123,16 +124,6 @@ const danceFiles = import.meta.glob("../../../dances/*.genie", {
   import: "default",
   eager: true,
 }) as Record<string, string>;
-
-const NEW_CREATURE = `creature New_Creature
-// What it is, in a line or two.
-
-gene size = 1 in 0.5..2  // how big it is
-
-shape ball
-grow size
-lay
-`;
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -1044,6 +1035,15 @@ $("new").addEventListener("click", async () => {
   if (await mayDiscard()) load(NEW_CREATURE, { kind: "other" });
 });
 
+/** Starts a new kit, with one part to show how. */
+async function newKit(): Promise<void> {
+  if (!(await mayDiscard())) return;
+  load(NEW_KIT, { kind: "other" });
+  setMode("view");
+}
+
+$("new-kit").addEventListener("click", () => void newKit());
+
 // ---------- modes ----------
 
 const breeder = new Breeder(grid, {
@@ -1374,6 +1374,7 @@ const library = new LibraryView(librarySection, {
     return file?.kind === "creature" ? file.name : undefined;
   },
   users: kitUsers,
+  newKit: () => void newKit(),
 });
 
 /** Everything the library shows: what's kept in this browser, then what comes with GenoCode. */
