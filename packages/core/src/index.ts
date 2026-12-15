@@ -13,11 +13,14 @@ export {
   applyTextEdits,
   keepVersions,
   kitNeeds,
+  kitsFromBlocks,
   newerItems,
   pinEdits,
   staleSettingEdits,
   updateEdits,
+  withKitBlocks,
   type KeptVersion,
+  type KitsFromBlocks,
   type NewerItem,
 } from "./versioning.js";
 export {

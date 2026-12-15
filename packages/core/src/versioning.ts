@@ -281,3 +281,124 @@ export function staleSettingEdits(program: CheckResult): Edit[] {
   }
   return edits;
 }
+
+/** An item's lines, comments above it included, with the indentation they share taken off. */
+function itemLines(text: string, s: Stmt): string {
+  const start = text.lastIndexOf("\n", startOf(s) - 1) + 1;
+  const lines = text.slice(start, s.trailing?.span.end ?? s.span.end).split("\n");
+  const indent = Math.min(
+    ...lines.filter((l) => l.trim() !== "").map((l) => l.length - l.trimStart().length),
+  );
+  return lines.map((l) => l.slice(Math.min(indent, l.length - l.trimStart().length))).join("\n");
+}
+
+function indented(code: string): string {
+  return code
+    .split("\n")
+    .map((l) => (l.trim() === "" ? "" : `  ${l}`))
+    .join("\n");
+}
+
+/**
+ * The file with a `kit Name { … }` block at the end for each kit it uses from outside the file,
+ * so it builds anywhere on its own: when it's shared or downloaded (section 3.1). Each block holds
+ * only the items it needs, at the versions it uses, and the kits those kits use come as more
+ * blocks. The text itself when it uses no such kit.
+ */
+export function withKitBlocks(program: CheckResult): string {
+  const kits = new Map<string, { text: string; items: Stmt[]; chosen: Set<Stmt> }>();
+  const seen = new Set<CheckResult>();
+  const visit = (p: CheckResult) => {
+    if (seen.has(p)) return;
+    seen.add(p);
+    for (const [kit, needs] of kitNeeds(p)) {
+      if (kit.from !== "library") continue;
+      let entry = kits.get(kit.name);
+      if (!entry) {
+        const items = parse(kit.program.text).file.items;
+        entry = { text: kit.program.text, items, chosen: new Set() };
+        kits.set(kit.name, entry);
+      }
+      for (const s of entry.items) {
+        if (s.kind === "Use" || (versioned(s) && needs.get(s.name) === versionOf(s))) {
+          entry.chosen.add(s);
+        }
+      }
+      visit(kit.program);
+    }
+  };
+  visit(program);
+  if (kits.size === 0) return program.text;
+  const blocks = [...kits].map(([name, { text, items, chosen }]) => {
+    const body = items
+      .filter((s) => chosen.has(s))
+      .map((s) => indented(itemLines(text, s)))
+      .join("\n\n");
+    return `kit ${name} {\n${body}\n}`;
+  });
+  return `${program.text.replace(/\s*$/, "")}\n\n${blocks.join("\n\n")}\n`;
+}
+
+/** What taking a file's kit blocks into the kits kept elsewhere gives. */
+export interface KitsFromBlocks {
+  /** The kits to keep, by name: new ones, or those already kept with the block's items added. */
+  kits: { name: string; text: string }[];
+  /**
+   * Items a kit already kept has too, under the same version, but with other code. Nothing
+   * should be kept when there are any: the file would build differently.
+   */
+  clashes: { kit: string; item: string; version: number }[];
+  /** The file without its kit blocks. */
+  text: string;
+}
+
+/**
+ * Takes the `kit Name { … }` blocks out of a file, as kit files of their own (section 3.1). A kit
+ * already kept (`kept(name)`) gets the items and versions it hasn't got.
+ */
+export function kitsFromBlocks(
+  text: string,
+  kept: (name: string) => string | undefined,
+): KitsFromBlocks {
+  const file = parse(text).file;
+  const out: KitsFromBlocks = { kits: [], clashes: [], text };
+  const blocks = file.items.filter((s) => s.kind === "Kit");
+  for (const block of blocks) {
+    const items = block.body.items;
+    const mine = kept(block.name);
+    if (mine === undefined) {
+      const body = items.map((s) => itemLines(text, s)).join("\n\n");
+      out.kits.push({ name: block.name, text: `kit ${block.name}\n\n${body}\n` });
+      continue;
+    }
+    const own = parse(mine).file.items;
+    const added: string[] = [];
+    for (const s of items) {
+      if (s.kind === "Use") {
+        if (!own.some((o) => o.kind === "Use" && o.name === s.name)) added.push(itemLines(text, s));
+        continue;
+      }
+      if (!versioned(s)) continue;
+      const same = own.find((o) => itemKey(o) === itemKey(s));
+      if (!same) added.push(itemLines(text, s));
+      else if (meaning(mine, same) !== meaning(text, s)) {
+        out.clashes.push({ kit: block.name, item: s.name, version: versionOf(s) });
+      }
+    }
+    if (added.length > 0) {
+      out.kits.push({
+        name: block.name,
+        text: `${mine.replace(/\s*$/, "")}\n\n${added.join("\n\n")}\n`,
+      });
+    }
+  }
+  // The blocks go, each with its lines and the blank lines before it.
+  let rest = text;
+  for (const block of [...blocks].reverse()) {
+    const start = rest.lastIndexOf("\n", startOf(block) - 1) + 1;
+    const end = block.body.close?.span.end ?? block.span.end;
+    rest = rest.slice(0, start).replace(/\n*$/, "\n") + rest.slice(end).replace(/^[^\S\n]*\n?/, "");
+  }
+  out.text = `${rest.replace(/\s*$/, "")}\n`;
+  return out;
+}

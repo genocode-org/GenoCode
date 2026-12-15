@@ -2671,6 +2671,13 @@ dialog.ask textarea:focus {
   text-underline-offset: 2px;
 }
 
+/* A kit that comes in the file has nothing to open. */
+.kit-name:disabled {
+  color: var(--text);
+  text-decoration: none;
+  cursor: default;
+}
+
 .kit-pins {
   margin-left: 8px;
   color: var(--muted);

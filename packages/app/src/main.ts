@@ -16,6 +16,7 @@ import {
   KEYWORDS,
   MUSIC_FIELDS,
   musicRange,
+  kitsFromBlocks,
   newerItems,
   patternsOf,
   staleSettingEdits,
@@ -23,6 +24,7 @@ import {
   valuesEqual,
   valuesOf,
   variantEdits,
+  withKitBlocks,
   type CheckResult,
   type Diagnostic,
   type NewerItem,
@@ -59,6 +61,7 @@ import {
   kitUsers,
   prepareSave,
   saveCreature,
+  savedKits,
   savedNames,
   savedText,
   type Saving,
@@ -235,7 +238,7 @@ const inputs = new InputControls($("inputs-section"), (resumed) => {
  * its `use` line names, and a way to compare and update when the kit has newer ones.
  */
 function showKits(p: CheckResult): void {
-  const uses = p.kits.filter((k) => k.from === "library");
+  const uses = p.kits;
   $("kits-section").hidden = uses.length === 0;
   const newer = newerItems(p);
   $("kits").replaceChildren(
@@ -252,6 +255,22 @@ function showKits(p: CheckResult): void {
       pins.textContent = kit.use.pins.map((pin) => `${pin.name} ${pin.version}`).join(" · ");
       pins.title = "The version of each part, function or gene it uses from the kit";
       li.append(open, pins);
+      if (kit.from === "block") {
+        // Carried in the file, as shared files are: it can join the kits kept here.
+        open.disabled = true;
+        open.title = `The kit ${kit.name} comes in this file`;
+        const note = document.createElement("div");
+        note.className = "kit-newer";
+        note.textContent = "It comes in this file.";
+        const add = document.createElement("button");
+        add.type = "button";
+        add.className = "ibtn";
+        add.textContent = "Add to your kits";
+        add.title = `Keep ${kit.name} with your kits, so your other creatures can use it too`;
+        add.addEventListener("click", () => void addCarriedKits(p));
+        note.append(" ", add);
+        li.append(note);
+      }
       const mine = newer.filter((n) => n.kit === kit);
       if (mine.length > 0) {
         const note = document.createElement("div");
@@ -268,6 +287,44 @@ function showKits(p: CheckResult): void {
       }
       return li;
     }),
+  );
+}
+
+/**
+ * Keeps the kits a file carries with the kits kept here, merged into any of the same name, and
+ * takes their blocks out of the file, which then uses the kept ones.
+ */
+async function addCarriedKits(p: CheckResult): Promise<void> {
+  if (p.text !== editor.text) return;
+  const kept = savedKits();
+  const result = kitsFromBlocks(p.text, kept);
+  const taken = result.kits
+    .map((k) => k.name)
+    .filter((name) => kept(name) === undefined && savedText(name) !== undefined);
+  if (taken.length > 0) {
+    await tell(
+      `You already have something called ${listOf(taken)} that isn't a kit. Rename it first, then add the kits.`,
+    );
+    return;
+  }
+  if (result.clashes.length > 0) {
+    const c = result.clashes[0]!;
+    await tell(
+      `Your kit ${c.kit} already has a ${c.item} version ${c.version}, with other code than the one in this file. Adding it would change your creatures, so nothing was added.`,
+    );
+    return;
+  }
+  try {
+    for (const kit of result.kits) saveCreature(kit.name, kit.text);
+  } catch {
+    await tell("This browser won't keep them (its storage is full or turned off).");
+    return;
+  }
+  editor.setText(result.text);
+  show(result.text, true);
+  const names = p.kits.filter((k) => k.from === "block").map((k) => k.name);
+  await tell(
+    `${listOf(names)} ${names.length === 1 ? "is" : "are"} now in your kits, and ${p.file.name || "this file"} uses ${names.length === 1 ? "it" : "them"} from there. Your other creatures can use ${names.length === 1 ? "it" : "them"} too.`,
   );
 }
 
@@ -1960,7 +2017,8 @@ $("share").addEventListener("click", async () => {
     await tell("This creature has problems in its code. Fix them first, then share it.");
     return;
   }
-  await shareWithCommunity(program.file.name, editor.text);
+  // The kits it uses go with it, so it builds for everyone.
+  await shareWithCommunity(program.file.name, withKitBlocks(program));
 });
 
 $("delete").addEventListener("click", async () => {
@@ -1979,7 +2037,9 @@ type SaveWindow = Window & {
 };
 
 $("download").addEventListener("click", async () => {
-  const text = editor.text;
+  // The kits it uses go into the file, so it opens anywhere.
+  const program = checkText(editor.text);
+  const text = program.ok ? withKitBlocks(program) : editor.text;
   const name = `${creatureName()}.genie`;
   const picker = (window as SaveWindow).showSaveFilePicker;
   if (picker) {
