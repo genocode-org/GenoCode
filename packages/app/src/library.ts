@@ -56,7 +56,7 @@ export function findKitsHere(): void {
 }
 
 /** The kits kept here, by name, as `check` takes them. */
-function savedKits(): (name: string) => string | undefined {
+export function savedKits(): (name: string) => string | undefined {
   const kinds = new Map<string, string | undefined>();
   return (name) => {
     if (!kinds.has(name)) {

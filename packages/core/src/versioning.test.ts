@@ -3,11 +3,14 @@ import { check } from "./checker.js";
 import {
   applyTextEdits,
   keepVersions,
+  kitsFromBlocks,
   newerItems,
   pinEdits,
   staleSettingEdits,
   updateEdits,
+  withKitBlocks,
 } from "./versioning.js";
+import { build } from "./interpreter.js";
 
 const SEA = `kit Sea
 
@@ -136,5 +139,66 @@ describe("updating to a newer version", () => {
     expect(clean).toContain("use Sea tentacle 2 fin 2\n\ntentacle(2)");
     expect(check(clean, { kits: kits(TWO) }).ok).toBe(true);
     expect(newerItems(check(clean, { kits: kits(TWO) }))).toEqual([]);
+  });
+});
+
+describe("kit blocks for sharing", () => {
+  const REEF =
+    "kit Reef\n\n// A rock to stand on.\npart rock() {\n  shape cube\n  lay { grow 0.5 }\n}\n\npart coral() {\n  lay { grow 2 }\n}\n";
+  const SEA2 = SEA.replace("kit Sea\n", "kit Sea\n\nuse Reef rock 1\n").replace(
+    "part fin(size) version 2 {\n  lay { grow size }\n}",
+    "part fin(size) version 2 {\n  lay { grow size }\n  rock()\n}",
+  );
+  const lib = (name: string) => (name === "Sea" ? SEA2 : name === "Reef" ? REEF : undefined);
+  const CREATURE = "creature Fish\n\nuse Sea fin 2 {\n  speed = 3\n}\n\nshape ball\nfin(1)\n";
+
+  it("carries only what it uses, and builds the same with no kits around", () => {
+    const program = check(CREATURE, { kits: lib });
+    expect(program.ok).toBe(true);
+    const shared = withKitBlocks(program);
+    expect(shared).toContain("kit Sea {\n  use Reef rock 1\n\n  gene speed");
+    expect(shared).toContain(
+      "  part fin(size) version 2 {\n    lay { grow size }\n    rock()\n  }\n}",
+    );
+    expect(shared).not.toContain("tentacle");
+    expect(shared).toContain("kit Reef {\n  // A rock to stand on.\n  part rock() {");
+    expect(shared).not.toContain("coral");
+    const alone = check(shared);
+    expect(alone.diagnostics).toEqual([]);
+    const a = build(program, {});
+    const b = build(alone, {});
+    expect(b.shapes).toEqual(a.shapes);
+    // Shared twice, it doesn't carry them twice.
+    expect(withKitBlocks(alone)).toBe(shared);
+  });
+
+  it("takes the blocks back out as kits, merging with kits already kept", () => {
+    const shared = withKitBlocks(check(CREATURE, { kits: lib }));
+    const fresh = kitsFromBlocks(shared, () => undefined);
+    expect(fresh.clashes).toEqual([]);
+    expect(fresh.text).toBe(CREATURE);
+    expect(fresh.kits.map((k) => k.name)).toEqual(["Sea", "Reef"]);
+    const sea = fresh.kits[0]!.text;
+    expect(sea.startsWith("kit Sea\n\nuse Reef rock 1\n\ngene speed")).toBe(true);
+    const back = (n: string) => fresh.kits.find((k) => k.name === n)?.text;
+    expect(check(fresh.text, { kits: back }).ok).toBe(true);
+
+    // A kept Sea with only version 1 of fin gets version 2; Reef, the same, needs nothing.
+    const older = "kit Sea\n\npart fin(size) {\n  lay { grow 1 }\n}\n";
+    const merged = kitsFromBlocks(shared, (n) =>
+      n === "Sea" ? older : n === "Reef" ? REEF : undefined,
+    );
+    expect(merged.clashes).toEqual([]);
+    expect(merged.kits.map((k) => k.name)).toEqual(["Sea"]);
+    expect(merged.kits[0]!.text).toContain(
+      "part fin(size) {\n  lay { grow 1 }\n}\n\nuse Reef rock 1",
+    );
+    expect(merged.kits[0]!.text).toContain("part fin(size) version 2 {");
+
+    // A kept Sea whose fin version 2 is other code clashes.
+    const other = "kit Sea\n\npart fin(size) version 2 {\n  lay { grow 9 }\n}\n";
+    expect(kitsFromBlocks(shared, (n) => (n === "Sea" ? other : undefined)).clashes).toEqual([
+      { kit: "Sea", item: "fin", version: 2 },
+    ]);
   });
 });
