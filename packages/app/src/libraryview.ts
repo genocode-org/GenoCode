@@ -29,6 +29,8 @@ export interface LibraryActions {
   creature(): string | undefined;
   /** The files kept here that use the kit called `name`. */
   users(name: string): string[];
+  /** Starts a new kit. */
+  newKit(): void;
 }
 
 /** The kind of a file, from its header. */
@@ -107,14 +109,19 @@ export class LibraryView {
         hint: `How music moves a creature. Click one to dance ${creature ?? "Geno"} to it.`,
         list: starters.filter((e) => e.kind === "dance"),
       },
-    ].filter((s) => s.list.length > 0) as {
+    ].filter((s) => s.list.length > 0 || s.id === "kits") as {
       id: Shelf;
       label: string;
       hint: string;
       list: LibraryEntry[];
     }[];
     if (!shelves.some((s) => s.id === this.shelf)) {
-      this.shelf = shelves.find((s) => s.id === "yours")?.id ?? shelves[0]?.id;
+      // Your own first; without any, the starter creatures, not an empty Kits shelf.
+      this.shelf = (
+        shelves.find((s) => s.id === "yours") ??
+        shelves.find((s) => s.id === "creatures") ??
+        shelves[0]
+      )?.id;
     }
     const current = shelves.find((s) => s.id === this.shelf);
 
@@ -144,6 +151,20 @@ export class LibraryView {
     const grid = document.createElement("div");
     grid.className = "library-grid";
     grid.append(...(current?.list ?? []).map((e) => this.tile(e)));
+    if (current?.id === "kits") {
+      // Kits are made here or from a creature's part, so the shelf always says how.
+      if (current.list.length === 0) {
+        note.textContent =
+          "No kits yet. A kit holds parts that many creatures can share. Start one with New kit, or open a creature with a part you like and choose Put a part in a kit… in the File menu.";
+      }
+      const add = document.createElement("button");
+      add.type = "button";
+      add.className = "library-tile library-new";
+      add.title = "Start a kit: parts that many of your creatures can share";
+      add.textContent = "+ New kit";
+      add.addEventListener("click", () => this.actions.newKit());
+      grid.append(add);
+    }
     this.root.replaceChildren(head, note, grid);
     this.drawPictures();
   }
