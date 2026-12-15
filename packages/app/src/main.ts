@@ -9,18 +9,23 @@
 
 import {
   addVariant,
+  applyTextEdits,
   check,
   format,
   geneEdits,
   KEYWORDS,
   MUSIC_FIELDS,
   musicRange,
+  newerItems,
   patternsOf,
+  staleSettingEdits,
+  updateEdits,
   valuesEqual,
   valuesOf,
   variantEdits,
   type CheckResult,
   type Diagnostic,
+  type NewerItem,
   type Pattern,
   type Value,
 } from "@genocode/core";
@@ -45,6 +50,7 @@ import { Breeder } from "./breed.js";
 import { RecentSongs, songLabel } from "./recent.js";
 import { SongWordsFinder, type WordsState } from "./songwords.js";
 import { ask, askText, choose, tell, type Choice } from "./dialog.js";
+import { pictureOf } from "./pictures.js";
 import { CodeEditor } from "./editor.js";
 import { kindOf, LibraryView, type LibraryEntry } from "./libraryview.js";
 import {
@@ -222,6 +228,92 @@ const inputs = new InputControls($("inputs-section"), (resumed) => {
   if (mode === "view" && (resumed || !inputs.running)) showCurrent(true, false);
 });
 
+// ---------- kits ----------
+
+/**
+ * The kits the file uses, from those kept in this browser: each opens the kit, with the versions
+ * its `use` line names, and a way to compare and update when the kit has newer ones.
+ */
+function showKits(p: CheckResult): void {
+  const uses = p.kits.filter((k) => k.from === "library");
+  $("kits-section").hidden = uses.length === 0;
+  const newer = newerItems(p);
+  $("kits").replaceChildren(
+    ...uses.map((kit) => {
+      const li = document.createElement("li");
+      const open = document.createElement("button");
+      open.type = "button";
+      open.className = "kit-name";
+      open.textContent = kit.name;
+      open.title = `Open the kit ${kit.name}`;
+      open.addEventListener("click", () => void openPicked("mine", kit.name));
+      const pins = document.createElement("span");
+      pins.className = "kit-pins";
+      pins.textContent = kit.use.pins.map((pin) => `${pin.name} ${pin.version}`).join(" · ");
+      pins.title = "The version of each part, function or gene it uses from the kit";
+      li.append(open, pins);
+      const mine = newer.filter((n) => n.kit === kit);
+      if (mine.length > 0) {
+        const note = document.createElement("div");
+        note.className = "kit-newer";
+        note.textContent = `The kit has a newer ${listOf(mine.map((n) => n.name))}.`;
+        const compare = document.createElement("button");
+        compare.type = "button";
+        compare.className = "ibtn";
+        compare.textContent = "Compare…";
+        compare.title = "See it with the newer version beside it, and update it if you like";
+        compare.addEventListener("click", () => void compareNewer(p, mine));
+        note.append(" ", compare);
+        li.append(note);
+      }
+      return li;
+    }),
+  );
+}
+
+/** The creature now, and with the newer versions, side by side; Update puts them in its code. */
+async function compareNewer(p: CheckResult, items: NewerItem[]): Promise<void> {
+  if (p.text !== editor.text) return;
+  let updated = applyTextEdits(p.text, updateEdits(items));
+  // Settings for genes the newer version doesn't have go.
+  updated = applyTextEdits(updated, staleSettingEdits(checkText(updated)));
+  const now = pictureOf(p.text, 240, 180);
+  const then = pictureOf(updated, 240, 180);
+  const pair = document.createElement("div");
+  pair.className = "compare-pair";
+  for (const [label, src] of [
+    ["Now", now],
+    ["Updated", then],
+  ] as const) {
+    const figure = document.createElement("figure");
+    if (src) {
+      const img = document.createElement("img");
+      img.src = src;
+      img.alt = `${p.file.name}: ${label.toLowerCase()}`;
+      figure.append(img);
+    } else {
+      const none = document.createElement("div");
+      none.className = "compare-none";
+      none.textContent = "It has problems with this version.";
+      figure.append(none);
+    }
+    const caption = document.createElement("figcaption");
+    caption.textContent = label;
+    figure.append(caption);
+    pair.append(figure);
+  }
+  const what = listOf(items.map((n) => `${n.name} ${n.used} → ${n.newest}`));
+  const choice = await choose(
+    `The kit ${items[0]!.kit.name} has newer versions of what ${p.file.name} uses (${what}). Update changes only the use line; you can still save or undo.`,
+    [{ label: "Keep it as it is" }, { label: "Update", main: true }],
+    undefined,
+    pair,
+  );
+  if (choice !== 1 || editor.text !== p.text) return;
+  editor.setText(updated);
+  show(updated, true);
+}
+
 // ---------- view ----------
 
 /** Shows new text. Keeps showing the last good version while the text has errors. */
@@ -240,6 +332,7 @@ function show(text: string, keepView: boolean, carried?: ReadonlyMap<string, Val
   pickShown();
   fillVariantMenu();
   showInfo(program, shown?.variant);
+  showKits(program);
   enableTools();
   showSaved();
   // A creature that says `breed off` can't be bred: it's shown instead.

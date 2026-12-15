@@ -198,3 +198,86 @@ function oldText(text: string, s: Stmt): string {
   const end = s.trailing?.span.end ?? s.span.end;
   return text.slice(startOf(s), end);
 }
+
+/** An item a file uses at an older version than its kit's newest. */
+export interface NewerItem {
+  kit: KitUse;
+  name: string;
+  /** The version the file's `use` line names. */
+  used: number;
+  newest: number;
+}
+
+/** The items a file's `use` lines pin to a version older than the kit's newest. */
+export function newerItems(program: CheckResult): NewerItem[] {
+  const out: NewerItem[] = [];
+  for (const kit of program.kits) {
+    const newest = new Map<string, number>();
+    for (const s of kitItems(kit)) {
+      if (versioned(s)) newest.set(s.name, Math.max(newest.get(s.name) ?? 0, versionOf(s)));
+    }
+    for (const pin of kit.use.pins) {
+      const top = newest.get(pin.name);
+      if (top !== undefined && top > pin.version) {
+        out.push({ kit, name: pin.name, used: pin.version, newest: top });
+      }
+    }
+  }
+  return out;
+}
+
+/** Every item of a kit, every version: from its file, or from the block that carries it. */
+function kitItems(kit: KitUse): Stmt[] {
+  if (kit.from === "library") return parse(kit.program.text).file.items;
+  return kit.program.file.items;
+}
+
+/** The edits that move the pins of `items` to the newest version. */
+export function updateEdits(items: readonly NewerItem[]): Edit[] {
+  const edits: Edit[] = [];
+  for (const item of items) {
+    const pin = item.kit.use.pins.find((p) => p.name === item.name);
+    if (pin) edits.push({ ...pin.versionSpan, text: String(item.newest) });
+  }
+  return edits;
+}
+
+/**
+ * The edits that take out the settings in `use` blocks for genes the kit no longer has, as after
+ * an update to a version without them. Each goes with its line.
+ */
+export function staleSettingEdits(program: CheckResult): Edit[] {
+  const genes = new Set(program.genes.map((g) => g.fullName));
+  const edits: Edit[] = [];
+  for (const kit of program.kits) {
+    const body = kit.use.body;
+    if (!body) continue;
+    const stale = body.items.filter(
+      (s) => s.kind === "GeneSetting" && !genes.has(`${kit.name}.${s.gene}`),
+    );
+    if (stale.length === 0) continue;
+    if (stale.length === body.items.length && body.endComments.length === 0) {
+      // Nothing left in the block: it goes too, and the line says just `use Sea tentacle 2`.
+      const use = kit.use;
+      const start =
+        use.pins.length > 0 ? use.pins[use.pins.length - 1]!.versionSpan.end : use.nameSpan.end;
+      edits.push({ start, end: body.span.end, text: "" });
+      continue;
+    }
+    for (const s of stale) {
+      const start = program.text.lastIndexOf("\n", s.span.start - 1) + 1;
+      const lineEnd = program.text.indexOf("\n", s.span.end);
+      const end = lineEnd === -1 ? program.text.length : lineEnd + 1;
+      const alone =
+        program.text.slice(start, s.span.start).trim() === "" &&
+        program.text
+          .slice(s.span.end, end)
+          .replace(/\/\/.*/, "")
+          .trim() === "";
+      edits.push(
+        alone ? { start, end, text: "" } : { start: s.span.start, end: s.span.end, text: "" },
+      );
+    }
+  }
+  return edits;
+}
