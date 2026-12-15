@@ -15,6 +15,7 @@ export {
   kitNeeds,
   kitsFromBlocks,
   kitVersions,
+  moveToKit,
   newerItems,
   pinEdits,
   removeVersionEdits,
@@ -25,6 +26,7 @@ export {
   type ItemVersionInfo,
   type KeptVersion,
   type KitsFromBlocks,
+  type MovedToKit,
   type NewerItem,
 } from "./versioning.js";
 export {
