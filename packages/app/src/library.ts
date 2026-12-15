@@ -38,6 +38,7 @@ export function saveCreature(name: string, text: string): void {
   const all = load();
   all[name] = text;
   localStorage.setItem(KEY, JSON.stringify(all));
+  changes++;
   findKitsHere();
 }
 
@@ -45,6 +46,7 @@ export function deleteCreature(name: string): void {
   const all = load();
   delete all[name];
   localStorage.setItem(KEY, JSON.stringify(all));
+  changes++;
   findKitsHere();
 }
 
@@ -157,4 +159,30 @@ export function renameKitUses(from: string, to: string): string[] {
     }
   }
   return changed;
+}
+
+/** Counts saves and deletes, so what's worked out from the files kept here knows when to redo it. */
+let changes = 0;
+const usersByVersion = new Map<string, { at: number; users: Map<string, string[]> }>();
+
+/**
+ * Who uses each version of each item of the kit `kit`, among the files kept here: by
+ * `item version` (`fin 1`), the files' names.
+ */
+export function versionUsers(kit: string): Map<string, string[]> {
+  const known = usersByVersion.get(kit);
+  if (known?.at === changes) return known.users;
+  const kits = savedKits();
+  const users = new Map<string, string[]>();
+  for (const user of kitUsers(kit)) {
+    for (const [use, needs] of kitNeeds(check(savedText(user)!, { kits }))) {
+      if (use.name !== kit || use.from !== "library") continue;
+      for (const [item, version] of needs) {
+        const key = `${item} ${version}`;
+        users.set(key, [...(users.get(key) ?? []), user]);
+      }
+    }
+  }
+  usersByVersion.set(kit, { at: changes, users });
+  return users;
 }

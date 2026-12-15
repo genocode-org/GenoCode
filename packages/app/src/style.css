@@ -2684,6 +2684,12 @@ dialog.ask textarea:focus {
   font-size: 0.85em;
 }
 
+.kit-version {
+  margin: 2px 0 0 12px;
+  color: var(--muted);
+  font-size: 0.85em;
+}
+
 .kit-newer {
   margin-top: 4px;
   font-size: 0.85em;

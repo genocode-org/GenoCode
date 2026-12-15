@@ -421,3 +421,48 @@ export function renameKitEdits(program: CheckResult, from: string, to: string): 
   }
   return edits;
 }
+
+/** One version of an item in a kit file. */
+export interface ItemVersionInfo {
+  name: string;
+  version: number;
+  /** The item's newest version. */
+  newest: boolean;
+  /** Where it is, comments above it included. */
+  start: number;
+  end: number;
+  /** Inside its `{ … }`, for folding it; undefined for a gene. */
+  inside: { start: number; end: number } | undefined;
+}
+
+/** Every version of every item in a kit file, in the file's order. Empty for other files. */
+export function kitVersions(text: string): ItemVersionInfo[] {
+  const file = parse(text).file;
+  if (file.kind !== "kit") return [];
+  const items = file.items.filter(versioned);
+  const newest = new Map<string, number>();
+  for (const s of items) newest.set(s.name, Math.max(newest.get(s.name) ?? 0, versionOf(s)));
+  return items.map((s) => ({
+    name: s.name,
+    version: versionOf(s),
+    newest: versionOf(s) === newest.get(s.name),
+    start: startOf(s),
+    end: s.trailing?.span.end ?? s.span.end,
+    inside:
+      s.kind === "Gene" ? undefined : { start: s.body.span.start + 1, end: s.body.span.end - 1 },
+  }));
+}
+
+/** The edit that takes one version of an item out of a kit file, with its lines. */
+export function removeVersionEdits(text: string, name: string, version: number): Edit[] {
+  const item = kitVersions(text).find((v) => v.name === name && v.version === version);
+  if (!item) return [];
+  const start = text.lastIndexOf("\n", item.start - 1) + 1;
+  let end = text.indexOf("\n", item.end);
+  end = end === -1 ? text.length : end + 1;
+  // The blank line after it goes too, or else the one before it.
+  if (text.startsWith("\n", end)) end++;
+  else if (start >= 2 && text.slice(start - 2, start) === "\n\n")
+    return [{ start: start - 1, end, text: "" }];
+  return [{ start, end, text: "" }];
+}

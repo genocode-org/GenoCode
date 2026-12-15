@@ -4,8 +4,10 @@ import {
   applyTextEdits,
   keepVersions,
   kitsFromBlocks,
+  kitVersions,
   newerItems,
   pinEdits,
+  removeVersionEdits,
   renameKitEdits,
   staleSettingEdits,
   updateEdits,
@@ -218,5 +220,35 @@ describe("renaming a kit", () => {
     expect(after.ok).toBe(true);
     expect(after.variants[0]!.values.get("Ocean.tentacle.reach")).toBe(1.5);
     expect(renameKitEdits(program, "Reef", "Rock")).toEqual([]);
+  });
+});
+
+describe("old versions in a kit", () => {
+  const TWO = SEA.replace(
+    "part fin(size) version 2 {",
+    "// The first fin.\npart fin(size) {\n  lay { grow 1 }\n}\n\npart fin(size) version 2 {",
+  );
+
+  it("lists every version, and which is newest", () => {
+    const list = kitVersions(TWO);
+    expect(list.map((v) => [v.name, v.version, v.newest])).toEqual([
+      ["speed", 1, true],
+      ["tentacle", 1, true],
+      ["fin", 1, false],
+      ["fin", 2, true],
+      ["bend", 1, true],
+    ]);
+    const fin = list[2]!;
+    expect(TWO.slice(fin.start, fin.end)).toBe(
+      "// The first fin.\npart fin(size) {\n  lay { grow 1 }\n}",
+    );
+    expect(TWO.slice(fin.inside!.start, fin.inside!.end)).toBe("\n  lay { grow 1 }\n");
+    expect(list[0]!.inside).toBeUndefined();
+    expect(kitVersions("creature A\n")).toEqual([]);
+  });
+
+  it("takes out one version with its comment and a blank line", () => {
+    expect(applyTextEdits(TWO, removeVersionEdits(TWO, "fin", 1))).toBe(SEA);
+    expect(removeVersionEdits(TWO, "fin", 3)).toEqual([]);
   });
 });
