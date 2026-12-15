@@ -4,7 +4,7 @@
 
 import { autocompletion, type Completion, type CompletionContext } from "@codemirror/autocomplete";
 import { indentWithTab } from "@codemirror/commands";
-import { indentUnit } from "@codemirror/language";
+import { foldEffect, indentUnit } from "@codemirror/language";
 import { linter, type Diagnostic as LintDiagnostic } from "@codemirror/lint";
 import {
   Annotation,
@@ -484,6 +484,15 @@ export class CodeEditor {
   /** Where the cursor is. */
   get cursor(): number {
     return this.view.state.selection.main.head;
+  }
+
+  /** Folds the text between each `start` and `end`, which shows as `…` until it's clicked. */
+  fold(ranges: readonly { start: number; end: number }[]): void {
+    if (ranges.length === 0) return;
+    this.view.dispatch({
+      effects: ranges.map((r) => foldEffect.of({ from: r.start, to: r.end })),
+      annotations: fromApp.of(true),
+    });
   }
 
   /** Changes parts of the text, keeping the cursor and the undo history. Calls `onEdit`. */

@@ -17,8 +17,10 @@ import {
   MUSIC_FIELDS,
   musicRange,
   kitsFromBlocks,
+  kitVersions,
   newerItems,
   patternsOf,
+  removeVersionEdits,
   staleSettingEdits,
   updateEdits,
   valuesEqual,
@@ -63,6 +65,7 @@ import {
   renameKitUses,
   saveCreature,
   savedKits,
+  versionUsers,
   savedNames,
   savedText,
   type Saving,
@@ -329,6 +332,51 @@ async function addCarriedKits(p: CheckResult): Promise<void> {
   );
 }
 
+/**
+ * A kit's items that have more than one version: who uses each version, and a way to take out an
+ * old one nothing uses.
+ */
+function showVersions(p: CheckResult): void {
+  const all = p.file.kind === "kit" ? kitVersions(p.text) : [];
+  const names = [...new Set(all.map((v) => v.name))].filter(
+    (n) => all.filter((v) => v.name === n).length > 1,
+  );
+  $("versions-section").hidden = names.length === 0;
+  if (names.length === 0) return;
+  const users = source.kind === "mine" ? versionUsers(source.name) : new Map<string, string[]>();
+  $("versions").replaceChildren(
+    ...names.map((name) => {
+      const li = document.createElement("li");
+      const title = document.createElement("strong");
+      title.textContent = name;
+      li.append(title);
+      for (const v of all.filter((v) => v.name === name)) {
+        const row = document.createElement("div");
+        row.className = "kit-version";
+        const who = users.get(`${name} ${v.version}`) ?? [];
+        const parts = [`Version ${v.version}`];
+        if (v.newest) parts.push("the newest");
+        parts.push(who.length > 0 ? `used by ${listOf(who)}` : "not used by anything");
+        row.textContent = parts.join(", ");
+        if (!v.newest && who.length === 0) {
+          const remove = document.createElement("button");
+          remove.type = "button";
+          remove.className = "ibtn";
+          remove.textContent = "Remove";
+          remove.title = `Take version ${v.version} of ${name} out of the kit. Nothing uses it.`;
+          remove.addEventListener("click", () => {
+            if (p.text !== editor.text) return;
+            editor.applyEdits(removeVersionEdits(p.text, name, v.version));
+          });
+          row.append(" ", remove);
+        }
+        li.append(row);
+      }
+      return li;
+    }),
+  );
+}
+
 /** The creature now, and with the newer versions, side by side; Update puts them in its code. */
 async function compareNewer(p: CheckResult, items: NewerItem[]): Promise<void> {
   if (p.text !== editor.text) return;
@@ -391,6 +439,7 @@ function show(text: string, keepView: boolean, carried?: ReadonlyMap<string, Val
   fillVariantMenu();
   showInfo(program, shown?.variant);
   showKits(program);
+  showVersions(program);
   enableTools();
   showSaved();
   // A creature that says `breed off` can't be bred: it's shown instead.
@@ -781,6 +830,8 @@ function load(text: string, from: Source): void {
   source = from;
   savedAs = text;
   editor.setText(text);
+  // A kit's old versions are folded away: the newest of each item is the one to work on.
+  editor.fold(kitVersions(text).flatMap((v) => (!v.newest && v.inside ? [v.inside] : [])));
   inputs.restart();
   show(text, false);
   showSource();
