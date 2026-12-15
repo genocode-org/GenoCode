@@ -2647,3 +2647,74 @@ dialog.ask textarea:focus {
     display: inline;
   }
 }
+
+/* The kits a creature uses, in the panel. */
+.kits {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.kits li {
+  padding: 4px 0;
+}
+
+.kit-name {
+  border: none;
+  background: none;
+  padding: 0;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.kit-pins {
+  margin-left: 8px;
+  color: var(--muted);
+  font-size: 0.85em;
+}
+
+.kit-newer {
+  margin-top: 4px;
+  font-size: 0.85em;
+}
+
+/* The compare dialog's two pictures. */
+.compare-pair {
+  display: flex;
+  gap: 12px;
+  margin: 4px 0 12px;
+}
+
+.compare-pair figure {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  text-align: center;
+}
+
+.compare-pair img,
+.compare-none {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.compare-none {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+  font-size: 0.85em;
+}
+
+.compare-pair figcaption {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 0.85em;
+}

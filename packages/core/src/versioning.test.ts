@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { check } from "./checker.js";
-import { applyTextEdits, keepVersions, pinEdits } from "./versioning.js";
+import {
+  applyTextEdits,
+  keepVersions,
+  newerItems,
+  pinEdits,
+  staleSettingEdits,
+  updateEdits,
+} from "./versioning.js";
 
 const SEA = `kit Sea
 
@@ -105,5 +112,29 @@ describe("keeping old versions", () => {
     expect(applyTextEdits(after, edits)).toMatch(
       /\n\nfunction bend\(x\) \{\n  return x \* speed\n\}\n$/,
     );
+  });
+});
+
+describe("updating to a newer version", () => {
+  const TWO = SEA.replace(
+    "function bend",
+    "part tentacle(n) version 2 {\n  gene curl = 10 in 0..40\n  repeat n {\n    pitch curl\n    lay { grow 0.3 }\n  }\n}\n\nfunction bend",
+  );
+
+  it("finds pins older than the kit's newest, and moves them up", () => {
+    const text =
+      "creature A\n\nuse Sea tentacle 1 fin 2 {\n  tentacle.reach = 0.9\n}\n\ntentacle(2)\n";
+    const program = check(text, { kits: kits(TWO) });
+    expect(program.ok).toBe(true);
+    const newer = newerItems(program);
+    expect(newer.map((n) => [n.name, n.used, n.newest])).toEqual([["tentacle", 1, 2]]);
+    const updated = applyTextEdits(text, updateEdits(newer));
+    expect(updated).toContain("use Sea tentacle 2 fin 2 {");
+    // Version 2 has no reach: its setting goes, with its line.
+    const after = check(updated, { kits: kits(TWO) });
+    const clean = applyTextEdits(updated, staleSettingEdits(after));
+    expect(clean).toContain("use Sea tentacle 2 fin 2\n\ntentacle(2)");
+    expect(check(clean, { kits: kits(TWO) }).ok).toBe(true);
+    expect(newerItems(check(clean, { kits: kits(TWO) }))).toEqual([]);
   });
 });
