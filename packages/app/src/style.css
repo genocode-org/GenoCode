@@ -2519,7 +2519,8 @@ dialog.ask p {
   overflow-wrap: anywhere;
 }
 
-dialog.ask input[type="text"] {
+dialog.ask input[type="text"],
+dialog.ask select {
   width: 100%;
   margin-bottom: 6px;
   padding: 9px 11px;
@@ -2530,7 +2531,8 @@ dialog.ask input[type="text"] {
   border-radius: 9px;
 }
 
-dialog.ask input[type="text"]:focus {
+dialog.ask input[type="text"]:focus,
+dialog.ask select:focus {
   outline: none;
   border-color: var(--accent);
 }
@@ -2728,6 +2730,20 @@ dialog.ask textarea:focus {
 
 .compare-pair figcaption {
   margin-top: 4px;
+  color: var(--muted);
+  font-size: 0.85em;
+}
+
+/* The fields of the Put a part in a kit dialog. */
+.put-in-kit {
+  display: grid;
+  gap: 10px;
+  margin: 4px 0 12px;
+}
+
+.put-in-kit label {
+  display: grid;
+  gap: 2px;
   color: var(--muted);
   font-size: 0.85em;
 }

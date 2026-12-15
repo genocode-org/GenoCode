@@ -5,7 +5,9 @@
 // nobody has to type a version.
 
 import type { Stmt } from "./ast.js";
-import type { CheckResult } from "./checker.js";
+import { check, type CheckResult } from "./checker.js";
+import { valuesOf } from "./genetics.js";
+import { build } from "./interpreter.js";
 import { versioned, versionOf, type KitUse } from "./kits.js";
 import { parse } from "./parser.js";
 
@@ -465,4 +467,126 @@ export function removeVersionEdits(text: string, name: string, version: number):
   else if (start >= 2 && text.slice(start - 2, start) === "\n\n")
     return [{ start: start - 1, end, text: "" }];
   return [{ start, end, text: "" }];
+}
+
+/** What putting a creature's part into a kit gives, or why it can't be done. */
+export type MovedToKit =
+  | {
+      /** The creature, using the kit in place of its own part. */
+      text: string;
+      /** The kit, new or with the part added. */
+      kit: string;
+      /** Every item that moved: the part, and its own functions, parts and patterns it calls. */
+      moved: string[];
+    }
+  | { problem: string };
+
+/** Lines to take out of a text for a statement: its own, its comments', and a blank line after it. */
+function stmtLines(text: string, s: Stmt): Edit {
+  const start = text.lastIndexOf("\n", startOf(s) - 1) + 1;
+  let end = text.indexOf("\n", s.trailing?.span.end ?? s.span.end);
+  end = end === -1 ? text.length : end + 1;
+  if (text.startsWith("\n", end)) end++;
+  return { start, end, text: "" };
+}
+
+/**
+ * Puts the part (or function or pattern) `item` of a creature into the kit `kit`, whose text is
+ * `kitText` (undefined for a new kit), and makes the creature use the kit for it. The creature's own
+ * items that it calls go too. The creature must look exactly the same afterwards: when it wouldn't
+ * (the part uses the creature's own genes or variables, which a kit can't see), nothing moves.
+ */
+export function moveToKit(
+  program: CheckResult,
+  item: string,
+  kit: string,
+  kitText: string | undefined,
+  kits: (name: string) => string | undefined = () => undefined,
+): MovedToKit {
+  const own = new Map<string, Stmt>();
+  for (const s of program.file.items) {
+    if (s.kind === "Part" || s.kind === "Function" || s.kind === "Pattern") own.set(s.name, s);
+  }
+  if (!own.has(item)) return { problem: `${program.file.name} has no part called ${item}.` };
+  // The item, and the creature's own items it calls, and those they call.
+  const moved: string[] = [];
+  const todo = [item];
+  while (todo.length > 0) {
+    const name = todo.pop()!;
+    if (moved.includes(name)) continue;
+    moved.push(name);
+    const s = own.get(name)!;
+    for (const w of words(program.text.slice(s.span.start, s.span.end))) {
+      if (own.has(w) && !moved.includes(w)) todo.push(w);
+    }
+  }
+  const order = program.file.items.filter(
+    (s) => own.has(itemName(s)) && moved.includes(itemName(s)),
+  );
+  const existing = kitText === undefined ? undefined : parse(kitText).file;
+  if (existing && existing.kind !== "kit") return { problem: `${kit} isn't a kit.` };
+  const taken = order.find((s) =>
+    existing?.items.some((k) => versioned(k) && k.name === itemName(s)),
+  );
+  if (taken) return { problem: `The kit ${kit} already has a ${itemName(taken)}.` };
+
+  const code = order.map((s) => itemLines(program.text, s)).join("\n\n");
+  const newKit =
+    kitText === undefined
+      ? `kit ${kit}\n\n${code}\n`
+      : `${kitText.replace(/\s*$/, "")}\n\n${code}\n`;
+
+  // The creature: the items go, the kit's genes keep their names in variants, and it uses the kit.
+  const edits: Edit[] = order.map((s) => stmtLines(program.text, s));
+  for (const variant of program.variants) {
+    for (const s of variant.decl.body.items) {
+      if (s.kind === "GeneSetting" && moved.includes(s.gene.split(".")[0]!)) {
+        edits.push({ start: s.geneSpan.start, end: s.geneSpan.start, text: `${kit}.` });
+      }
+    }
+  }
+  const uses = program.file.items.some((s) => s.kind === "Use" && s.name === kit);
+  if (!uses) {
+    const first = program.file.items[0];
+    const at = first ? program.text.lastIndexOf("\n", startOf(first) - 1) + 1 : program.text.length;
+    edits.push({ start: at, end: at, text: `use ${kit}\n\n` });
+  }
+  const text = applyTextEdits(program.text, edits)
+    .replace(/\n{3,}/g, "\n\n")
+    .replace(/\s*$/, "\n");
+
+  // It must still be the same creature.
+  const find = (n: string) => (n === kit ? newKit : kits(n));
+  const kitAlone = check(newKit, { kits: find });
+  const after = check(text, { kits: find });
+  const problem = [...kitAlone.diagnostics, ...after.diagnostics].find(
+    (d) => d.severity === "error",
+  );
+  if (problem) {
+    const missing = /^There's nothing called `([^`]+)`/.exec(problem.message)?.[1];
+    return {
+      problem:
+        missing !== undefined
+          ? `${item} uses ${missing}, which belongs to ${program.file.name}, and a kit can't see a creature's own genes and variables. Give ${item} a parameter for it instead, or move it into ${item}, then try again.`
+          : `${item} can't go into a kit as it is: ${problem.message}`,
+    };
+  }
+  const same = (a: CheckResult, b: CheckResult, variant?: string) => {
+    const at = (p: CheckResult) => {
+      const v = p.variants.find((x) => x.name === variant);
+      return JSON.stringify(build(p, { genes: valuesOf(p.genes, v?.values) }).shapes);
+    };
+    return at(a) === at(b);
+  };
+  const looks = [undefined, ...program.variants.map((v) => v.name)].every((v) =>
+    same(program, after, v),
+  );
+  if (!looks) {
+    return { problem: `${item} can't go into a kit: ${program.file.name} wouldn't look the same.` };
+  }
+  return { text, kit: newKit, moved };
+}
+
+function itemName(s: Stmt): string {
+  return versioned(s) ? s.name : "";
 }

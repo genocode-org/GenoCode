@@ -18,6 +18,7 @@ import {
   musicRange,
   kitsFromBlocks,
   kitVersions,
+  moveToKit,
   newerItems,
   patternsOf,
   removeVersionEdits,
@@ -243,7 +244,9 @@ const inputs = new InputControls($("inputs-section"), (resumed) => {
  */
 function showKits(p: CheckResult): void {
   const uses = p.kits;
-  $("kits-section").hidden = uses.length === 0;
+  const parts = ownParts(p);
+  $("put-in-kit").hidden = parts.length === 0;
+  $("kits-section").hidden = uses.length === 0 && parts.length === 0;
   const newer = newerItems(p);
   $("kits").replaceChildren(
     ...uses.map((kit) => {
@@ -292,6 +295,17 @@ function showKits(p: CheckResult): void {
       return li;
     }),
   );
+  if (parts.length > 0) {
+    const put = document.createElement("button");
+    put.type = "button";
+    put.className = "ibtn";
+    put.textContent = "Put a part in a kit…";
+    put.title = "Move one of its parts into a kit, so your other creatures can use it too";
+    put.addEventListener("click", () => void putInKit());
+    const li = document.createElement("li");
+    li.append(put);
+    $("kits").append(li);
+  }
 }
 
 /**
@@ -374,6 +388,81 @@ function showVersions(p: CheckResult): void {
       }
       return li;
     }),
+  );
+}
+
+/** The parts, functions and patterns a creature writes itself, which can be put in a kit. */
+function ownParts(p: CheckResult): string[] {
+  if (p.file.kind !== "creature" || !p.ok) return [];
+  return p.file.items.flatMap((s) =>
+    s.kind === "Part" || s.kind === "Function" || s.kind === "Pattern" ? [s.name] : [],
+  );
+}
+
+/**
+ * Moves one of the creature's parts (with its own functions it calls) into a kit kept here, new
+ * or not, and makes the creature use it from there: it looks just the same.
+ */
+async function putInKit(): Promise<void> {
+  const p = checkText(editor.text);
+  const parts = ownParts(p);
+  if (parts.length === 0) return;
+  const kits = savedNames().filter((n) => savedKits()(n) !== undefined);
+  const form = document.createElement("div");
+  form.className = "put-in-kit";
+  const partLabel = document.createElement("label");
+  partLabel.textContent = "Part";
+  const part = document.createElement("select");
+  for (const name of parts) part.append(new Option(name, name));
+  partLabel.append(part);
+  const kitLabel = document.createElement("label");
+  kitLabel.textContent = "Kit";
+  const kit = document.createElement("input");
+  kit.type = "text";
+  kit.spellcheck = false;
+  kit.placeholder = "A name for a new kit, or one of yours";
+  kit.value = kits[0] ?? "";
+  const list = document.createElement("datalist");
+  list.id = "kit-names";
+  for (const name of kits) list.append(new Option(name));
+  kit.setAttribute("list", list.id);
+  kitLabel.append(kit, list);
+  form.append(partLabel, kitLabel);
+  const choice = await choose(
+    `Moves the part into a kit, so your other creatures can use it too. ${p.file.name} then uses it from the kit and looks just the same.`,
+    [{ label: "Cancel" }, { label: "Put it in", main: true }],
+    undefined,
+    form,
+  );
+  if (choice !== 1 || editor.text !== p.text) return;
+  const name = kit.value.trim();
+  if (!isName(name)) {
+    await tell(
+      "A kit's name uses letters, digits and _ only, doesn't start with a digit, and isn't one of GenoCode's own words.",
+    );
+    return;
+  }
+  const kept = savedKits();
+  if (kept(name) === undefined && savedText(name) !== undefined) {
+    await tell(`You already have something called ${name} that isn't a kit. Pick another name.`);
+    return;
+  }
+  const moved = moveToKit(p, part.value, name, kept(name), kept);
+  if ("problem" in moved) {
+    await tell(moved.problem);
+    return;
+  }
+  try {
+    saveCreature(name, moved.kit);
+  } catch {
+    await tell("This browser won't keep the kit (its storage is full or turned off).");
+    return;
+  }
+  editor.setText(moved.text);
+  show(moved.text, true);
+  const others = moved.moved.slice(1);
+  await tell(
+    `${moved.moved[0]} is now in the kit ${name}${others.length > 0 ? `, with ${listOf(others)}, which it uses` : ""}. ${p.file.name} uses it from there and looks just the same: save it to keep the change.`,
   );
 }
 
@@ -948,6 +1037,8 @@ function showSaved(): void {
     ? "Your changes are only on this page: Save keeps them in this browser"
     : "Kept in this browser";
 }
+
+$("put-in-kit").addEventListener("click", () => void putInKit());
 
 $("new").addEventListener("click", async () => {
   if (await mayDiscard()) load(NEW_CREATURE, { kind: "other" });

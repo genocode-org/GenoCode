@@ -5,6 +5,7 @@ import {
   keepVersions,
   kitsFromBlocks,
   kitVersions,
+  moveToKit,
   newerItems,
   pinEdits,
   removeVersionEdits,
@@ -250,5 +251,72 @@ describe("old versions in a kit", () => {
   it("takes out one version with its comment and a blank line", () => {
     expect(applyTextEdits(TWO, removeVersionEdits(TWO, "fin", 1))).toBe(SEA);
     expect(removeVersionEdits(TWO, "fin", 3)).toEqual([]);
+  });
+});
+
+describe("putting a part in a kit", () => {
+  const SQUID = `creature Squid
+// A squid.
+
+shape ball
+lay { grow 2 }
+repeat 4 as i {
+  branch {
+    roll i * 90
+    tentacle(3)
+  }
+}
+
+// One arm.
+part tentacle(n) {
+  gene reach = 0.6 in 0.2..2
+  repeat n {
+    forward reach
+    lay { grow (0.3, 0.3, bend(reach)) }
+  }
+}
+
+function bend(x) {
+  return x * 2
+}
+
+variant Long {
+  tentacle.reach = 1.5
+}
+`;
+
+  it("moves the part and what it calls, and the creature looks the same", () => {
+    const moved = moveToKit(check(SQUID), "tentacle", "Sea", undefined);
+    if ("problem" in moved) throw new Error(moved.problem);
+    expect(moved.moved).toEqual(["tentacle", "bend"]);
+    expect(moved.kit).toBe(
+      "kit Sea\n\n// One arm.\npart tentacle(n) {\n  gene reach = 0.6 in 0.2..2\n  repeat n {\n    forward reach\n    lay { grow (0.3, 0.3, bend(reach)) }\n  }\n}\n\nfunction bend(x) {\n  return x * 2\n}\n",
+    );
+    expect(moved.text).toBe(
+      "creature Squid\n// A squid.\n\nuse Sea\n\nshape ball\nlay { grow 2 }\nrepeat 4 as i {\n  branch {\n    roll i * 90\n    tentacle(3)\n  }\n}\n\nvariant Long {\n  Sea.tentacle.reach = 1.5\n}\n",
+    );
+  });
+
+  it("adds to a kit that's there, unless it has the name already", () => {
+    const kit = "kit Sea\n\npart fin() {\n  lay\n}\n";
+    const moved = moveToKit(check(SQUID), "tentacle", "Sea", kit);
+    if ("problem" in moved) throw new Error(moved.problem);
+    expect(
+      moved.kit.startsWith("kit Sea\n\npart fin() {\n  lay\n}\n\n// One arm.\npart tentacle(n) {"),
+    ).toBe(true);
+    expect(moveToKit(check(SQUID), "tentacle", "Sea", moved.kit)).toEqual({
+      problem: "The kit Sea already has a tentacle.",
+    });
+  });
+
+  it("refuses a part that uses the creature's own genes", () => {
+    const text = SQUID.replace("gene reach = 0.6 in 0.2..2\n", "")
+      .replace("shape ball", "gene reach = 0.6 in 0.2..2\nshape ball")
+      .replace("variant Long {\n  tentacle.reach = 1.5\n}\n", "");
+    expect(check(text).ok).toBe(true);
+    const moved = moveToKit(check(text), "tentacle", "Sea", undefined);
+    expect("problem" in moved && moved.problem).toMatch(
+      /^tentacle uses reach, which belongs to Squid, and a kit can't see/,
+    );
   });
 });
