@@ -754,8 +754,24 @@
               <button type="button" data-dock="blocks" aria-pressed="false">Blocks</button>
               <button type="button" data-dock="both" aria-pressed="false">Both</button>
             </div>
+            <div
+              id="kit-tabs"
+              class="seg kit-tabs"
+              role="group"
+              aria-label="Kits it uses"
+              hidden
+            ></div>
             <span class="grow"></span>
             <span id="dock-status" class="dock-status"></span>
+            <button
+              id="save-kit"
+              type="button"
+              class="ibtn"
+              title="Keep the changes to this kit. Creatures that use it stay as they are until you update them."
+              hidden
+            >
+              Save kit
+            </button>
             <button
               id="dock-close"
               type="button"
@@ -771,6 +787,7 @@
           <div class="dock-body">
             <section id="blocks" class="blocks" aria-label="Blocks" hidden></section>
             <section id="code" class="code" aria-label="Code"></section>
+            <section id="kit-code" class="code" aria-label="The kit's code" hidden></section>
           </div>
           <div
             id="dock-resize"

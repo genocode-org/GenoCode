@@ -457,6 +457,144 @@ async function putInKit(): Promise<void> {
   );
 }
 
+// ---------- kit tabs ----------
+
+/**
+ * The kits the open creature uses, each in a tab of the dock with its own editor, so a kit can be
+ * read and changed with the creature still open. A kit's changes are kept by Save kit: the
+ * creature then goes on using the version it names until it's updated, as every creature does.
+ */
+const kitTabs = new Map<string, { editor: CodeEditor; section: HTMLElement; saved: string }>();
+const kitCode = $("kit-code");
+let kitTabsShown = "";
+
+/** Whether the kit's tab has changes that aren't saved. */
+const kitChanged = (name: string) => {
+  const tab = kitTabs.get(name);
+  return tab !== undefined && tab.editor.text !== tab.saved;
+};
+
+/** The kits kept here that the creature uses: those carried in its file aren't kept anywhere. */
+function editableKits(p: CheckResult): string[] {
+  const names = p.kits.flatMap((k) =>
+    k.from === "library" && savedText(k.name) !== undefined ? [k.name] : [],
+  );
+  return [...new Set(names)];
+}
+
+/** Puts a tab in the dock for each kit the creature uses, marking those with changes. */
+function showKitTabs(p: CheckResult): void {
+  // A kit still being changed keeps its tab, even while the creature's `use` line is being typed.
+  const names = [
+    ...new Set([...editableKits(p), ...[...kitTabs.keys()].filter((n) => kitChanged(n))]),
+  ];
+  const key = names.map((n) => `${n}${kitChanged(n) ? "*" : ""}`).join(" ");
+  if (key === kitTabsShown) return;
+  kitTabsShown = key;
+  shell.setKitTabs(names.map((name) => ({ name, changed: kitChanged(name) })));
+}
+
+/** The kit's editor, made the first time its tab is shown, and brought up to date if it can be. */
+function kitTab(name: string) {
+  let tab = kitTabs.get(name);
+  const text = savedText(name) ?? "";
+  if (!tab) {
+    const section = document.createElement("div");
+    section.className = "kit-editor";
+    kitCode.append(section);
+    const kitEditor = new CodeEditor(section, () => {
+      if (program) showKitTabs(program);
+      showKitSave();
+    });
+    tab = { editor: kitEditor, section, saved: "" };
+    kitTabs.set(name, tab);
+  }
+  // Saved somewhere else since, such as by Put a part in a kit: shown afresh unless it has changes.
+  if (tab.saved !== text && tab.editor.text === tab.saved) {
+    tab.editor.setText(text);
+    tab.editor.fold(kitVersions(text).flatMap((v) => (!v.newest && v.inside ? [v.inside] : [])));
+    tab.saved = text;
+  }
+  return tab;
+}
+
+/** Shows the kit whose tab is chosen, if one is, in place of the creature's code. */
+function showKitPane(): void {
+  const name = shell.kitShown;
+  kitCode.hidden = name === undefined;
+  $("dock-status").hidden = name !== undefined;
+  const shown = name === undefined ? undefined : kitTab(name);
+  for (const tab of kitTabs.values()) tab.section.hidden = tab !== shown;
+  showKitSave();
+}
+
+function showKitSave(): void {
+  const name = shell.kitShown;
+  const save = $<HTMLButtonElement>("save-kit");
+  save.hidden = name === undefined;
+  save.disabled = name === undefined || !kitChanged(name);
+}
+
+/** The kits with changes that aren't saved. */
+const changedKits = () => [...kitTabs.keys()].filter((n) => kitChanged(n));
+
+/** Forgets the kit tabs, as when another creature is opened. */
+function closeKitTabs(): void {
+  for (const tab of kitTabs.values()) tab.section.remove();
+  kitTabs.clear();
+  kitTabsShown = "";
+}
+
+/**
+ * Keeps the changes to the kit on show. Like saving it on its own, the old versions that creatures
+ * use stay in it, the open creature included, and the creature shows the newer ones to compare.
+ */
+async function saveKit(): Promise<void> {
+  const name = shell.kitShown;
+  const tab = name === undefined ? undefined : kitTabs.get(name);
+  if (name === undefined || !tab) return;
+  const text = tab.editor.text;
+  const file = checkText(text).file;
+  if (file.kind !== "kit" || file.name !== name) {
+    await tell(
+      `This tab keeps the kit ${name}, so its first line has to stay \`kit ${name}\`. To rename the kit, open it from the Kits shelf and save it under the new name.`,
+    );
+    return;
+  }
+  const creature = creatureName();
+  let saving: Saving;
+  try {
+    saving = prepareSave(name, text, { name: creature, text: editor.text });
+    saveCreature(name, saving.text);
+  } catch {
+    await tell("This browser won't keep the kit (its storage is full or turned off).");
+    return;
+  }
+  tab.saved = saving.text;
+  if (saving.text !== text) {
+    tab.editor.setText(saving.text);
+    tab.editor.fold(
+      kitVersions(saving.text).flatMap((v) => (!v.newest && v.inside ? [v.inside] : [])),
+    );
+  }
+  // The open creature now names the versions it used, so it stays as it was.
+  if (saving.openText !== undefined) editor.setText(saving.openText);
+  show(editor.text, true);
+  showKitSave();
+  const newer = newerItems(checkText(editor.text)).filter((n) => n.kit.name === name);
+  const notes: string[] = [];
+  if (newer.length > 0) {
+    notes.push(
+      `${creature} still uses the old ${listOf(newer.map((n) => n.name))}. To see the new one, choose Compare… in its Kits section, where Update puts it in.`,
+    );
+  }
+  const others = saving.users.filter((u) => u !== creature);
+  if (others.length > 0) notes.push(keptMessage({ ...saving, users: others }));
+  if (notes.length > 0) await tell(notes.join(" "));
+}
+
+$("save-kit").addEventListener("click", () => void saveKit());
+
 /** The creature now, and with the newer versions, side by side; Update puts them in its code. */
 async function compareNewer(p: CheckResult, items: NewerItem[]): Promise<void> {
   if (p.text !== editor.text) return;
@@ -519,6 +657,7 @@ function show(text: string, keepView: boolean, carried?: ReadonlyMap<string, Val
   fillVariantMenu();
   showInfo(program, shown?.variant);
   showKits(program);
+  showKitTabs(program);
   showVersions(program);
   enableTools();
   showSaved();
@@ -896,8 +1035,13 @@ const dirty = () => editor.text !== savedAs;
 
 /** Asks before losing changes. */
 async function mayDiscard(): Promise<boolean> {
-  if (!dirty()) return true;
-  return ask("Your changes to this creature aren't saved.", "Lose them", {
+  const kits = changedKits();
+  if (!dirty() && kits.length === 0) return true;
+  const what = [
+    ...(dirty() ? ["this creature"] : []),
+    ...(kits.length > 0 ? [`the kit${kits.length === 1 ? "" : "s"} ${listOf(kits)}`] : []),
+  ];
+  return ask(`Your changes to ${listOf(what)} aren't saved.`, "Lose them", {
     no: "Keep editing",
     danger: true,
   });
@@ -909,6 +1053,7 @@ function load(text: string, from: Source): void {
   variant = undefined;
   source = from;
   savedAs = text;
+  closeKitTabs();
   editor.setText(text);
   // A kit's old versions are folded away: the newest of each item is the one to work on.
   editor.fold(kitVersions(text).flatMap((v) => (!v.newest && v.inside ? [v.inside] : [])));
@@ -1092,6 +1237,7 @@ function showPanes(): void {
   const wasHidden = blocksSection.hidden;
   blocksSection.hidden = !shell.blocksShown;
   if (!blocksSection.hidden && wasHidden) blocks.revealed();
+  showKitPane();
 }
 
 function setMode(next: Mode): void {

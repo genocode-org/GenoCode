@@ -1162,6 +1162,25 @@ input[type="range"] {
   flex-direction: column;
 }
 
+/* The kits the creature uses, as more tabs after Code, Blocks and Both: they scroll when many. */
+.kit-tabs {
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.kit-tabs[hidden] {
+  display: none;
+}
+
+.kit-editor {
+  height: 100%;
+}
+
+.kit-editor[hidden] {
+  display: none;
+}
+
 .app.dock-both .dock {
   width: max(var(--dock-w), 560px);
 }

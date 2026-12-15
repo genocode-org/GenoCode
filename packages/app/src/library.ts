@@ -78,6 +78,8 @@ export interface Saving {
   kept: KeptVersion[];
   /** The files here that use them. */
   users: string[];
+  /** The open creature with versions on its `use` lines, when they weren't there before. */
+  openText?: string | undefined;
 }
 
 /**
@@ -86,10 +88,19 @@ export interface Saving {
  * older one keeps the old code of every changed item that something here uses, and the change
  * becomes the item's next version. Files here that use the kit without naming versions (saved
  * before kits had them) get them now, from the older kit, and are saved again.
+ *
+ * `open` is a creature open in the app, saved or not: what it uses counts too, so it keeps working
+ * as it is. When it uses the kit without naming versions, it gets them in `Saving.openText`, for
+ * the app to put in its editor.
  */
-export function prepareSave(name: string, text: string): Saving {
+export function prepareSave(
+  name: string,
+  text: string,
+  open?: { name: string; text: string },
+): Saving {
   let out = text;
   let kept: KeptVersion[] = [];
+  let openText: string | undefined;
   const users = new Set<string>();
   const before = savedText(name);
   if (
@@ -99,20 +110,22 @@ export function prepareSave(name: string, text: string): Saving {
   ) {
     const others = savedKits();
     const kits = (n: string) => (n === name ? before : others(n));
-    // What each file here needs from the kit as it was, by item, by version.
-    const needs = new Map<string, Map<string, number>>();
-    for (const user of savedNames()) {
-      if (user === name) continue;
-      const userText = savedText(user)!;
-      if (!userText.includes(name)) continue;
+    // What each file here, and the one open, needs from the kit as it was, by item, by version.
+    const needs: [string, Map<string, number>][] = [];
+    const usersOf = (user: string, userText: string, keep: (pinned: string) => void) => {
+      if (user === name || !userText.includes(name)) return;
       const program = check(userText, { kits });
       for (const [kit, items] of kitNeeds(program)) {
         if (kit.name !== name || kit.from !== "library") continue;
-        needs.set(user, items);
+        needs.push([user, items]);
         const pinned = applyTextEdits(userText, pinEdits(program));
-        if (pinned !== userText) saveCreature(user, pinned);
+        if (pinned !== userText) keep(pinned);
       }
+    };
+    for (const user of savedNames()) {
+      usersOf(user, savedText(user)!, (pinned) => saveCreature(user, pinned));
     }
+    if (open) usersOf(open.name, open.text, (pinned) => (openText = pinned));
     const result = keepVersions(before, text, (item, version) => {
       let any = false;
       for (const [user, items] of needs) {
@@ -127,14 +140,16 @@ export function prepareSave(name: string, text: string): Saving {
     kept = result.kept;
     // Only the users of the kept items are worth naming.
     for (const user of [...users]) {
-      const items = needs.get(user)!;
-      if (!kept.some((k) => items.get(k.name) === k.kept)) users.delete(user);
+      const uses = needs.filter(
+        ([u, items]) => u === user && kept.some((k) => items.get(k.name) === k.kept),
+      );
+      if (uses.length === 0) users.delete(user);
     }
   }
   // Its own `use` lines name their versions, from the kits as they are now.
   const program = check(out, { kits: savedKits() });
   out = applyTextEdits(out, pinEdits(program));
-  return { text: out, kept, users: [...users].sort() };
+  return { text: out, kept, users: [...users].sort(), openText };
 }
 
 /** The files kept here that use the kit called `name`, by their `use` lines. */

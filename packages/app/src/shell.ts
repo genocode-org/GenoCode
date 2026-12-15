@@ -93,6 +93,12 @@ export interface ShellEvents {
   wantView(): void;
 }
 
+/** A kit tab's button: the kit's name, and whether it has changes that aren't saved. */
+export interface KitTab {
+  name: string;
+  changed: boolean;
+}
+
 export class Shell {
   /** A phone-sized screen, where the panes go in the sheet. */
   readonly narrow = matchMedia("(max-width: 760px)");
@@ -101,6 +107,8 @@ export class Shell {
   private dockView: DockView = (remembered("genocode.dockView") as DockView | null) ?? "code";
   private panelOpen = remembered("genocode.panel") !== "closed";
   private sheetTab: SheetTab = "genes";
+  /** The kit whose code the dock shows instead of the creature's, on a wide screen. */
+  private kitTab: string | undefined;
   private sheet: SheetState = "peek";
 
   constructor(
@@ -124,6 +132,7 @@ export class Shell {
     for (const b of app.querySelectorAll<HTMLButtonElement>("[data-dock]")) {
       b.addEventListener("click", () => {
         this.dockView = b.dataset["dock"] as DockView;
+        this.kitTab = undefined;
         remember("genocode.dockView", this.dockView);
         this.apply();
       });
@@ -163,14 +172,49 @@ export class Shell {
   get codeShown(): boolean {
     if (this.mode !== "view") return false;
     if (this.narrow.matches) return this.sheetTab === "code";
-    return this.dockOpen && this.dockView !== "blocks";
+    return this.dockOpen && this.kitTab === undefined && this.dockView !== "blocks";
   }
 
   /** Whether the blocks are on show. */
   get blocksShown(): boolean {
     if (this.mode !== "view") return false;
     if (this.narrow.matches) return this.sheetTab === "blocks";
-    return this.dockOpen && this.dockView !== "code";
+    return this.dockOpen && this.kitTab === undefined && this.dockView !== "code";
+  }
+
+  /** The kit whose code is on show in the dock, if one is. */
+  get kitShown(): string | undefined {
+    if (this.mode !== "view" || this.narrow.matches || !this.dockOpen) return undefined;
+    return this.kitTab;
+  }
+
+  /**
+   * Puts a tab in the dock for each kit the creature uses, after Code, Blocks and Both. A kit
+   * whose tab was on show and that's no longer used goes back to the creature's code.
+   */
+  setKitTabs(kits: readonly KitTab[]): void {
+    if (this.kitTab !== undefined && !kits.some((k) => k.name === this.kitTab)) {
+      this.kitTab = undefined;
+    }
+    const group = $("kit-tabs");
+    group.hidden = kits.length === 0;
+    group.replaceChildren(
+      ...kits.map((kit) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.dataset["kit"] = kit.name;
+        b.textContent = kit.changed ? `${kit.name} •` : kit.name;
+        b.title = kit.changed
+          ? `The kit ${kit.name} has changes that aren't saved`
+          : `See and change the kit ${kit.name}, with the creature still open`;
+        b.addEventListener("click", () => {
+          this.kitTab = kit.name;
+          this.apply();
+        });
+        return b;
+      }),
+    );
+    this.apply();
   }
 
   private setDock(open: boolean): void {
@@ -187,7 +231,10 @@ export class Shell {
     }
     const dock = this.mode === "view" && (narrow ? this.sheetTab !== "genes" : this.dockOpen);
     app.classList.toggle("dock-open", dock);
-    app.classList.toggle("dock-both", !narrow && this.dockView === "both");
+    app.classList.toggle(
+      "dock-both",
+      !narrow && this.kitTab === undefined && this.dockView === "both",
+    );
     app.classList.toggle(
       "panel-open",
       PANEL_MODES.includes(this.mode) && (narrow ? this.sheetTab === "genes" : this.panelOpen),
@@ -207,7 +254,13 @@ export class Shell {
     $("panel-toggle").setAttribute("aria-pressed", String(this.panelOpen));
     ($("panel-toggle") as HTMLButtonElement).disabled = !PANEL_MODES.includes(this.mode);
     for (const b of app.querySelectorAll<HTMLButtonElement>("[data-dock]")) {
-      b.setAttribute("aria-pressed", String(b.dataset["dock"] === this.dockView));
+      b.setAttribute(
+        "aria-pressed",
+        String(this.kitTab === undefined && b.dataset["dock"] === this.dockView),
+      );
+    }
+    for (const b of app.querySelectorAll<HTMLButtonElement>("[data-kit]")) {
+      b.setAttribute("aria-pressed", String(b.dataset["kit"] === this.kitTab));
     }
     for (const b of app.querySelectorAll<HTMLButtonElement>("[data-sheet]")) {
       b.setAttribute("aria-pressed", String(b.dataset["sheet"] === this.sheetTab));
