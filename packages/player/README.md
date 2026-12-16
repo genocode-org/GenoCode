@@ -15,7 +15,7 @@ with each one, in its own dance style if it has one.
 ```
 npm run player                                # while working on it
 npm run build -w @genocode/player
-npx vite preview --host -w @genocode/player   # the built player, also for phones on the same Wi-Fi
+npm run preview -w @genocode/player -- --host # the built player, also for phones on the same Wi-Fi
 ```
 
 The microphone only works on a secure page (`https://` or `localhost`), so not over plain Wi-Fi.
@@ -23,7 +23,9 @@ The microphone only works on a secure page (`https://` or `localhost`), so not o
 ## As a phone app
 
 The app is made with [Capacitor](https://capacitorjs.com): `android/` and `ios/` are the native
-projects, and `npm run sync -w @genocode/player` builds the player and copies it into both.
+projects, and `npm run sync -w @genocode/player` builds the player and copies it into both. The
+Player apps workflow builds both on every pull request that changes the player, and keeps the
+Android debug app as a download on the run's page for a few days.
 
 Android, on Linux, with the Android SDK in `~/Android/Sdk` and Java 21:
 

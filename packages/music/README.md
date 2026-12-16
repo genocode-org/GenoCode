@@ -49,12 +49,14 @@ draw();
 - `playFile(file)` plays a `File` (from `<input type="file">` or a drop), `playUrl(url)` an
   address, `listen()` the microphone and `listenToTab()` another tab the user picks.
 - `togglePause()`, `stop()`, `paused`, `active` and `live` (microphone or tab) control and describe
-  it; `loop` (on at first) makes a song start again at its end, and `onSongEnd` is called when one
-  ends without looping.
+  it; `loop` (on at first) makes a song start again at its end, `onSongEnd` is called when one
+  ends without looping, and `onEnd` when the music stops by itself (as when the user stops sharing
+  a tab).
 - `tempo` is the beats a minute, once a beat has been found; `position` is `{ at, length }` in
   seconds for a song file.
 - `player.audio` is the `<audio>` element it plays through, if you want its volume or controls.
-- When nothing is playing, or it's paused, every value is 0.
+- When nothing is playing, every value is 0. While it's paused, every value is 0 but `position`,
+  which stays where the song stopped.
 - The player listens through a small audio worklet that it makes as a `blob:` address. If your page
   has a Content Security Policy, its `script-src` must allow `blob:`, or the player can't start.
 - If the player can't start, the music, the microphone or the shared tab is stopped again, so the
