@@ -49,6 +49,13 @@ const PAGES: {
     description:
       "What GenoCode grew from: DancerDNA (1999), Fantastic Avian Creatures and other work in evolutionary art.",
   },
+  {
+    path: "privacy.html",
+    source: "PRIVACY.md",
+    title: "Privacy policy",
+    description:
+      "What GenoCode Player and the GenoCode website do with your data: the phone app sends nothing anywhere, and the website counts visits without cookies.",
+  },
 ];
 
 /** A heading's anchor, as GitHub makes them, so the documents' own links keep working. */
