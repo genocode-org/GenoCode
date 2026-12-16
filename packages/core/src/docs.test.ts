@@ -120,10 +120,10 @@ describe("pictures in the docs", () => {
     string,
     string
   >;
-  const marked = [spec, reference].flatMap((markdown) =>
+  const marked = [guide, spec, reference].flatMap((markdown) =>
     [
       ...markdown.matchAll(
-        /^<!-- picture: (\S+)((?: [\w-]+=\S+)*) -->\n\n?```\n([\s\S]*?)^```\n\n!\[[^\]\n]+\]\(images\/(\S+)\.png\)$/gm,
+        /^<!-- picture: (\S+)((?: [\w-]+=\S+)*) -->\n\n?```\n([\s\S]*?)^```\n\n(?:(?!```|<!-- picture)[\s\S])*?^!\[[^\]\n]+\]\(images\/(\S+)\.png\)$/gm,
       ),
     ].map((m) => ({
       name: m[1]!,
@@ -136,7 +136,7 @@ describe("pictures in the docs", () => {
   );
 
   it("every marker is followed by its code and its picture, with a description", () => {
-    const markers = [spec, reference].flatMap((m) => m.match(/^<!-- picture:/gm) ?? []);
+    const markers = [guide, spec, reference].flatMap((m) => m.match(/^<!-- picture:/gm) ?? []);
     expect(marked.length).toBe(markers.length);
     expect(marked.filter((m) => m.shown !== m.name)).toEqual([]);
   });

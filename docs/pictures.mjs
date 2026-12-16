@@ -1,11 +1,12 @@
-// Draws the pictures in docs/LANGUAGE.md and docs/REFERENCE.md with GenoCode's own renderer, so they
-// always show what the code above them really draws.
+// Draws the pictures in docs/GETTING_STARTED.md, LANGUAGE.md and REFERENCE.md with GenoCode's own
+// renderer, so they always show what the code above them really draws.
 //
 // An example gets a picture when the line just before its code block is a marker:
 //
 //   <!-- picture: forward -->
 //
-// and, after the block, the picture itself: ![What it shows](images/forward.png). The marker can
+// and, after the block (or after the text that explains it), the picture itself:
+// ![What it shows](images/forward.png). The marker can
 // also say how to draw it: `view=three-quarter` (or `view=30,10`, yaw and pitch in degrees),
 // `views=front,top` (side by side), `time=2` (seconds), `variant=Name` and `variants=all` (the
 // creature and then each of its variants, side by side) and `morph=A,B` (variant A, halfway
@@ -27,7 +28,7 @@ const core = await import(new URL("packages/core/dist/index.js", root).href);
 const { rasterize } = await import(new URL("packages/render/dist/index.js", root).href);
 
 const SIZE = 320;
-const DOCS = ["LANGUAGE.md", "REFERENCE.md"];
+const DOCS = ["GETTING_STARTED.md", "LANGUAGE.md", "REFERENCE.md"];
 const VIEWS = {
   front: { yaw: 0, pitch: 0 },
   right: { yaw: 90, pitch: 0 },
