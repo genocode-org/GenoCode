@@ -30,6 +30,8 @@ look at their code, and move their gene sliders. Every one of them was written i
 
 Choose **File › New creature** and replace the code with this:
 
+<!-- picture: guide-snowman -->
+
 ```
 creature Snowman
 // Three balls, one on another, each smaller than the last.
@@ -54,6 +56,8 @@ lays shapes where it is.
 
 Moves are measured in the turtle's own size, so after `grow 0.75` the next `forward 0.8` goes three
 quarters as far. That's why each ball sits neatly on the one below.
+
+![A white snowman of three balls, each smaller than the one below](images/guide-snowman.png)
 
 ## Genes
 
@@ -87,6 +91,8 @@ repeat balls {
 ## Parts
 
 A **part** is a named piece of a creature that can be laid again and again, with its own genes:
+
+<!-- picture: guide-nose view=60,10 -->
 
 ```
 creature Snowman
@@ -125,6 +131,8 @@ part nose {
   ball. `nose` on its own line then runs the part there.
 - `lay { … }` changes only the shape being laid. Here it stretches the cone into a carrot.
 - A part's genes belong to it: in the gene panel they're `nose.reach` and `nose.carrot`.
+
+![The snowman seen a little from the side, with an orange carrot nose on its top ball](images/guide-nose.png)
 
 ## Variants, morphing and dancing
 
@@ -176,6 +184,8 @@ palettes on the left, and the code is written for you. Change the code, and the 
 
 Shapes can wear textures, and a creature can carry its own background:
 
+<!-- picture: guide-marble -->
+
 ```
 creature Marble_Ball
 // A ball of marble, on an aurora.
@@ -191,6 +201,8 @@ background {
 
 The **Patterns** mode is the easiest way to find recipes like these: try kinds, hues, schemes and
 finishes, breed the ones you like, and **Copy code** or **Use as background**.
+
+![A ball of pastel pink, blue and yellow marble, on an orange and green aurora](images/guide-marble.png)
 
 ## Saving and sharing
 
