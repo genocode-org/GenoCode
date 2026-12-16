@@ -41,14 +41,19 @@ import { CreatureView, type Side } from "@genocode/render";
 import {
   breedable,
   buildCreature,
+  canRecord,
   checkText,
   DanceFloor,
   drawFieldsInWorkers,
   familyOf,
   fromProgram,
+  LONGEST,
   Morpher,
+  VideoRecorder,
   type Creature,
   type DanceFrame,
+  type Video,
+  type VideoShape,
 } from "@genocode/stage";
 import { BlocksView } from "./blocksview.js";
 import { Breeder } from "./breed.js";
@@ -89,7 +94,6 @@ import {
   type VariantGenes,
 } from "./panel.js";
 import { CreaturePicker, type PickerEntry } from "./picker.js";
-import { canRecord, LONGEST, VideoRecorder, type Video, type VideoShape } from "./recorder.js";
 import { dropdown, Shell, type Mode } from "./shell.js";
 import { canShare, shareWithCommunity } from "./sharing.js";
 import { readCredit } from "@genocode/community";

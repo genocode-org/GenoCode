@@ -777,3 +777,95 @@ label:focus-within {
     transition: none;
   }
 }
+
+/* ---------- making a video ---------- */
+/* While recording, the picture takes the video's shape, and only what's filmed is shown. */
+.stage.recording #view {
+  inset: 0 0 auto 0;
+  margin-inline: auto;
+  border-radius: 6px;
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.16),
+    0 18px 60px rgba(0, 0, 0, 0.6);
+}
+.stage.recording .glow,
+.stage.recording .vignette,
+.stage.recording #rings {
+  display: none;
+}
+.phone.recording .chrome {
+  display: none;
+}
+.record-mark {
+  position: absolute;
+  font-weight: 600;
+  line-height: 1;
+  color: rgba(255, 255, 255, 0.62);
+  text-shadow: 0 0 0.3em rgba(0, 0, 0, 0.5);
+  white-space: nowrap;
+  pointer-events: none;
+}
+.rec-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 20px);
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+.rec-bar[hidden] {
+  display: none;
+}
+.rec-bar button {
+  pointer-events: auto;
+  height: 52px;
+  padding: 0 22px 0 18px;
+  border-radius: 26px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.rec-bar b {
+  font-variant-numeric: tabular-nums;
+}
+.rec-bar span {
+  color: var(--ink-dim);
+}
+.rec-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #ff4d6d;
+  animation: rec 1s ease-in-out infinite alternate;
+}
+@keyframes rec {
+  to {
+    opacity: 0.35;
+  }
+}
+.made {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  padding: 4px 20px 8px;
+  min-height: 0;
+}
+.made video {
+  max-height: 46vh;
+  max-width: 100%;
+  border-radius: 14px;
+  background: #000;
+  border: 1px solid var(--edge);
+}
+.made-buttons {
+  display: flex;
+  gap: 10px;
+}
+.made-buttons .btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
