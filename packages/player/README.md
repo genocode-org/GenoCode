@@ -94,8 +94,8 @@ won't take it.
    [Google's page](https://support.google.com/googleplay/android-developer/answer/14151465) for
    the current rules.
 4. Fill in the store listing, the content rating, the data safety form (the player sends nothing
-   anywhere; the microphone is only used on the phone) and a privacy policy link, then send it for
-   review.
+   anywhere; the microphone is only used on the phone) and the privacy policy link,
+   <https://genocode.piorek.co.za/privacy.html> (from `PRIVACY.md`), then send it for review.
 
 ## On an iPhone
 
