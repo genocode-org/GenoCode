@@ -5,7 +5,7 @@
 // energy, bright, rough) and its left–right balance are worked out beside them; its notes in
 // notes.ts and where the song is going in shape.ts.
 
-import { silence, type MusicInputs } from "@genocode/core";
+import { silence, type MusicInputs } from "./inputs.js";
 import { BeatTracker } from "./beat.js";
 import { BINS, SPECTRUM_BLOCK, spectrum } from "./fft.js";
 import { Notes } from "./notes.js";

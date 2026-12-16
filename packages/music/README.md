@@ -1,0 +1,115 @@
+# @genocode/music
+
+Turns music into numbers you can use: how loud the bass, middle and highs are, when drums hit, the
+beat and tempo, the mood, the notes, and where the song is going. Use them for visualizers, lights,
+games, video effects or anything else that should move with music.
+
+It was made for [GenoCode](https://github.com/genocode-org/GenoCode) creatures, which read these
+values as `beat` and `music.*`, but it doesn't need GenoCode: it has no dependencies.
+
+```sh
+npm install @genocode/music
+```
+
+## In a web page
+
+`MusicPlayer` plays a song file, an address, the microphone or another browser tab, and analyses
+it as it plays. Ask it for the values whenever you draw a frame:
+
+```js
+import { MusicPlayer } from "@genocode/music";
+
+const player = new MusicPlayer();
+const ball = document.querySelector("#ball");
+
+// Browsers only play sound after a click, so start from one.
+document.querySelector("#play").onclick = () => player.playUrl("song.mp3");
+document.querySelector("#mic").onclick = () => player.listen();
+
+function draw() {
+  const { beat, music } = player.inputs();
+  ball.style.scale = 1 + music.bass; // bigger with the bass
+  ball.style.rotate = `${beat * 90}deg`; // a quarter turn every beat
+  ball.style.background = `hsl(${music.note} 80% ${30 + 40 * music.hit}%)`; // the note's colour, flashing on hits
+  requestAnimationFrame(draw);
+}
+draw();
+```
+
+- `playFile(file)` plays a `File` (from `<input type="file">` or a drop), `playUrl(url)` an
+  address, `listen()` the microphone and `listenToTab()` another tab the user picks.
+- `togglePause()`, `stop()`, `paused`, `active` and `live` (microphone or tab) control and describe
+  it; `loop` (on at first) makes a song start again at its end, and `onSongEnd` is called when one
+  ends without looping.
+- `tempo` is the beats a minute, once a beat has been found; `position` is `{ at, length }` in
+  seconds for a song file.
+- `player.audio` is the `<audio>` element it plays through, if you want its volume or controls.
+- When nothing is playing, or it's paused, every value is 0.
+
+## Without a browser
+
+`MusicAnalyser` does the analysis on samples you give it, so it also runs in Node, a worker, or
+anywhere you have the sound as numbers: to work out a song's values ahead of time for a video, say.
+
+```js
+import { MusicAnalyser } from "@genocode/music";
+
+const analyser = new MusicAnalyser(44100); // the samples' rate
+// left and right are Float32Arrays of samples from -1 to 1, in pieces of any length.
+analyser.push(left, right); // leave out right for mono
+console.log(analyser.music.bass, analyser.beat(), analyser.tempo);
+```
+
+`analyser.time` is how many seconds of sound it has been given. The values are as of the latest
+sound, so for a value every frame, push a frame's worth of samples (rate ÷ frames a second) and
+read them after each push.
+
+## The values
+
+`beat` runs from 0 on each beat up towards 1 just before the next. `music` holds:
+
+| Name       | Range   | Meaning                                                                                                                             |
+| ---------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `bass`     | 0–1     | level of the low frequencies                                                                                                        |
+| `mid`      | 0–1     | level of the middle frequencies                                                                                                     |
+| `high`     | 0–1     | level of the high frequencies                                                                                                       |
+| `level`    | 0–1     | overall loudness: rises at once and falls over a fraction of a second, so short gaps between notes don't read as silence            |
+| `hit`      | 0–1     | jumps up on each onset (a drum hit, a note starting) and falls back                                                                 |
+| `bass_hit` | 0–1     | jumps up on each low onset (a kick drum, a bass note) and falls back                                                                |
+| `mid_hit`  | 0–1     | jumps up on each onset in the middle (a snare, a voice) and falls back                                                              |
+| `high_hit` | 0–1     | jumps up on each high onset (a hi-hat, a cymbal) and falls back                                                                     |
+| `tempo`    | 0–1     | how fast the beat is: 0 at 60 beats a minute or slower, 1 at 180 or faster; 0 until a beat is found                                 |
+| `energy`   | 0–1     | how intense the music has been over the last few seconds; moves slowly                                                              |
+| `bright`   | 0–1     | 0 dark and bassy, 1 sparkling                                                                                                       |
+| `rough`    | 0–1     | 0 smooth, pure notes (a flute, a soft pad), 1 noise (cymbals, distortion, a crowd)                                                  |
+| `balance`  | −1 to 1 | which side the sound comes from: −1 left, 0 the middle, 1 right                                                                     |
+| `note`     | 0–360   | the note or chord sounding now, as a hue: C 0, G 30, D 60, A 90 and on round the circle of fifths, so close notes get close colours |
+| `clear`    | 0–1     | how clearly a note or chord stands out: 1 for a single note, about 0.6 for a chord, near 0 for drums alone                          |
+| `key`      | 0–360   | the song's key on the same wheel (a minor key reads as the major key with the same notes); stays the same for most of a song        |
+| `major`    | 0–1     | 1 a major key (often heard as happy), 0 minor (often heard as sad), 0.5 unsure                                                      |
+| `pitch`    | 0–1     | how high the tune is against where it has been lately: 0.5 its usual height, 1 half an octave or more above                         |
+| `quiet`    | 0–1     | rises in a quiet part of the song                                                                                                   |
+| `build`    | 0–1     | rises while the music builds up: louder, brighter and busier than a few seconds before                                              |
+| `drop`     | 0–1     | jumps up when the bass comes in after a quiet part or a build, and falls back over a second or two                                  |
+| `change`   | 0–1     | jumps up when a new part of the song starts, and falls back                                                                         |
+| `words`    | 0–1     | rises while a line is sung; 0 unless you set `player.words` (see below)                                                             |
+| `chorus`   | 0–1     | rises while a line the song keeps coming back to is sung; 0 unless you set `player.words`                                           |
+| `position` | seconds | how far into the song it is; for live sound, the seconds since listening started                                                    |
+
+Some things worth knowing:
+
+- **The values follow the song, not the volume.** Levels are measured against how loud the music
+  has been lately, so a quiet song moves as much as a loud one, and turning the volume down
+  changes little.
+- **Hits jump and fade.** The `_hit` values, `drop` and `change` jump up at once and fall back
+  over a moment, so they make good flashes and kicks without any smoothing of your own.
+- **`note` and `key` are hues**, ready for `hsl()`. They wrap round from 360 to 0, so don't average
+  or smooth them as plain numbers, or they can swing through the whole wheel.
+- `words` and `chorus` need the song's timed words, which this package doesn't look up. Give the
+  player anything with `at(seconds)` that returns `{ words, chorus }` as `player.words`.
+- `MUSIC_FIELDS` lists the names, `musicRange(name)` gives a value's range, and `silence()` gives
+  every value at 0.
+
+## License
+
+MIT

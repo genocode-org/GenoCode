@@ -2,9 +2,8 @@
 // another browser tab. The sound passes through a small audio worklet that hands every sample to a
 // MusicAnalyser.
 
-import { silence, type MusicInputs } from "@genocode/core";
+import { silence, type MusicInputs } from "./inputs.js";
 import { MusicAnalyser } from "./analyser.js";
-import type { SongWords } from "./words.js";
 
 /** The rate DancerDNA analysed at, so the octaves land where they did. */
 const RATE = 44100;
@@ -43,10 +42,11 @@ export class MusicPlayer {
   name = "";
   source: MusicSource | undefined;
   /**
-   * The song's timed words, once they're found, for music.words and music.chorus. Set by whoever
-   * looks them up; forgotten when the music stops or changes.
+   * The song's timed words, once they're found, for music.words and music.chorus: anything that
+   * gives those two values at a place in the song, in seconds. Set by whoever looks them up;
+   * forgotten when the music stops or changes. Without it both stay 0.
    */
-  words: SongWords | undefined;
+  words: { at(seconds: number): { words: number; chorus: number } } | undefined;
   /** Called when the music stops by itself, as when the user stops sharing a tab. */
   onEnd: (() => void) | undefined;
   /** Called when a song file or address plays to its end, which it only does when not looping. */
