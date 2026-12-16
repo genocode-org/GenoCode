@@ -2,6 +2,7 @@ creature Breeze
 // Four sprays of rings blowing out round a pale ball, their colours shading with height and
 // depth.
 // Inspired by Breeze, a DancerDNA creature.
+shuffle variants
 
 gene reach = (1.652, 3, 4.867) in (0, 1, 2)..(5, 5, 6) // how far the rings wander: across, up and forward
 gene reach_waves = (0.3183, 0.4983, 0.3183) in (0, 0, 0)..(0.7958, 0.7958, 0.7958) // how many waves they wander in, from the first ring to the last

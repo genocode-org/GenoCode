@@ -2,6 +2,7 @@ creature Neuron
 // A nerve cell: a body with three branching trees of wiggling dendrites, inside two mirrored
 // loops of field lines.
 // Inspired by Neuron, a DancerDNA creature.
+shuffle variants
 
 gene turn = (-77.86, 18.88, -140.4) in (-229.2, -229.2, -229.2)..(229.2, 229.2, 229.2) // how the cell is turned: up, sideways and round
 gene body_size = 2.929 in 2..7

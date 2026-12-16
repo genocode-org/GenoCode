@@ -2,6 +2,7 @@ creature Psybat
 // A bat with striped wings, each wing a fan of 27 ribs, each rib a long vane ending in a bead,
 // with a bone of beads beside it.
 // Inspired by Psybat, a DancerDNA creature.
+shuffle variants
 
 gene shoulder = 7.692 in -40..60 // how far from the middle each wing starts
 gene spread = 23.93 in -171.9..171.9 // how far the wings turn out to the sides

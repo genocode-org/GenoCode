@@ -2,6 +2,7 @@ creature Cobra
 // Two snakes, mirror images of each other, swaying and twisting as they grow, with fins along
 // their sides and a pearl in a ring between them.
 // Inspired by Cobra, a DancerDNA creature.
+shuffle variants
 
 gene scales = 1 in 0..1 // how much its skin and pearl wear their textures
 

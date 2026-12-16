@@ -2,6 +2,7 @@ creature Starfish
 // Four arms, each a wobbling stem of rings ending in a spiral of long petals with a bead at the
 // end of each.
 // Inspired by Starfish, a DancerDNA creature.
+shuffle variants
 
 gene swirl = 0 in 0..1 // how much it wears its swirling texture, as the Swirled variant does
 
