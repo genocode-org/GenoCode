@@ -14,7 +14,17 @@ npm install @genocode/music
 ## In a web page
 
 `MusicPlayer` plays a song file, an address, the microphone or another browser tab, and analyses
-it as it plays. Ask it for the values whenever you draw a frame:
+it as it plays. Ask it for the values whenever you draw a frame. This page has a ball that moves
+with the music, and two buttons to start it:
+
+```html
+<div id="ball" style="width: 100px; height: 100px; border-radius: 50%"></div>
+<button id="play">Play song.mp3</button>
+<button id="mic">Use the microphone</button>
+<script type="module" src="main.js"></script>
+```
+
+And `main.js`:
 
 ```js
 import { MusicPlayer } from "@genocode/music";
@@ -22,7 +32,7 @@ import { MusicPlayer } from "@genocode/music";
 const player = new MusicPlayer();
 const ball = document.querySelector("#ball");
 
-// Browsers only play sound after a click, so start from one.
+// Browsers only play sound after a click, so the music starts from the buttons.
 document.querySelector("#play").onclick = () => player.playUrl("song.mp3");
 document.querySelector("#mic").onclick = () => player.listen();
 
@@ -51,18 +61,57 @@ draw();
 `MusicAnalyser` does the analysis on samples you give it, so it also runs in Node, a worker, or
 anywhere you have the sound as numbers: to work out a song's values ahead of time for a video, say.
 
-```js
-import { MusicAnalyser } from "@genocode/music";
+The samples are numbers from −1 to 1, for the left and the right channel. This package doesn't read
+sound files, so first turn the song into plain samples, for example with
+[FFmpeg](https://ffmpeg.org):
 
-const analyser = new MusicAnalyser(44100); // the samples' rate
-// left and right are Float32Arrays of samples from -1 to 1, in pieces of any length.
-analyser.push(left, right); // leave out right for mono
-console.log(analyser.music.bass, analyser.beat(), analyser.tempo);
+```sh
+ffmpeg -i song.mp3 -f f32le -ac 2 -ar 44100 song.raw
 ```
 
-`analyser.time` is how many seconds of sound it has been given. The values are as of the latest
-sound, so for a value every frame, push a frame's worth of samples (rate ÷ frames a second) and
-read them after each push.
+That writes the samples as 32-bit numbers, left and right in turn, 44,100 a second. This Node
+script reads them, gives them to the analyser a video frame at a time, and prints the values every
+second:
+
+```js
+import { readFileSync } from "node:fs";
+import { MusicAnalyser } from "@genocode/music";
+
+const RATE = 44100; // samples a second, as in the ffmpeg command
+const FPS = 30; // frames a second of the video you're making
+
+// Split the file's samples into a left and a right channel.
+const bytes = readFileSync("song.raw");
+const both = new Float32Array(bytes.buffer, bytes.byteOffset, bytes.length / 4);
+const count = both.length / 2;
+const left = new Float32Array(count);
+const right = new Float32Array(count);
+for (let i = 0; i < count; i++) {
+  left[i] = both[2 * i];
+  right[i] = both[2 * i + 1];
+}
+
+const analyser = new MusicAnalyser(RATE);
+for (let frame = 0; ((frame + 1) * RATE) / FPS <= count; frame++) {
+  // This frame's samples. A mono song can leave out the right channel.
+  const from = Math.round((frame * RATE) / FPS);
+  const to = Math.round(((frame + 1) * RATE) / FPS);
+  analyser.push(left.subarray(from, to), right.subarray(from, to));
+
+  // The values now, at the end of this frame: printed once a second.
+  if (frame % FPS === 0) {
+    const { bass, hit, note } = analyser.music;
+    const tempo =
+      analyser.tempo === undefined ? "no beat yet" : `${Math.round(analyser.tempo)} beats a minute`;
+    console.log(
+      `${analyser.time.toFixed(1)} s: bass ${bass.toFixed(2)}, hit ${hit.toFixed(2)}, note ${Math.round(note)}, ${tempo}`,
+    );
+  }
+}
+```
+
+`analyser.time` is how many seconds of sound it has been given, `analyser.beat()` is where it is
+in the beat (0 to 1), and `analyser.tempo` is the beats a minute, once it has found the beat.
 
 ## The values
 
@@ -122,18 +171,25 @@ ask for the values, and it returns whether a line is being sung there (`words`) 
 line belongs to the chorus (`chorus`), each from 0 to 1:
 
 ```js
+import { MusicPlayer } from "@genocode/music";
+
+const player = new MusicPlayer();
+
 // When each line is sung, in seconds, and whether it's part of the chorus.
 const lines = [
   { start: 12.5, end: 16.0, chorus: false },
   { start: 16.2, end: 20.0, chorus: true },
 ];
 
-await player.playUrl("song.mp3");
-player.words = {
-  at(seconds) {
-    const line = lines.find((l) => seconds >= l.start && seconds < l.end);
-    return { words: line ? 1 : 0, chorus: line?.chorus ? 1 : 0 };
-  },
+// The play button from the page in "In a web page": the song starts, then gets its words.
+document.querySelector("#play").onclick = async () => {
+  await player.playUrl("song.mp3");
+  player.words = {
+    at(seconds) {
+      const line = lines.find((l) => seconds >= l.start && seconds < l.end);
+      return { words: line ? 1 : 0, chorus: line?.chorus ? 1 : 0 };
+    },
+  };
 };
 ```
 
