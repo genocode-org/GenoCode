@@ -1,7 +1,6 @@
 creature Monster
 // A many-eyed monster with curling tentacles, sitting on a ring of coral.
 // Inspired by Monster, a DancerDNA creature.
-shuffle variants
 
 gene overall = 1 in 0.25..4 log // how big the whole creature is, coral and all
 gene head_size = 5.51 in 2..8
