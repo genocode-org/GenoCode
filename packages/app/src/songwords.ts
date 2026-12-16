@@ -3,13 +3,8 @@
 // its name ("Artist - Title.mp3"); they and the song's length are looked up on lrclib.net. What's
 // found is remembered in this browser, so the same song isn't looked up again.
 
-import {
-  findWords,
-  songFromFileName,
-  SongWords,
-  type MusicPlayer,
-  type TimedLine,
-} from "@genocode/music";
+import type { MusicPlayer } from "@genocode/music";
+import { findWords, songFromFileName, SongWords, type TimedLine } from "./words.js";
 
 /**
  * Where finding the words has got to: switched off, looking, found, not there for this song, the
