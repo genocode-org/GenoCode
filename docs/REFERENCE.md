@@ -244,6 +244,8 @@ function swing(amount) {
 }
 ```
 
+<!-- picture: kit view=0,60 -->
+
 ```
 creature Puffer
 
@@ -266,6 +268,8 @@ kit Spikes {
   }
 }
 ```
+
+![Puffer seen from above: a white ball with a ring of twelve cone spikes round it, from its own kit Spikes](images/kit.png)
 
 **See also:** [use](#use), [Kits](LANGUAGE.md#31-kits)
 
@@ -301,6 +305,8 @@ use Name item version … { gene = value … }
 
 **Example**
 
+<!-- picture: use view=top -->
+
 ```
 creature Fish
 
@@ -320,6 +326,10 @@ function swing(amount) {
 }
 ```
 
+![Fish seen from above: a long white body with a round flat fin on each side, from version 1 of the kit's fin](images/use.png)
+
+<!-- picture: use-newest view=70,15 -->
+
 ```
 creature Swayer
 
@@ -336,6 +346,8 @@ variant Calm {
   Fins.fin.sway = 5
 }
 ```
+
+![Swayer seen from the side: a ball with a long flat oval fin, from version 2 of the kit's fin](images/use-newest.png)
 
 **See also:** [kit](#kit), [variant](#variant), [Kits](LANGUAGE.md#31-kits)
 

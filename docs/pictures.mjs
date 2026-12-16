@@ -11,7 +11,7 @@
 // `views=front,top` (side by side), `time=2` (seconds), `variant=Name` and `variants=all` (the
 // creature and then each of its variants, side by side) and `morph=A,B` (variant A, halfway
 // through the morph from A to B, and B, side by side). `columns=N` puts the pictures in rows of
-// N instead of one long row. A pattern file is drawn flat, filling the picture. Code that isn't a
+// N instead of one long row. A creature that uses a kit finds it among the page's examples. A pattern file is drawn flat, filling the picture. Code that isn't a
 // whole file is drawn inside a creature, as the docs tests check it.
 //
 //   npm run build && node docs/pictures.mjs   draws every picture again
@@ -83,9 +83,11 @@ function flat(program) {
   );
 }
 
-function draw({ name, options, code }) {
+function draw({ name, options, code }, kits) {
   const whole = /^(creature|background|dance|pattern) \w+\n/.test(code);
-  let program = core.check(whole ? code : `creature Example\n${code}`);
+  let program = core.check(whole ? code : `creature Example\n${code}`, {
+    kits: (kit) => kits.get(kit),
+  });
   const errors = program.diagnostics.filter((d) => d.severity === "error");
   if (errors.length > 0) throw new Error(`${name}: ${errors.map((e) => e.message).join("; ")}`);
   if (program.file.kind === "pattern") program = flat(program);
@@ -184,11 +186,15 @@ mkdirSync(images, { recursive: true });
 const fingerprints = {};
 for (const doc of DOCS) {
   const markdown = readFileSync(new URL(`docs/${doc}`, root), "utf8");
+  // A creature that uses a kit finds it among the page's examples, as the docs tests do.
+  const kits = new Map(
+    [...markdown.matchAll(/^```\n(kit (\w+)\n[\s\S]*?)^```$/gm)].map((m) => [m[2], m[1]]),
+  );
   for (const example of markedExamples(markdown)) {
     if (fingerprints[example.name]) throw new Error(`two pictures are called ${example.name}`);
     fingerprints[example.name] = example.fingerprint;
     if (only.length > 0 && !only.includes(example.name)) continue;
-    writeFileSync(new URL(`${example.name}.png`, images), draw(example));
+    writeFileSync(new URL(`${example.name}.png`, images), draw(example, kits));
     console.log(`${doc}: ${example.name}.png`);
   }
 }
