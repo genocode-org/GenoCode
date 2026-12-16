@@ -244,4 +244,33 @@ describe("MusicAnalyser", () => {
     expect(a.music.level).toBeGreaterThan(0.5);
     expect(a.music.energy).toBeLessThan(0.15);
   });
+
+  it("takes a sample that isn't a number as 0, so the values after it are still read", () => {
+    const a = new MusicAnalyser(RATE);
+    play(a, 2, tone(440, 0.5));
+    a.push(Float32Array.of(NaN, Infinity, -Infinity), Float32Array.of(NaN, NaN, NaN));
+    play(a, 2, tone(440, 0.5), 2);
+    expect(Object.values(a.music).every(Number.isFinite)).toBe(true);
+    expect(a.music.level).toBeGreaterThan(0.9);
+  });
+
+  it("takes a sample beyond −1..1 as −1 or 1", () => {
+    const huge = new MusicAnalyser(RATE);
+    const full = new MusicAnalyser(RATE);
+    play(huge, 2, tone(440, 0.5));
+    play(full, 2, tone(440, 0.5));
+    huge.push(Float32Array.of(1e30, -1e30));
+    full.push(Float32Array.of(1, -1));
+    play(huge, 2, tone(440, 0.5), 2);
+    play(full, 2, tone(440, 0.5), 2);
+    expect(huge.music).toEqual(full.music);
+  });
+
+  it("refuses a sample rate sound doesn't come at", () => {
+    for (const rate of [0, -44100, NaN, 1e12]) {
+      expect(() => new MusicAnalyser(rate)).toThrow(RangeError);
+    }
+    expect(() => new MusicAnalyser(8000)).not.toThrow();
+    expect(() => new MusicAnalyser(384000)).not.toThrow();
+  });
 });

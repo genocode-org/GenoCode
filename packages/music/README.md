@@ -55,14 +55,21 @@ draw();
   seconds for a song file.
 - `player.audio` is the `<audio>` element it plays through, if you want its volume or controls.
 - When nothing is playing, or it's paused, every value is 0.
+- The player listens through a small audio worklet that it makes as a `blob:` address. If your page
+  has a Content Security Policy, its `script-src` must allow `blob:`, or the player can't start.
+- If the player can't start, the music, the microphone or the shared tab is stopped again, so the
+  browser doesn't go on showing it as in use.
 
 ## Without a browser
 
 `MusicAnalyser` does the analysis on samples you give it, so it also runs in Node, a worker, or
 anywhere you have the sound as numbers: to work out a song's values ahead of time for a video, say.
 
-The samples are numbers from −1 to 1, for the left and the right channel. This package doesn't read
-sound files, so first turn the song into plain samples, for example with
+The samples are numbers from −1 to 1, for the left and the right channel. A number beyond them
+counts as −1 or 1, and one that isn't a number (NaN) as 0, so a damaged stretch of sound can't spoil
+the values after it. The sample rate can be from 8,000 to 384,000 a second.
+
+This package doesn't read sound files, so first turn the song into plain samples, for example with
 [FFmpeg](https://ffmpeg.org):
 
 ```sh

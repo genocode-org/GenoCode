@@ -88,6 +88,10 @@ const ROUGH_BANDS = 5;
 /** How noise-like a band's spectrum is (0 a pure note, 1 flat) when the sound is noise. */
 const NOISE = 0.56;
 
+/** The lowest and highest sample rates taken, in samples a second. */
+const LOWEST_RATE = 8000;
+const HIGHEST_RATE = 384000;
+
 /** Follows a value's recent peak, falling slowly when the value stays below it. */
 class Peak {
   value = 0;
@@ -175,6 +179,11 @@ export class MusicAnalyser {
   private current: MusicInputs = silence();
 
   constructor(readonly sampleRate = 44100) {
+    if (!(sampleRate >= LOWEST_RATE && sampleRate <= HIGHEST_RATE)) {
+      throw new RangeError(
+        `sample rate ${sampleRate} isn't one sound comes at: give ${LOWEST_RATE} to ${HIGHEST_RATE}`,
+      );
+    }
     this.beats = new BeatTracker(sampleRate / HOP);
     this.notes = new Notes(sampleRate);
   }
@@ -199,13 +208,18 @@ export class MusicAnalyser {
     return this.beats.tempo;
   }
 
-  /** Adds samples (−1..1). Mono music can leave out `right`. */
+  /**
+   * Adds samples (−1..1). Mono music can leave out `right`. A sample beyond −1..1 counts as −1 or 1,
+   * and one that isn't a number (NaN) as 0, so a damaged stretch of sound can't spoil what follows.
+   */
   push(left: Float32Array, right: Float32Array = left): void {
     for (let i = 0; i < left.length; i++) {
-      this.left[this.next] = left[i]!;
-      this.right[this.next] = right[i] ?? left[i]!;
+      const l = sample(left[i]!);
+      const r = sample(right[i] ?? left[i]!);
+      this.left[this.next] = l;
+      this.right[this.next] = r;
       this.next = (this.next + 1) % BLOCK;
-      this.mono[this.monoNext] = (left[i]! + (right[i] ?? left[i]!)) / 2;
+      this.mono[this.monoNext] = (l + r) / 2;
       this.notes.push(this.mono[this.monoNext]!);
       this.monoNext = (this.monoNext + 1) % SPECTRUM_BLOCK;
       this.samples++;
@@ -399,4 +413,9 @@ export class MusicAnalyser {
 
 function clamp(x: number, lo: number, hi: number): number {
   return Math.min(Math.max(x, lo), hi);
+}
+
+/** A sample as −1..1: one that isn't a number counts as 0. */
+function sample(s: number): number {
+  return s >= -1 ? Math.min(s, 1) : s < -1 ? -1 : 0;
 }
