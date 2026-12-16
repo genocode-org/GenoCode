@@ -4,8 +4,6 @@ creature Cobra
 // Inspired by Cobra, a DancerDNA creature.
 shuffle variants
 
-gene scales = 1 in 0..1 // how much its skin and pearl wear their textures
-
 gene sway = 28.09 in -28.65..28.65 // how far the body sways from side to side
 gene sway_waves = 2.659 in 1..3 // how many half-waves the sway makes along the body
 gene rise = -3.236 in -28.65..28.65 // how far the body rises and falls
@@ -71,8 +69,6 @@ part snake(side) {
     grow taper
     forward 0.45
     colour skin(bump(along))
-    texture mixed(pattern(kaleidoscope, 47, 35, jewel, pearl), blend, lightning, 0.5)
-    wear scales
     total_y += turtle.position.y
     total_z += turtle.position.z
     lay
@@ -80,7 +76,6 @@ part snake(side) {
       pitch 90
       let reach = (fin.x * sin(180 * fin_waves.x * along), fin.y * sin(180 * fin_waves.y * along), fin.z * sin(180 * fin_waves.z * (along - 1)))
       move reach
-      texture none
       colour fins(bump(along))
       lay { grow reach * 3 }
     }
@@ -96,8 +91,6 @@ part pearl_ring {
   move (0, middle_y - turtle.position.y, middle_z - turtle.position.z) / size
   shape ball
   colour pearl_colour
-  texture mixed(pattern(kaleidoscope, ball_hue + ball_pulse * music.bass, 19, pastel, pearl), blend, lightning, 0.6)
-  wear scales
   grow pearl_size
   lay
   pitch ring_tilt.x
@@ -105,7 +98,6 @@ part pearl_ring {
   roll ring_tilt.z
   grow ring_size
   shape ring
-  texture none
   colour ring_colour
   lay
 }
