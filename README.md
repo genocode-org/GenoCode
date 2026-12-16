@@ -38,13 +38,15 @@ language is defined in [the language reference](https://genocode.piorek.co.za/do
 | `packages/blocks`    | the block editor                                                                         |
 | `packages/controls`  | gene, time and music controls for trying creatures in a web page                         |
 | `packages/community` | sharing creatures with the community gallery: the share format, the relay and the checks |
-| `packages/stage`     | plays a creature's morph and dance in a web page (used by the app)                       |
+| `packages/stage`     | plays a creature's morph and dance in a web page (used by the app and the phone player)  |
 | `packages/app`       | the web app                                                                              |
 | `packages/player`    | the phone player: creatures morph and dance to music, nothing else                       |
 | `creatures`          | the starter library of `.genie` creatures                                                |
+| `community`          | creatures shared by people who use GenoCode, shown in the community gallery              |
 | `dances`             | the starter dance styles                                                                 |
 | `patterns`           | the starter texture and background recipes                                               |
 | `docs`               | documentation                                                                            |
+| `branding`           | the logo and the icon for `.genie` files                                                 |
 
 ## Development
 
@@ -91,9 +93,17 @@ the genes, the code and the blocks:
   start. It's made in the browser: MP4 where the browser can, otherwise WebM.
 - **Patterns** designs texture and background recipes, with variations to breed, and exports
   them as code, background files or pictures.
-- **Library** has the starter creatures and dance styles, and everything saved in the browser.
-  Clicking a dance style dances the creature to it; **Make it its own** writes it into the
-  creature.
+- **Library** has everything saved in this browser, your kits, the starter creatures, the
+  community's creatures, and the starter backgrounds, patterns and dance styles. Clicking a dance
+  style dances the creature to it; **Make it its own** writes it into the creature.
+
+**Kits** hold parts, patterns and genes that many creatures share: a creature takes one with a line
+such as `use Sea`. **File › New kit** starts one, and **File › Put a part in a kit…** moves one of
+the open creature's parts into a kit. Saving a creature notes the version of each kit part it uses,
+so a later change to the kit doesn't change it until you update it.
+
+**File › Share with the community…** sends the open creature to be added to the community gallery
+(see [community](community/README.md)).
 
 In View, Morph and Dance, the buttons at the top right of the creature turn the picture to look from
 each side and (or the F key) show it full screen. **File › Keyboard shortcuts** lists the keys.
@@ -120,20 +130,22 @@ Piorek, J. _GenoCode: A Language for Evolvable Creatures_. Preprint, Zenodo, 202
 
 ## Related repositories
 
-`core`, `render` and `controls` are published to npm as
+`core`, `render`, `controls` and `music` are published to npm as
 [`@genocode/core`](https://www.npmjs.com/package/@genocode/core),
-[`@genocode/render`](https://www.npmjs.com/package/@genocode/render) and
-[`@genocode/controls`](https://www.npmjs.com/package/@genocode/controls), so tools can live in
+[`@genocode/render`](https://www.npmjs.com/package/@genocode/render),
+[`@genocode/controls`](https://www.npmjs.com/package/@genocode/controls) and
+[`@genocode/music`](https://www.npmjs.com/package/@genocode/music), so tools can live in
 repositories of their own:
 
-| Repository                                                         | Contents                                                             |
-| ------------------------------------------------------------------ | -------------------------------------------------------------------- |
-| [GenoCode-cli](https://github.com/genocode-org/GenoCode-cli)       | `genie`, the command line: check, format and render creatures        |
-| [GenoCode-vscode](https://github.com/genocode-org/GenoCode-vscode) | the VS Code extension and language server                            |
-| [GenoCode-agent](https://github.com/genocode-org/GenoCode-agent)   | an AI agent that designs creatures from a description, with Claude   |
-| [GenoCode-sample](https://github.com/genocode-org/GenoCode-sample) | a small React site showing how to put creatures in your own web page |
+| Repository                                                         | Contents                                                                                   |
+| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------ |
+| [GenoCode-cli](https://github.com/genocode-org/GenoCode-cli)       | `genie`, the command line: check, format, render, mutate, breed and morph creatures        |
+| [GenoCode-vscode](https://github.com/genocode-org/GenoCode-vscode) | the VS Code extension and language server                                                  |
+| [GenoCode-agent](https://github.com/genocode-org/GenoCode-agent)   | Claude designs creatures from a description, or teaches you to write them                  |
+| [GenoCode-sample](https://github.com/genocode-org/GenoCode-sample) | a small React site, and an article page, showing how to put creatures in your own web page |
 
-A version tag (such as `v0.2.0`) publishes `core`, `render` and `controls` to npm.
+A version tag (such as `v0.2.0`) publishes `core`, `render`, `controls` and `music` to npm: each one
+whose version isn't on npm yet.
 
 ## Credits and license
 
