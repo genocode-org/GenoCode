@@ -2,6 +2,7 @@ creature Transformer
 // Tubes, cubes, cones, balls and rings, scattered in waves and copied into all eight corners of
 // space, each copy a slightly stretched mirror image of the next.
 // Inspired by Transformer, a DancerDNA creature.
+shuffle variants
 
 gene mirror_x = (-0.9654, 1.076, 1.073) in (-1.1, 0.9, 0.9)..(-0.9, 1.1, 1.1) // how the left half is made from the right: -1 is an exact mirror image
 gene mirror_y = (1.058, -1.061, 1.011) in (0.9, -1.1, 0.9)..(1.1, -0.9, 1.1) // the lower quarter from the upper

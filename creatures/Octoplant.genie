@@ -2,6 +2,7 @@ creature Octoplant
 // Eight fronds of beads curling out like the arms of an octopus, their colours shading with
 // height and depth.
 // Inspired by Octoplant, a DancerDNA creature.
+shuffle variants
 
 gene reach = (4.492, 13.9, 19.67) in (3, 3, 3)..(20, 20, 20) // how far the beads wander: across, up and forward
 gene reach_waves = (0.5563, 0.5624, 0.5415) in (0, 0, 0)..(0.7958, 0.7958, 0.7958) // how many waves they wander in, from the first bead to the last
