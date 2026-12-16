@@ -37,6 +37,14 @@ describe("help", () => {
     for (const k of KEYWORDS) expect(KEYWORD_HELP.has(k), k).toBe(true);
   });
 
+  it("explains `shuffle variants`, but not a part called shuffle", () => {
+    expect(helpHere("creature T\nshuf|fle variants\nlay\n")?.title).toBe("shuffle variants");
+    expect(helpHere("creature T\nshuffle vari|ants\nlay\n")?.title).toBe("shuffle variants");
+    expect(helpHere("creature T\nshuf|fle\n\npart shuffle {\n  lay\n}\n")?.title).not.toBe(
+      "shuffle variants",
+    );
+  });
+
   it("only documents functions the spec has, under sections it has", () => {
     for (const [name, help] of [...FUNCTION_HELP, ...KEYWORD_HELP]) {
       expect(spec, name).toMatch(new RegExp(`\\b${name}\\b`));

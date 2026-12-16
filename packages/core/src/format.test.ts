@@ -24,6 +24,12 @@ describe("formatter", () => {
     );
   });
 
+  it("writes `shuffle variants` with one space", () => {
+    expect(fmt("creature T\nshuffle   variants\nlay\n")).toBe(
+      "creature T\nshuffle variants\nlay\n",
+    );
+  });
+
   it("uses brackets only where they're needed", () => {
     const cases: [string, string][] = [
       ["(1 + 2) * 3", "(1 + 2) * 3"],

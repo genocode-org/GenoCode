@@ -15,7 +15,7 @@ import type { MusicPlayer } from "@genocode/music";
 import type { CreatureView } from "@genocode/render";
 import { FrameBuilder, type Built } from "./builder.js";
 import { buildCreature, type Creature } from "./creature.js";
-import { morphAt, type MorphFrame } from "./morph.js";
+import { loopOrder, morphAt, type MorphFrame } from "./morph.js";
 import { songLook } from "./songlook.js";
 
 export interface DanceFrame extends MorphFrame {
@@ -36,6 +36,8 @@ export class DanceFloor {
   /** The creature's family as it is, and as it looks for the song playing. */
   private family: Creature[] = [];
   private members: Creature[] = [];
+  /** The order the family is visited in, when it's shuffled. */
+  private order: ((step: number) => number) | undefined;
   /** The look it's shrinking away from, after the song changed, and since when. */
   private leaving: Creature[] | undefined;
   private changed = 0;
@@ -73,6 +75,7 @@ export class DanceFloor {
     locked: ReadonlySet<string>,
   ): void {
     this.family = members;
+    this.order = loopOrder(members);
     this.song = song;
     this.locked = locked;
     this.members = this.look();
@@ -201,7 +204,7 @@ export class DanceFloor {
 
     // The dancer counts in creatures; the loop runs from 0 to 1.
     const at = this.dancer.morph / this.members.length;
-    const f = morphAt(this.members, at);
+    const f = morphAt(this.members, at, this.order);
     // After the song changes, the old look shrinks away, and the new one takes its place while
     // it's tiny and grows back: the two looks can differ in ways that can't blend, such as where
     // things are placed at random, so they're never seen changing.
@@ -210,7 +213,7 @@ export class DanceFloor {
       const t = (now - this.changed) / 1000 / CHANGE_SECONDS;
       if (t >= 1) this.leaving = undefined;
       else {
-        if (t < 0.5) f.creature = morphAt(this.leaving, at).creature;
+        if (t < 0.5) f.creature = morphAt(this.leaving, at, this.order).creature;
         size = Math.max(SMALLEST, (1 + Math.cos(2 * Math.PI * t)) / 2);
       }
     }

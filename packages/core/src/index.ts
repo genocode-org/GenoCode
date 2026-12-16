@@ -96,6 +96,7 @@ export {
   helpAt,
   KEYWORD_HELP,
   KIT_WORD_HELP,
+  SHUFFLE_HELP,
   MEMBER_HELP,
   type Completion,
   type CompletionKind,

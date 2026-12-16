@@ -309,6 +309,18 @@ export function defineBlocks(): void {
     },
   });
 
+  define("g_shuffle", {
+    init(this: GBlock) {
+      this.extra = {};
+      this.appendDummyInput().appendField("shuffle variants");
+      statement(
+        this,
+        HUES.genes,
+        "Morph and Dance show the creature and its variants in a random order.",
+      );
+    },
+  });
+
   define("g_setting", {
     init(this: GBlock) {
       this.extra = {};

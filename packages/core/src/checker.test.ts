@@ -183,6 +183,28 @@ describe("checker: breed", () => {
   });
 });
 
+describe("checker: shuffle variants", () => {
+  it("shuffles only when the creature says `shuffle variants`", () => {
+    expect(check("creature T\nlay\n").shuffled).toBe(false);
+    expect(check("creature T\nshuffle variants\nlay\n").shuffled).toBe(true);
+  });
+
+  it("allows `shuffle variants` once, at the top level", () => {
+    expect(errors("shuffle variants\nshuffle variants")).toEqual([
+      "The creature already says `shuffle variants`.",
+    ]);
+    expect(errors("part p {\n  shuffle variants\n}\np")).toEqual([
+      "`shuffle variants` can only be at the top level of a creature.",
+    ]);
+  });
+
+  it("still lets a creature use `shuffle` and `variants` as names", () => {
+    expect(
+      errors("let variants = 2\nforward variants\nshuffle\n\npart shuffle {\n  lay\n}"),
+    ).toEqual([]);
+  });
+});
+
 describe("checker: statements and types", () => {
   it("checks where statements go", () => {
     rejects("reshape {\n  lay\n}", "Inside `reshape` and `lay` blocks");

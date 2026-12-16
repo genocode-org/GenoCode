@@ -760,6 +760,7 @@ class Run {
       case "Dance":
       case "Variant":
       case "Breed":
+      case "Shuffle":
       case "GeneSetting":
       case "Pattern":
       case "ErrorStmt":
@@ -1024,6 +1025,7 @@ class Run {
       case "Dance":
       case "Variant":
       case "Breed":
+      case "Shuffle":
       case "GeneSetting":
       case "Pattern":
       case "ErrorStmt":

@@ -79,6 +79,8 @@ export interface CheckResult {
   variants: Variant[];
   /** The app may mutate and breed the creature: false when it says `breed off` (section 19). */
   breedable: boolean;
+  /** Morphing and dancing visit the variants in a random order: it says `shuffle variants`. */
+  shuffled: boolean;
   /**
    * Every name the checker could tie to its declaration: genes, parts, functions and variables,
    * where they're declared and wherever they're used, in no particular order.
@@ -162,6 +164,7 @@ function result(
     usesRandom: checker.usesRandom,
     variants: checker.variants,
     breedable: checker.breedable,
+    shuffled: checker.shuffled,
     references: checker.references,
     kits: checker.kits,
     imports: checker.imports,
@@ -381,6 +384,7 @@ class Checker {
   variants: Variant[] = [];
   breedable = true;
   private breedSpan: Span | undefined;
+  shuffled = false;
   references: NameReference[] = [];
   private randomSpan: Span | undefined;
   private readonly fullNames = new Set<string>();
@@ -1551,6 +1555,15 @@ class Checker {
         } else {
           this.breedSpan = stmt.span;
           this.breedable = stmt.on;
+        }
+        return;
+      case "Shuffle":
+        if (!creatureTop) {
+          this.error(stmt.span, "`shuffle variants` can only be at the top level of a creature.");
+        } else if (this.shuffled) {
+          this.error(stmt.span, "The creature already says `shuffle variants`.");
+        } else {
+          this.shuffled = true;
         }
         return;
       case "GeneSetting":
