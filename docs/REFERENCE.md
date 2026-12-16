@@ -28,8 +28,8 @@ are always in degrees.
 
 ## Contents
 
-1. [Files](#1-files): [creature](#creature), [breed](#breed), [variant](#variant), [kit](#kit),
-   [use](#use)
+1. [Files](#1-files): [creature](#creature), [breed](#breed), [variant](#variant),
+   [shuffle variants](#shuffle-variants), [kit](#kit), [use](#use)
 2. [Genes, variables, parts and functions](#2-genes-variables-parts-and-functions):
    [gene](#gene), [let](#let), [assignment](#assignment), [part](#part), [function](#function),
    [return](#return)
@@ -194,6 +194,62 @@ variant Wide {
 | `cap`  | 1.6          | 1      | 2.6                          |
 
 **See also:** [gene](#gene), [Variants](LANGUAGE.md#66-variants)
+
+### shuffle variants
+
+Shows the creature and its variants in a random order when morphing and dancing.
+
+```text
+shuffle variants
+```
+
+**Used in:** a creature's top level, at most once.
+
+**Remarks**
+
+- Without it, Morph and Dance go round in the order the variants are written. With it, they start
+  with the creature itself and then go round in rounds: each round shows the creature and every
+  variant once, in a random order, never the same one twice in a row.
+- It's for creatures whose variants can follow one another in any order, as in the example, where
+  every variant is the same cube, only longer, turned or another colour. A creature whose variants
+  tell a story in order, such as stages of a life, leaves it out.
+- A dance that reverses goes back the way it came.
+- `shuffle` and `variants` are ordinary names everywhere else.
+
+**Example**
+
+<!-- picture: shuffle-variants variants=all view=three-quarter -->
+
+```
+creature Gem
+// Any of its variants can follow any other.
+shuffle variants
+
+gene stretch = 1 in 0.5..2
+gene twist = 0 in 0..90
+gene shade = hsv(200, 0.6, 1) in hsv(0, 0.3, 0.5)..hsv(360, 1, 1)
+
+colour shade
+shape cube
+roll twist
+lay { grow (1, 1, stretch) }
+
+variant Long {
+  stretch = 2
+}
+
+variant Turned {
+  twist = 45
+}
+
+variant Ruby {
+  shade = hsv(350, 0.8, 0.9)
+}
+```
+
+![Four cubes side by side: the blue Gem, Long (twice as long), Turned (tipped over on one edge) and Ruby (red)](images/shuffle-variants.png)
+
+**See also:** [variant](#variant), [Morphing](LANGUAGE.md#193-morphing)
 
 ### kit
 

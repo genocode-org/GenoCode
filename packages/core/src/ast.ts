@@ -212,6 +212,7 @@ export type Stmt =
   | DanceDecl
   | VariantDecl
   | BreedSetting
+  | ShuffleSetting
   | GeneSetting
   | Let
   | Assign
@@ -302,6 +303,11 @@ export interface VariantDecl extends StmtBase {
 export interface BreedSetting extends StmtBase {
   kind: "Breed";
   on: boolean;
+}
+
+/** `shuffle variants`: morphing and dancing visit the variants in a random order (section 19.3). */
+export interface ShuffleSetting extends StmtBase {
+  kind: "Shuffle";
 }
 
 /** `whorl.petals = 9` inside a variant: a gene, by its full name, and its value. */

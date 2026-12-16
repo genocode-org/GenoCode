@@ -16,5 +16,5 @@ export {
 } from "./creature.js";
 export { DanceFloor, type DanceFrame } from "./dance.js";
 export { drawFieldsInWorkers } from "./fields.js";
-export { Morpher, morphAt, type MorphFrame } from "./morph.js";
+export { loopOrder, Morpher, morphAt, shuffledOrder, type MorphFrame } from "./morph.js";
 export { songLook } from "./songlook.js";

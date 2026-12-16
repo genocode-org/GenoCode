@@ -414,6 +414,15 @@ class Parser {
         });
       }
       if (t.text === "use" && this.peek(1).kind === "name") return this.parseUse();
+      if (
+        t.text === "shuffle" &&
+        this.peek(1).kind === "name" &&
+        this.peek(1).text === "variants"
+      ) {
+        this.next();
+        this.next();
+        return this.endSimple({ kind: "Shuffle", ...this.base(start) });
+      }
       const after = this.peek(1);
       if (
         this.patternDepth > 0 &&

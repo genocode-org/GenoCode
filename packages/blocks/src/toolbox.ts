@@ -149,6 +149,7 @@ export const TOOLBOX = {
       }),
       block({ type: "g_variant", fields: { NAME: "Big" } }),
       block({ type: "g_breed", fields: { ON: "off" } }),
+      block({ type: "g_shuffle" }),
       block({ type: "g_setting", fields: { GENE: "size" }, inputs: { VALUE: n("2") } }),
     ]),
     category("Patterns", HUES.look, [

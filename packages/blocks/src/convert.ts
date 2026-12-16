@@ -298,6 +298,9 @@ function stmtBlock(s: Stmt): BlockState {
       type = "g_breed";
       fields["ON"] = s.on ? "on" : "off";
       break;
+    case "Shuffle":
+      type = "g_shuffle";
+      break;
     case "GeneSetting":
       type = "g_setting";
       fields["GENE"] = s.gene;
@@ -746,6 +749,8 @@ class Reader {
         return { ...base, ...name, kind: "Variant", body: this.block(b, "BODY") };
       case "g_breed":
         return { ...base, kind: "Breed", on: field("ON") === "on" };
+      case "g_shuffle":
+        return { ...base, kind: "Shuffle" };
       case "g_setting":
         return {
           ...base,

@@ -1060,6 +1060,18 @@ export const KIT_WORD_HELP: ReadonlyMap<string, Help> = new Map([
   ],
 ]);
 
+/** `shuffle variants`, whose words aren't keywords (section 19.3). */
+export const SHUFFLE_HELP: Help = h(
+  "shuffle variants",
+  "Morph and Dance show the creature and its variants in a random order instead of the order they're written, so every variant must blend well with every other.",
+  "19.3",
+);
+
+/** Whether the word at `start` is in a `shuffle variants` line. */
+function shuffleAt(items: readonly Stmt[], start: number): boolean {
+  return items.some((s) => s.kind === "Shuffle" && start >= s.span.start && start < s.span.end);
+}
+
 /** Whether a kit word at `start` is the word itself rather than a name: a `use` line, a kit
  * block or a `version`. */
 function kitWordAt(node: unknown, start: number, word: string): boolean {
@@ -1153,6 +1165,9 @@ export function helpAt(
     if (patternWordAt(program.file.items, t.span.start, t.text) || isPatternHeader(program, t)) {
       return found(PATTERN_WORD_HELP.get(t.text));
     }
+  }
+  if (t.kind === "name" && (t.text === "shuffle" || t.text === "variants")) {
+    if (shuffleAt(program.file.items, t.span.start)) return found(SHUFFLE_HELP);
   }
   if (t.kind === "name" && KIT_WORD_HELP.has(t.text)) {
     const header =

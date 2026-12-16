@@ -143,6 +143,8 @@ function simpleText(s: Stmt): string | undefined {
       return s.value ? `return ${expr(s.value)}` : "return";
     case "Breed":
       return `breed ${s.on ? "on" : "off"}`;
+    case "Shuffle":
+      return "shuffle variants";
     case "Print":
       return `print(${s.args.map(expr).join(", ")})`;
     case "Lay":

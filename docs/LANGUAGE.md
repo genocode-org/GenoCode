@@ -283,7 +283,10 @@ Some words are only special in one place, and are ordinary names elsewhere:
 - `x`, `y` and `z` after `mirror` and `symmetric`,
 - the effect names `morph`, `zoom`, `spin`, `turn`, `reverse` and `flat` inside a `dance` block,
 - `picture` and `value` in pattern code, and `x`, `y`, `r` and `a` inside `picture { }`
-  ([section 14.1](#141-your-own-patterns)).
+  ([section 14.1](#141-your-own-patterns)),
+- `shuffle variants` on a line of its own at a creature's top level
+  ([section 19.3](#193-morphing)), and `kit`, `use` and `version` where kits allow them
+  ([section 3.1](#31-kits)).
 
 **Built-in names**, such as the library functions, constants, colour names, shape names and pattern
 kinds, and the words `gradient` and `spectrum`, can't be used as names of genes, variables, parameters,
@@ -1855,6 +1858,18 @@ and B share a program, a morph is smooth all the way; when their programs differ
 changes shape at the halfway point. A creature with variants ([6.6](#66-variants)) has a loop of its
 own: the creature itself, then each variant in the order they're written.
 
+A creature whose variants all blend well into one another, rather than telling a story in order,
+can ask for them in a random order with a line at its top level:
+
+```
+shuffle variants
+```
+
+Morphing and dancing then start with the creature itself and go round in rounds: each round shows
+the creature and every variant once, in a random order, and never the same one twice in a row, even
+from one round to the next. A dance that reverses goes back the way it came. A creature can say it
+only once. With fewer than two variants there's no order to shuffle, and the loop is as written.
+
 ### 19.4 Saving
 
 A creature that has been mutated, bred or morphed is saved as an ordinary creature file: its
@@ -1945,6 +1960,7 @@ item          = gene | part | function | statement
               | "dance" "{" dance_body "}"
               | pattern
               | "variant" NAME "{" { gene_ref "=" expr NL } "}"
+              | "shuffle" "variants" NL
               | use | kit_block ;
 pattern       = "pattern" NAME [ version ] "{" pattern_body "}" ;
 
@@ -2043,7 +2059,8 @@ constant expressions ([6.1](#61-declaring-genes)), where strings are allowed
 ([section 4](#4-lexical-structure)), and what pattern code and `picture { }` may use
 ([section 14.1](#141-your-own-patterns)), and what a kit may hold and where `version` may go
 ([section 3.1](#31-kits)). `"picture"` and `"value"` are only words in pattern code, and `"kit"`,
-`"use"` and `"version"` only in the places the grammar shows; elsewhere they are ordinary names.
+`"use"`, `"version"`, `"shuffle"` and `"variants"` only in the places the grammar shows; elsewhere
+they are ordinary names.
 
 ## 23. Not yet settled
 

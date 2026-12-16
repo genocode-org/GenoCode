@@ -201,8 +201,7 @@ let lastMeta = 0;
 let lastRing = 0;
 
 const floor = new DanceFloor(view, player, (f: DanceFrame) => {
-  const n = members.length;
-  const towards = names[(f.index + 1) % n] ?? "";
+  const towards = names[f.next] ?? "";
   const variant = $("who-variant");
   if (variant.textContent !== towards) variant.textContent = towards;
   const dots = $("loop").children;

@@ -1216,13 +1216,12 @@ const morpher = new Morpher(view, (f) => {
   if (performance.now() - lastPanel < 200) return;
   lastPanel = performance.now();
   showGenes(f.creature.program.genes, f.creature.values);
-  const next = (f.index + 1) % morpher.count;
   const label = (i: number) => {
     const c = morpher.member(i);
     return c.variant ?? (c === current ? (c.program.file.name ?? "") : `Creature ${i + 1}`);
   };
   $("morph-hint").textContent =
-    `${label(f.index)} → ${label(next)} · ${f.index + 1} of ${morpher.count}`;
+    `${label(f.index)} → ${label(f.next)} · ${f.index + 1} of ${morpher.count}`;
   showProblems(f.creature.program, f.problems);
 });
 
