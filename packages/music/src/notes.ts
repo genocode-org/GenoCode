@@ -96,9 +96,9 @@ export class Notes {
     return this.now;
   }
 
-  /** Adds one sample (−1..1) of both sides mixed. */
+  /** Adds one sample (−1..1) of both sides mixed; one that isn't a number counts as 0. */
   push(sample: number): void {
-    this.sum += sample;
+    this.sum += Number.isNaN(sample) ? 0 : Math.min(Math.max(sample, -1), 1);
     if (++this.summed < SLOWER) return;
     this.ring[this.next] = this.sum / SLOWER;
     this.next = (this.next + 1) % SPECTRUM_BLOCK;

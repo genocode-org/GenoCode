@@ -193,11 +193,18 @@ export class MusicPlayer {
     // graph has been awaited. The graph is joined up just after.
     this.audio.src = src;
     const playing = this.audio.play();
-    const ctx = await this.connect();
-    this.element ??= ctx.createMediaElementSource(this.audio);
-    this.element.connect(this.node!);
-    this.sendTo(ctx.destination);
-    this.begin(name, source);
+    try {
+      const ctx = await this.connect();
+      this.element ??= ctx.createMediaElementSource(this.audio);
+      this.element.connect(this.node!);
+      this.sendTo(ctx.destination);
+      this.begin(name, source);
+    } catch (e) {
+      // Not left playing where nothing is listening.
+      playing.catch(() => {});
+      this.stop();
+      throw e;
+    }
     try {
       await playing;
     } catch (e) {
@@ -206,14 +213,22 @@ export class MusicPlayer {
   }
 
   private async listenTo(stream: MediaStream, name: string, source: MusicSource): Promise<void> {
-    const ctx = await this.connect();
-    this.stream = stream;
-    this.microphone = ctx.createMediaStreamSource(stream);
-    this.microphone.connect(this.node!);
-    // Live sound isn't played back: the microphone would howl, and the tab plays its own. The
-    // worklet still runs.
-    this.sendTo(silentOutput(ctx));
-    this.begin(name, source);
+    try {
+      const ctx = await this.connect();
+      this.stream = stream;
+      this.microphone = ctx.createMediaStreamSource(stream);
+      this.microphone.connect(this.node!);
+      // Live sound isn't played back: the microphone would howl, and the tab plays its own. The
+      // worklet still runs.
+      this.sendTo(silentOutput(ctx));
+      this.begin(name, source);
+    } catch (e) {
+      // The microphone or the tab isn't left shared, with the browser showing it, when nothing
+      // can listen to it.
+      stream.getTracks().forEach((t) => t.stop());
+      if (this.stream === stream) this.stop();
+      throw e;
+    }
     // Stopping the sharing (from the browser's own bar) ends the tracks.
     for (const t of stream.getAudioTracks()) {
       t.addEventListener("ended", () => {
@@ -260,9 +275,16 @@ export class MusicPlayer {
   private async connect(): Promise<AudioContext> {
     if (this.context === undefined) {
       const ctx = new AudioContext({ sampleRate: RATE });
+      // A page whose Content Security Policy doesn't allow blob: scripts refuses the worklet.
       const url = URL.createObjectURL(new Blob([WORKLET], { type: "text/javascript" }));
-      await ctx.audioWorklet.addModule(url);
-      URL.revokeObjectURL(url);
+      try {
+        await ctx.audioWorklet.addModule(url);
+      } catch (e) {
+        void ctx.close();
+        throw e;
+      } finally {
+        URL.revokeObjectURL(url);
+      }
       const node = new AudioWorkletNode(ctx, "genocode-listen", {
         numberOfInputs: 1,
         numberOfOutputs: 1,
