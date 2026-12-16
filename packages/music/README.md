@@ -105,10 +105,41 @@ Some things worth knowing:
   over a moment, so they make good flashes and kicks without any smoothing of your own.
 - **`note` and `key` are hues**, ready for `hsl()`. They wrap round from 360 to 0, so don't average
   or smooth them as plain numbers, or they can swing through the whole wheel.
-- `words` and `chorus` need the song's timed words, which this package doesn't look up. Give the
-  player anything with `at(seconds)` that returns `{ words, chorus }` as `player.words`.
+- **`words` and `chorus` stay 0 unless you add lyrics**: see the next section.
 - `MUSIC_FIELDS` lists the names, `musicRange(name)` gives a value's range, and `silence()` gives
   every value at 0.
+
+## Singing: words and chorus
+
+The sound alone doesn't tell reliably when someone is singing, so `words` and `chorus` come from the
+song's lyrics with their times, like the `.lrc` files karaoke apps use. This package doesn't look
+lyrics up anywhere: it never goes online by itself. Without lyrics, these two values stay 0 and
+everything else works as usual.
+
+If you have the times of the song's lines, tell the player about them by setting `player.words`
+to an object with an `at(seconds)` method. The player calls it with the song's place each time you
+ask for the values, and it returns whether a line is being sung there (`words`) and whether that
+line belongs to the chorus (`chorus`), each from 0 to 1:
+
+```js
+// When each line is sung, in seconds, and whether it's part of the chorus.
+const lines = [
+  { start: 12.5, end: 16.0, chorus: false },
+  { start: 16.2, end: 20.0, chorus: true },
+];
+
+await player.playUrl("song.mp3");
+player.words = {
+  at(seconds) {
+    const line = lines.find((l) => seconds >= l.start && seconds < l.end);
+    return { words: line ? 1 : 0, chorus: line?.chorus ? 1 : 0 };
+  },
+};
+```
+
+This works for song files and addresses, not for the microphone or a tab, where there's no place
+in a song. Starting new music clears `player.words`, so set it after `playFile` or `playUrl`, as in
+the example, once for each song.
 
 ## License
 
