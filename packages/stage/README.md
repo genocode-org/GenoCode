@@ -8,6 +8,12 @@ Plays a creature's morph and dance in a web page. The web app (`packages/app`) a
 - `Morpher` plays a morph: a loop through a creature's family, each variant blending into the next.
 - `FrameBuilder` builds each frame in a worker while the page draws the last one, so playing stays
   smooth.
+- `VideoRecorder` records the creature as a video with its music: tall, square or wide, up to five
+  minutes, or a whole song from its start. While it records, the picture takes the video's shape.
+  The video is MP4 where the browser can make it; `prepare` makes its sound AAC when it isn't,
+  because many phones play no other sound in an MP4. `canRecord` says whether the browser can
+  record at all. Sites that use it add `ffmpegLicence()` from `licence.ts` to their Vite plugins,
+  so the AAC encoder's licence (FFmpeg, LGPL) goes in their `licenses.txt`.
 - `buildCreature`, `checkText` and `familyOf` check `.genie` code, build a creature from it, and give
   its family of variants.
 

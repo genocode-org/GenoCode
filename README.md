@@ -38,7 +38,7 @@ language is defined in [the language reference](https://genocode.piorek.co.za/do
 | `packages/blocks`    | the block editor                                                                         |
 | `packages/controls`  | gene, time and music controls for trying creatures in a web page                         |
 | `packages/community` | sharing creatures with the community gallery: the share format, the relay and the checks |
-| `packages/stage`     | plays a creature's morph and dance in a web page (used by the app and the phone player)  |
+| `packages/stage`     | plays and records a creature's morph and dance (used by the app and the phone player)    |
 | `packages/app`       | the web app                                                                              |
 | `packages/player`    | the phone player: creatures morph and dance to music, nothing else                       |
 | `creatures`          | the starter library of `.genie` creatures                                                |

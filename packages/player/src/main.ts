@@ -12,18 +12,22 @@ import { MusicPlayer, SongList } from "@genocode/music";
 import { CreatureView, Thumbnails } from "@genocode/render";
 import {
   buildCreature,
+  canRecord,
   checkText,
   DanceFloor,
   drawFieldsInWorkers,
   familyOf,
   fromProgram,
+  VideoRecorder,
   type Creature,
   type DanceFrame,
+  type Video,
 } from "@genocode/stage";
 import { DEMOS, demoFile, demoName, type Demo } from "./demos.js";
 import { fileSong, nativeFolders, pickFolder, type Song } from "./folder.js";
 import { entries, find, label, open, styles, type Entry } from "./library.js";
 import { buzz, onBack, onHide, onLink, stayAwake } from "./native.js";
+import { canShareFiles, shareVideo } from "./video.js";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -374,7 +378,10 @@ function stepSong(by: 1 | -1, jumpTo?: number): void {
   showSongs();
   void playSong(songs.current!);
 }
-player.onSongEnd = () => stepSong(1);
+// While the whole song is being filmed, its end stops the video instead.
+player.onSongEnd = () => {
+  if (!recorder.recording) stepSong(1);
+};
 
 /** The buttons for the next song and the one before, and the list in the music sheet. */
 function showSongs(): void {
@@ -442,6 +449,7 @@ function keepAwake(): void {
 // The music stops when the player goes out of sight (the back or home button, or another app),
 // since nobody is watching the creature dance; Play carries on from there.
 function stopInBackground(): void {
+  recorder.stop();
   if (player.live) {
     player.stop();
     floor.setSong(undefined);
@@ -631,6 +639,7 @@ function showSheet(el: HTMLElement): void {
 }
 function closeSheet(): void {
   if (!sheet) return;
+  if (sheet === $("made")) dropVideo();
   sheet.classList.remove("show");
   sheet = undefined;
   scrim.classList.remove("show");
@@ -879,6 +888,127 @@ $("wheel-done").addEventListener("click", closeWheel);
   });
 }
 
+// ---------- making a video ----------
+
+// The video recorder is the web app's (@genocode/stage). While it records, the picture takes the
+// video's tall shape above the stop button, and only the creature is filmed, with the music.
+
+const phone = $("phone");
+const recorder = new VideoRecorder(
+  view,
+  canvas,
+  stage,
+  $("record-mark"),
+  player,
+  // The picture keeps clear of the stop button under it.
+  () => phone.clientHeight - $("rec-stop").getBoundingClientRect().top + 8,
+);
+recorder.onReframe = () => {
+  // Once the video is made, the picture is drawn as sharply as the settings say again.
+  if (!recorder.recording) sharpness();
+  floor.reframe();
+};
+recorder.onTick = (seconds) => {
+  const time = minutes(seconds);
+  if ($("rec-time").textContent !== time) $("rec-time").textContent = time;
+};
+$("record").hidden = !canRecord();
+
+$("record").addEventListener("click", () => {
+  // A song file (not the microphone) can be filmed from its start to its end.
+  $("rec-song").hidden = player.position === undefined;
+  $("rec-now-text").textContent = player.active
+    ? "Records until you tap Stop."
+    : "Plays a demo track, and records until you tap Stop.";
+  showSheet($("video"));
+});
+$("rec-now").addEventListener("click", async () => {
+  closeSheet();
+  // A dance needs music: a demo track when nothing plays, and a paused song carries on.
+  if (!player.active) await playOrPause();
+  else if (player.paused) await player.togglePause();
+  await record(false);
+});
+// Straight from the tap, because phones only start a song from a tap.
+$("rec-song").addEventListener("click", () => {
+  closeSheet();
+  void record(true);
+});
+$("rec-stop").addEventListener("click", () => recorder.stop());
+
+async function record(wholeSong: boolean): Promise<void> {
+  if (recorder.recording) return;
+  phone.classList.add("recording");
+  $("rec-bar").hidden = false;
+  $("rec-time").textContent = "0:00";
+  let made: Video | undefined;
+  try {
+    made = await recorder.start({ shape: "tall", sound: true, wholeSong });
+  } catch {
+    toast("The video couldn't be made on this phone.");
+  }
+  phone.classList.remove("recording");
+  $("rec-bar").hidden = true;
+  showPlaying();
+  poke();
+  if (made) await showVideo(made);
+}
+
+/** The video shown after recording, and the file to share: made playable on phones once ready. */
+let made: { video: Video; blob: Blob; name: string; title: string } | undefined;
+
+/** Shows the video just made, with buttons to share it or throw it away. */
+async function showVideo(video: Video): Promise<void> {
+  const shown = {
+    video,
+    blob: video.blob,
+    name: `${entry.name}${video.ext}`,
+    title: `${label(entry.name)} dancing`,
+  };
+  made = shown;
+  const size = `${Math.max(1, Math.round(video.blob.size / 1e6))} MB`;
+  const about = `${minutes(video.seconds)} long, ${size}.`;
+  const share = $<HTMLButtonElement>("made-share");
+  const clip = $<HTMLVideoElement>("made-video");
+  clip.src = URL.createObjectURL(video.blob);
+  share.textContent = canShareFiles() ? "Share…" : "Save";
+  showSheet($("made"));
+  if (video.prepare) {
+    // Many phones only play a video's sound when it's AAC: it's made so before it's shared.
+    share.disabled = true;
+    $("made-text").textContent = `${about} Getting it ready for phones…`;
+    const ready = await video.prepare();
+    if (made !== shown) return;
+    shown.blob = ready;
+  }
+  share.disabled = false;
+  $("made-text").textContent = about;
+}
+
+/** Lets go of the video just made. */
+function dropVideo(): void {
+  made = undefined;
+  const clip = $<HTMLVideoElement>("made-video");
+  clip.pause();
+  if (clip.src.startsWith("blob:")) URL.revokeObjectURL(clip.src);
+  clip.removeAttribute("src");
+  clip.load();
+}
+
+$("made-drop").addEventListener("click", closeSheet);
+$("made-share").addEventListener("click", async () => {
+  if (!made) return;
+  const share = $<HTMLButtonElement>("made-share");
+  share.disabled = true;
+  try {
+    await shareVideo(made.blob, made.name, made.title);
+  } catch {
+    toast("The video couldn't be shared. Try again.");
+  } finally {
+    share.disabled = false;
+  }
+});
+
 // ---------- messages ----------
 
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
@@ -922,7 +1052,8 @@ onLink((params) => {
 });
 // The back button closes the wheel or a sheet first.
 onBack(() => {
-  if (wheelOpen) closeWheel();
+  if (recorder.recording) recorder.stop();
+  else if (wheelOpen) closeWheel();
   else if (sheet) closeSheet();
   else return false;
   return true;

@@ -10,6 +10,13 @@ picked at once, or a folder, play one after another (`SongList` from `@genocode/
 next song and the one before; the setting "A new creature for each song" brings the next creature
 with each one, in its own dance style if it has one.
 
+**Make a video** (the round button at the top) films the creature as a tall video with its
+music, from now until Stop or the whole song from its start, up to five minutes. The video then
+goes to the phone's share sheet: WhatsApp, TikTok, Instagram, the gallery or anything else the
+phone offers. It's recorded by the web app's own recorder (`VideoRecorder` from
+`@genocode/stage`), written to the app's cache folder with `@capacitor/filesystem`, and shared
+with `@capacitor/share`. In a browser it uses the browser's share sheet, or downloads the file.
+
 ## In a browser
 
 ```

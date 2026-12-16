@@ -1,5 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
+import { ffmpegLicence } from "../stage/licence.js";
 
 const repo = fileURLToPath(new URL("../..", import.meta.url));
 const src = (name: string) => fileURLToPath(new URL(`../${name}/src/index.ts`, import.meta.url));
@@ -20,6 +21,8 @@ export default defineConfig({
       "@genocode/stage": src("stage"),
     },
   },
+  // The video recorder's AAC encoder is FFmpeg, whose licence goes in licenses.txt.
+  plugins: [ffmpegLicence()],
   server: { fs: { allow: [repo] } },
   build: {
     target: "es2022",
