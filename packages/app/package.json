@@ -17,7 +17,7 @@
     "@genocode/controls": "^0.6.0",
     "@genocode/core": "^0.13.0",
     "@genocode/dance": "^0.0.0",
-    "@genocode/music": "^0.0.0",
+    "@genocode/music": "^0.1.0",
     "@genocode/render": "^0.16.0",
     "@genocode/stage": "^0.0.0",
     "@lezer/highlight": "1.2.5",

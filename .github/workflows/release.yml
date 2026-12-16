@@ -29,7 +29,7 @@ jobs:
       - run: npm run check
       # Publish each package whose version isn't on npm yet, so a release can contain just one.
       - run: |
-          for pkg in core render controls; do
+          for pkg in core render controls music; do
             version=$(node -p "require('./packages/$pkg/package.json').version")
             if npm view "@genocode/$pkg@$version" version > /dev/null 2>&1; then
               echo "@genocode/$pkg@$version is already on npm"
