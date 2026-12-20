@@ -12,6 +12,7 @@ import {
   type Block,
   type Comment,
   type CommandName,
+  type TurnWay,
   type EffectArg,
   type Expr,
   type FileKind,
@@ -47,6 +48,13 @@ class ParseError extends Error {}
 type Context = "normal" | "dance" | "variant";
 
 const COMMANDS = new Set<string>(["forward", "back", "move", "pitch", "yaw", "roll", "grow"]);
+/** `turn up 30`, `turn down 30`, `turn left 30`, `turn right 30` (section 11.3). */
+const TURN_WAYS: ReadonlyMap<string, CommandName> = new Map([
+  ["up", "pitch"],
+  ["down", "pitch"],
+  ["left", "yaw"],
+  ["right", "yaw"],
+]);
 const MATERIALS = new Set<string>([
   "shape",
   "colour",
@@ -424,6 +432,18 @@ class Parser {
         return this.endSimple({ kind: "Shuffle", ...this.base(start) });
       }
       const after = this.peek(1);
+      if (t.text === "turn" && after.kind === "name" && TURN_WAYS.has(after.text)) {
+        this.next();
+        this.next();
+        const value = this.parseExpr();
+        return this.endSimple({
+          kind: "Command",
+          ...this.base(start),
+          command: TURN_WAYS.get(after.text)!,
+          way: after.text as TurnWay,
+          value,
+        });
+      }
       if (
         this.patternDepth > 0 &&
         t.text === "value" &&
@@ -618,6 +638,13 @@ class Parser {
       }
     }
 
+    if (word === "roll" && this.isRollWay()) {
+      this.next();
+      const way = this.next().text as TurnWay;
+      const value = this.parseExpr();
+      return this.endSimple({ kind: "Command", ...this.base(start), command: "roll", way, value });
+    }
+
     if (COMMANDS.has(word)) {
       this.next();
       const value = this.parseExpr();
@@ -644,6 +671,20 @@ class Parser {
 
     if (word === "else") this.fail(t.span, "`else` must come straight after the `}` of an `if`.");
     return this.fail(t.span, `A statement can't start with \`${word}\`.`);
+  }
+
+  /**
+   * Whether `roll` is followed by `left` or `right` and then an angle, as in `roll left 30`. In
+   * `roll left`, `roll left - 5` or `roll left(2)`, `left` is a name in the angle, as it always was.
+   */
+  private isRollWay(): boolean {
+    const way = this.peek(1);
+    if (way.kind !== "name" || (way.text !== "left" && way.text !== "right")) return false;
+    const t = this.peek(2);
+    if (t.kind === "newline" || t.kind === "eof" || t.kind === "string") return false;
+    if (t.kind === "keyword") return t.text !== "and" && t.text !== "or";
+    if (t.kind === "op") return t.text === "(" && t.span.start > way.span.end;
+    return true;
   }
 
   private parseAxis(after: string): Axis {

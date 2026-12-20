@@ -27,6 +27,21 @@ describe("turtle", () => {
     expect(positions("rotate 90 around (1, 0, 0)\nforward 1\nlay")).toEqual([[0, -1, 0]]);
   });
 
+  it("turns up, down, left and right, and rolls left and right, in words", () => {
+    expect(positions("turn up 90\nforward 1\nlay")).toEqual([[0, 1, 0]]); // pitch -90
+    expect(positions("turn down 90\nforward 1\nlay")).toEqual([[0, -1, 0]]); // pitch 90
+    expect(positions("turn left 90\nforward 1\nlay")).toEqual([[1, 0, 0]]); // yaw 90
+    expect(positions("turn right 90\nforward 1\nlay")).toEqual([[-1, 0, 0]]); // yaw -90
+    // Facing up with its back away from you, the left side goes down (towards you) or up.
+    expect(positions("turn up 90\nroll left 90\nmove (1, 0, 0)\nlay")).toEqual([[0, 0, 1]]);
+    expect(positions("turn up 90\nroll right 90\nmove (1, 0, 0)\nlay")).toEqual([[0, 0, -1]]);
+    expect(positions("let a = 30\nturn left a + 60\nforward 1\nlay")).toEqual([[1, 0, 0]]);
+  });
+
+  it("reads the angle after a direction word as a number", () => {
+    expect(errors("turn up (1, 2, 3)")).toEqual(["`turn up` needs a number, not a vector."]);
+  });
+
   it("keeps each size with its axis and scales moves", () => {
     expect(positions("grow 2\nforward 1\nlay")).toEqual([[0, 0, 2]]);
     expect(positions("grow (1, 1, 3)\nyaw 90\nforward 1\nlay")).toEqual([[3, 0, 0]]);

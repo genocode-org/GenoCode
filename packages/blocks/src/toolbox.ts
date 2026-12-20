@@ -59,9 +59,9 @@ export const TOOLBOX = {
     category("Turtle", HUES.turtle, [
       command("forward", n("1")),
       command("back", n("1")),
-      command("pitch", n("30")),
-      command("yaw", n("30")),
-      command("roll", n("30")),
+      command("turn up", n("30")),
+      command("turn left", n("30")),
+      command("roll left", n("30")),
       command("move", vector("0", "1", "0")),
       command("grow", n("0.8")),
       block({ type: "g_rotate", inputs: { ANGLE: n("45"), AXIS: name("x_axis") } }),

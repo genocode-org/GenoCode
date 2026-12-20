@@ -5,6 +5,7 @@
 export const FILE_EXTENSION = ".genie";
 
 export type * from "./ast.js";
+export { commandWords } from "./ast.js";
 export { lex, KEYWORDS, type Token, type TokenKind, type LexResult } from "./lexer.js";
 export { parse, type ParseResult } from "./parser.js";
 export { check, type CheckResult, type NameReference, type Variant } from "./checker.js";

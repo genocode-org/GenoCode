@@ -36,6 +36,7 @@ import {
   toRgb,
   writeColour,
   type ColourLiteral,
+  type Command,
   type CompletionKind,
   type Token,
 } from "@genocode/core";
@@ -69,12 +70,22 @@ export function colour(state: EditorState): DecorationSet {
       ? [file.nameSpan.start]
       : file.items.flatMap((i) => (i.kind === "Pattern" ? [i.nameSpan.start] : [])),
   );
+  const turning = turnWords(file.items);
   tokens.forEach((t, i) => {
     let cls: string | undefined;
     const next = tokens[i + 1];
     const before = tokens[i - 1];
     if (t.kind === "keyword") cls = INPUTS.has(t.text) ? "input" : "keyword";
-    else if (t.kind === "name" && inPattern(t.span.start) && isPatternWord(t.text, before, next)) {
+    else if (
+      t.kind === "name" &&
+      turning.some((c) => c.span.start <= t.span.start && t.span.end <= c.value.span.start)
+    ) {
+      cls = "keyword";
+    } else if (
+      t.kind === "name" &&
+      inPattern(t.span.start) &&
+      isPatternWord(t.text, before, next)
+    ) {
       cls = "keyword";
     } else if (t.kind === "name" && t.text === "pattern" && names.has(next?.span.start ?? -1)) {
       cls = "keyword";
@@ -102,6 +113,22 @@ export function colour(state: EditorState): DecorationSet {
     if (m.to <= text.length) builder.add(m.from, m.to, Decoration.mark({ class: `g-${m.cls}` }));
   }
   return builder.finish();
+}
+
+/** The commands written with a direction word, such as `turn up 30` and `roll left 30`. */
+function turnWords(node: unknown, out: Command[] = []): Command[] {
+  if (typeof node !== "object" || node === null) return out;
+  if (Array.isArray(node)) {
+    for (const n of node) turnWords(n, out);
+    return out;
+  }
+  const n = node as { kind?: unknown; way?: unknown };
+  if (n.kind === "Command") {
+    if (n.way) out.push(node as Command);
+    return out;
+  }
+  for (const value of Object.values(n)) turnWords(value, out);
+  return out;
 }
 
 /** Whether a name in pattern code is one of its words: `picture` before `{`, or `value` starting a

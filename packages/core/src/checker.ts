@@ -2,6 +2,7 @@
 // may appear, what functions may do, and types wherever they're known without running the program.
 
 import {
+  commandWords,
   EFFECT_FLAGS,
   EFFECT_LINES,
   TRIGGER_KINDS,
@@ -1765,7 +1766,7 @@ class Checker {
           t,
           wanted,
           stmt.value.span,
-          `\`${stmt.command}\` needs ${wanted.map(typeLabel).join(" or ")}`,
+          `\`${commandWords(stmt)}\` needs ${wanted.map(typeLabel).join(" or ")}`,
         );
         return;
       }

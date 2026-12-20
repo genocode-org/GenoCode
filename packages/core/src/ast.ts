@@ -470,11 +470,37 @@ export interface Stroke extends StmtBase {
 
 export type CommandName = "forward" | "back" | "move" | "pitch" | "yaw" | "roll" | "grow";
 
+/** The everyday turning words: `turn up 30`, `turn left 30`, `roll left 30` (section 11.3). */
+export type TurnWay = "up" | "down" | "left" | "right";
+
 export interface Command extends StmtBase {
   kind: "Command";
+  /** For `turn up 30` and `turn down 30` this is `pitch`, for `turn left/right` `yaw`. */
   command: CommandName;
+  /** The direction word when it was written with one: `turn up 30`, `roll left 30`. */
+  way?: TurnWay;
   value: Expr;
 }
+
+/** The words a command is written with: `pitch`, `turn up`, `roll left`. */
+export function commandWords(s: Command): string {
+  if (!s.way) return s.command;
+  return `${s.command === "roll" ? "roll" : "turn"} ${s.way}`;
+}
+
+/**
+ * The sign that turns a direction word's angle into the command's own: `turn up 30` is
+ * `pitch -30`, `turn right 30` is `yaw -30` and `roll left 30` is `roll -30`.
+ */
+export function turnSign(s: Command): number {
+  if (!s.way) return 1;
+  return s.command === "roll" ? ROLL_SIGNS[s.way as "left" | "right"] : TURN_SIGNS[s.way];
+}
+
+// Positive pitch tips the nose down; positive yaw turns towards the side axis, the turtle's left;
+// positive roll lifts the side axis, so the turtle rolls to its right.
+const TURN_SIGNS: Record<TurnWay, number> = { up: -1, down: 1, left: 1, right: -1 };
+const ROLL_SIGNS = { left: -1, right: 1 };
 
 export interface Rotate extends StmtBase {
   kind: "Rotate";

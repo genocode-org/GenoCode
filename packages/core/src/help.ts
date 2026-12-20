@@ -1,7 +1,14 @@
 // Help for editors: what a name means when you point at it, and which names can be typed where.
 // The text follows docs/LANGUAGE.md, and help.test.ts keeps every built-in covered.
 
-import type { Block, Param, PictureExpr, Stmt } from "./ast.js";
+import {
+  commandWords,
+  type Block,
+  type Command,
+  type Param,
+  type PictureExpr,
+  type Stmt,
+} from "./ast.js";
 import { BUILTIN_CONSTANTS } from "./builtins.js";
 import type { CheckResult } from "./checker.js";
 import { NAMED_COLOURS } from "./colour.js";
@@ -385,9 +392,30 @@ export const KEYWORD_HELP: ReadonlyMap<string, Help> = new Map([
   ["forward", h("forward d", "Moves the turtle `d` along its heading.", "11.2")],
   ["back", h("back d", "Moves the turtle `d` backwards.", "11.2")],
   ["move", h("move (x, y, z)", "Moves the turtle along its side, up and heading axes.", "11.2")],
-  ["pitch", h("pitch a", "Turns about the side axis: positive tips the nose down.", "11.3")],
-  ["yaw", h("yaw a", "Turns about the up axis, towards the side axis.", "11.3")],
-  ["roll", h("roll a", "Turns about the heading.", "11.3")],
+  [
+    "pitch",
+    h(
+      "pitch a",
+      "Turns about the side axis: positive tips the nose down, as `turn down a` does.",
+      "11.3",
+    ),
+  ],
+  [
+    "yaw",
+    h(
+      "yaw a",
+      "Turns about the up axis: positive turns to the left, as `turn left a` does.",
+      "11.3",
+    ),
+  ],
+  [
+    "roll",
+    h(
+      "roll a",
+      "Turns about the heading: positive rolls to the right, as `roll right a` does.",
+      "11.3",
+    ),
+  ],
   [
     "rotate",
     h(
@@ -1067,6 +1095,54 @@ export const SHUFFLE_HELP: Help = h(
   "19.3",
 );
 
+/** The turning words: `turn up 30`, `roll left 30` (section 11.3). */
+export const TURN_HELP: ReadonlyMap<string, Help> = new Map([
+  ["turn up", h("turn up a", "Turns the turtle's nose up by `a` degrees.", "11.3")],
+  ["turn down", h("turn down a", "Turns the turtle's nose down by `a` degrees.", "11.3")],
+  ["turn left", h("turn left a", "Turns the turtle to its own left by `a` degrees.", "11.3")],
+  ["turn right", h("turn right a", "Turns the turtle to its own right by `a` degrees.", "11.3")],
+  [
+    "roll left",
+    h(
+      "roll left a",
+      "Rolls the turtle `a` degrees about its heading, its left side going down.",
+      "11.3",
+    ),
+  ],
+  [
+    "roll right",
+    h(
+      "roll right a",
+      "Rolls the turtle `a` degrees about its heading, its right side going down.",
+      "11.3",
+    ),
+  ],
+]);
+
+/** The command written with a direction word, such as `turn up 30`, whose words hold `start`. */
+function turnWordsAt(node: unknown, start: number): Command | undefined {
+  if (typeof node !== "object" || node === null) return undefined;
+  if (Array.isArray(node)) {
+    for (const n of node) {
+      const found = turnWordsAt(n, start);
+      if (found) return found;
+    }
+    return undefined;
+  }
+  const n = node as { kind?: unknown; span?: Span };
+  if (n.span && (start < n.span.start || start >= n.span.end)) return undefined;
+  if (n.kind === "Command") {
+    const c = node as Command;
+    return c.way && start < c.value.span.start ? c : undefined;
+  }
+  for (const [key, value] of Object.entries(n)) {
+    if (key === "span") continue;
+    const found = turnWordsAt(value, start);
+    if (found) return found;
+  }
+  return undefined;
+}
+
 /** Whether the word at `start` is in a `shuffle variants` line. */
 function shuffleAt(items: readonly Stmt[], start: number): boolean {
   return items.some((s) => s.kind === "Shuffle" && start >= s.span.start && start < s.span.end);
@@ -1161,6 +1237,9 @@ export function helpAt(
   if (dot?.text === "." && owner && MEMBER_HELP.has(owner.text)) {
     return found(MEMBER_HELP.get(owner.text)!.get(t.text));
   }
+  // `turn up 30`, `roll left 30`: the two words together.
+  const turning = turnWordsAt(program.file.items, t.span.start);
+  if (turning) return found(TURN_HELP.get(commandWords(turning)));
   if (t.kind === "name" && PATTERN_WORD_HELP.has(t.text)) {
     if (patternWordAt(program.file.items, t.span.start, t.text) || isPatternHeader(program, t)) {
       return found(PATTERN_WORD_HELP.get(t.text));
@@ -1225,6 +1304,7 @@ export function completionsAt(program: CheckResult, offset: number): Completion[
       add({ label: k, kind: "keyword", detail: KEYWORD_HELP.get(k)?.title ?? "" });
     }
   }
+  for (const [words, help] of TURN_HELP) add({ label: words, kind: "keyword", detail: help.title });
   for (const [name, help] of FUNCTION_HELP)
     add({ label: name, kind: "function", detail: help.title });
   for (const name of BUILTIN_CONSTANTS.keys()) {

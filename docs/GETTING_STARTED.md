@@ -36,7 +36,7 @@ Choose **File › New creature** and replace the code with this:
 creature Snowman
 // Three balls, one on another, each smaller than the last.
 
-pitch -90
+turn up 90
 shape ball
 repeat 3 {
   lay
@@ -49,7 +49,7 @@ A GenoCode creature is drawn by a **turtle**: an invisible pen that moves and tu
 lays shapes where it is.
 
 - `creature Snowman` names the creature. The comment below it describes it.
-- `pitch -90` turns the turtle to face up. It starts facing you.
+- `turn up 90` turns the turtle to face up. It starts facing you.
 - `shape ball` picks the shape it lays: `ball`, `cube`, `cone`, `tube`, `ring` or `donut`.
 - `repeat 3 { … }` runs the block three times. Each time, `lay` lays a ball, `forward 0.8` moves
   the turtle up, and `grow 0.75` makes everything after it three quarters the size.
@@ -72,7 +72,7 @@ gene balls = 3 in 2..6 step 1 // how many balls
 gene shrink = 0.75 in 0.5..0.95 // each ball's size compared with the one below
 gene snow = hsv(200, 0.1, 1) in hsv(0, 0, 0.6)..hsv(360, 0.5, 1)
 
-pitch -90
+turn up 90
 shape ball
 colour snow
 repeat balls {
@@ -102,7 +102,7 @@ gene balls = 3 in 2..6 step 1 // how many balls
 gene shrink = 0.75 in 0.5..0.95 // each ball's size compared with the one below
 gene snow = hsv(200, 0.1, 1) in hsv(0, 0, 0.6)..hsv(360, 0.5, 1)
 
-pitch -90
+turn up 90
 shape ball
 colour snow
 repeat balls {
@@ -118,8 +118,8 @@ part nose {
   gene reach = 1 in 0.3..2
   gene carrot = hsv(28, 0.9, 1) in hsv(0, 0.5, 0.5)..hsv(60, 1, 1)
 
-  pitch 90
-  yaw 40
+  turn down 90
+  turn left 40
   forward 0.4 + reach / 2
   shape cone
   colour carrot
@@ -129,6 +129,9 @@ part nose {
 
 - After the loop, `grow 1 / shrink` and `back 0.8` take the turtle back to the middle of the top
   ball. `nose` on its own line then runs the part there.
+- In `nose`, `turn down 90` turns the turtle from facing up back to facing you, and `turn left 40`
+  turns it to its own left, so the nose points a little to the side. The turtle can also
+  `turn right` and `turn up`.
 - `lay { … }` changes only the shape being laid. Here it stretches the cone into a carrot.
 - A part's genes belong to it: in the gene panel they're `nose.reach` and `nose.carrot`.
 
