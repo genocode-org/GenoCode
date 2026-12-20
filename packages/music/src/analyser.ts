@@ -35,7 +35,12 @@ const ONSET_SQUASH = 100;
 const ONSET_FROM = 1;
 const KICK_TO = 2;
 /** How much the kick's onsets count against the bass and middle rises when placing the beats. */
-const KICK_ONSET = 5;
+const KICK_ONSET = 3;
+/**
+ * How much the middle octaves' onsets (snare and chords, below the hi-hats) count when placing
+ * the beats, so a kick or bass line that falls between the beats doesn't pull the beat with it.
+ */
+const SNARE_ONSET = 4;
 /** Seconds of the slow average that rises are measured against. */
 const RISE_AVERAGE = 0.15;
 /**
@@ -308,6 +313,7 @@ export class MusicAnalyser {
     this.dbNow = now;
     let all = 0;
     let low = 0;
+    let snare = 0;
     for (let j = 0; j < OCTAVES; j++) {
       // Loudness on a squashed scale: a quiet hi-hat counts for less than a kick, but a soft
       // note still counts. Measured against the music's recent peak, so any volume reads the same.
@@ -315,10 +321,16 @@ export class MusicAnalyser {
       const step = Math.max(0, db[j]! - before[j]!);
       if (j >= ONSET_FROM) all += step;
       if (j <= KICK_TO) low += step;
+      if (j >= BANDS.mid[0] && j <= BANDS.mid[1]) snare += step;
     }
-    // Where the beats fall is judged by the kick's onsets and, more gently, by how the bass and
-    // middle rise above their recent level, which follows a song's main pulse more steadily.
-    this.beats.push(all, this.time, KICK_ONSET * low + this.bass.rise + 0.5 * this.mid.rise);
+    // Where the beats fall is judged by the kick's and the snare's onsets and, more gently, by
+    // how the bass and middle rise above their recent level, which follows a song's main pulse
+    // more steadily.
+    this.beats.push(
+      all,
+      this.time,
+      KICK_ONSET * low + SNARE_ONSET * snare + this.bass.rise + 0.5 * this.mid.rise,
+    );
   }
 
   /** Moves energy, bright, rough and balance towards what the latest octaves say. */
