@@ -85,7 +85,7 @@ branch {
 
 let size = 1
 repeat rings {
-  roll twist
+  roll right twist
   whorl(size)
   size *= shrink
 }
@@ -101,8 +101,8 @@ part whorl(scale) {
   shape cone
   repeat petals as i {
     branch {
-      roll 360 * i / petals
-      pitch 90 - cup
+      roll right 360 * i / petals
+      turn down 90 - cup
       grow scale
       forward reach / 2
       lay { grow (width, width * 0.3, reach) }
@@ -165,7 +165,7 @@ part tentacle(n) {
   gene curl = 15 in 0..40
   repeat n {
     forward reach
-    pitch curl
+    turn down curl
     lay { grow (0.3, 0.3, reach) }
   }
 }
@@ -186,8 +186,8 @@ shape ball
 lay { grow (2, 2, 3) }
 repeat 8 as i {
   branch {
-    roll i * 45
-    pitch 160
+    roll right i * 45
+    turn down 160
     tentacle(6)
   }
 }
@@ -281,6 +281,8 @@ at and or not true false print turtle time beat music variant breed
 Some words are only special in one place, and are ordinary names elsewhere:
 
 - `x`, `y` and `z` after `mirror` and `symmetric`,
+- `turn` followed by `up`, `down`, `left` or `right`, and `left` or `right` after `roll`
+  ([11.3](#113-turning)),
 - the effect names `morph`, `zoom`, `spin`, `turn`, `reverse` and `flat` inside a `dance` block,
 - `picture` and `value` in pattern code, and `x`, `y`, `r` and `a` inside `picture { }`
   ([section 14.1](#141-your-own-patterns)),
@@ -479,7 +481,7 @@ gene stem = 2 in 0.5..4 // how tall the stem grows
 gene cap = 1.6 in 0.8..3 // how wide the cap spreads
 gene skin = hsv(30, 0.6, 0.7) in hsv(0, 0.3, 0.4)..hsv(60, 1, 1)
 
-pitch -90 // grow upwards
+turn up 90 // grow upwards
 colour hsv(100, 0.5, 0.5)
 lay { grow (4.5, 4.5, 0.1) } // the ground
 forward stem / 2
@@ -622,7 +624,7 @@ while size > 0.1 { … }
 ```
 part leg(reach, bend) { // draws
   forward reach
-  pitch bend
+  turn down bend
   lay
 }
 
@@ -656,18 +658,18 @@ globals. Doing so is an error.
 The world is right-handed: **x** to the right, **y** up and **z** towards the viewer. The turtle
 has:
 
-| State                                   | Starts as                   | Changed by                                                               |
-| --------------------------------------- | --------------------------- | ------------------------------------------------------------------------ |
-| position                                | `(0, 0, 0)`                 | `forward`, `back`, `move`                                                |
-| side axis (x), up axis (y), heading (z) | the world's x, y and z axes | `pitch`, `yaw`, `roll`, `rotate`, `mirror`, `grow` with a negative value |
-| size per axis                           | `(1, 1, 1)`                 | `grow`                                                                   |
-| mirrored                                | `false`                     | `mirror`, `grow` with a negative value                                   |
-| shape transform                         | none (identity)             | `reshape`, `lay { }`                                                     |
-| shape                                   | `ball`                      | `shape`                                                                  |
-| colour                                  | `white`                     | `colour`                                                                 |
-| shine, sharpness                        | 0, 0                        | `shine`, `sharpness`                                                     |
-| texture                                 | `none`                      | `texture`                                                                |
-| wear                                    | 1                           | `wear`                                                                   |
+| State                                   | Starts as                   | Changed by                                                                       |
+| --------------------------------------- | --------------------------- | -------------------------------------------------------------------------------- |
+| position                                | `(0, 0, 0)`                 | `forward`, `back`, `move`                                                        |
+| side axis (x), up axis (y), heading (z) | the world's x, y and z axes | `turn`, `roll`, `pitch`, `yaw`, `rotate`, `mirror`, `grow` with a negative value |
+| size per axis                           | `(1, 1, 1)`                 | `grow`                                                                           |
+| mirrored                                | `false`                     | `mirror`, `grow` with a negative value                                           |
+| shape transform                         | none (identity)             | `reshape`, `lay { }`                                                             |
+| shape                                   | `ball`                      | `shape`                                                                          |
+| colour                                  | `white`                     | `colour`                                                                         |
+| shine, sharpness                        | 0, 0                        | `shine`, `sharpness`                                                             |
+| texture                                 | `none`                      | `texture`                                                                        |
+| wear                                    | 1                           | `wear`                                                                           |
 
 The turtle faces along its **heading**. Its **size** is kept per axis: the x size belongs to the
 side axis, the y size to the up axis and the z size to the heading, and each stays with its axis
@@ -683,18 +685,54 @@ when the turtle turns.
 
 ### 11.3 Turning
 
-Angles are in degrees. Each turn is a rotation about one of the turtle's own axes, using the
-right-hand rule: with the right thumb along the axis, positive angles turn the way the fingers curl.
+Angles are in degrees. The turtle turns about its own axes, so left is always the turtle's own left,
+wherever it faces. At the start it faces the viewer, so its left is the viewer's right (the world's
+x).
 
-| Command             | Rotates about                              | Positive angles                                             |
-| ------------------- | ------------------------------------------ | ----------------------------------------------------------- |
-| `pitch a`           | the side axis                              | tip the heading towards the turtle's down (nose down)       |
-| `yaw a`             | the up axis                                | turn the heading towards the side axis                      |
-| `roll a`            | the heading                                | turn the side axis towards up                               |
-| `rotate a around v` | the axis `v.x·side + v.y·up + v.z·heading` | right-hand rule about that axis. A zero vector does nothing |
+| Command        | Turns the turtle                             |
+| -------------- | -------------------------------------------- |
+| `turn up a`    | nose up, about the side axis                 |
+| `turn down a`  | nose down, about the side axis               |
+| `turn left a`  | to its own left, about the up axis           |
+| `turn right a` | to its own right, about the up axis          |
+| `roll left a`  | about the heading, its left side going down  |
+| `roll right a` | about the heading, its right side going down |
+
+A negative angle turns the other way: `turn up -30` is `turn down 30`.
+
+The same turns can be written with one word and a signed angle. They use the right-hand rule: with
+the right thumb along the axis, positive angles turn the way the fingers curl.
+
+| Command             | Rotates about                              | Positive angles                                             | The same as    |
+| ------------------- | ------------------------------------------ | ----------------------------------------------------------- | -------------- |
+| `pitch a`           | the side axis                              | tip the heading towards the turtle's down (nose down)       | `turn down a`  |
+| `yaw a`             | the up axis                                | turn the heading towards the side axis (the turtle's left)  | `turn left a`  |
+| `roll a`            | the heading                                | turn the side axis towards up                               | `roll right a` |
+| `rotate a around v` | the axis `v.x·side + v.y·up + v.z·heading` | right-hand rule about that axis. A zero vector does nothing |                |
+
+In the example, each line with one word turns the turtle exactly as the line above it does:
+
+```
+turn up 30
+pitch -30
+turn left 45
+yaw 45
+roll left 20
+roll -20
+let left = 10
+roll left // no angle follows, so `left` is the name: the same as roll 10
+roll left (-5) // the same as roll right 5
+```
+
+- `turn`, `up`, `down`, `left` and `right` are words only here. Anywhere else they're ordinary
+  names, so a gene or variable can be called `left` or `turn`.
+- After `roll`, `left` or `right` is a direction only when an angle follows it. In the example,
+  `roll left` on its own rolls by the variable `left`, as it would in `roll left - 5` too. A
+  negative angle after a direction word goes in brackets: `roll left (-5)`.
 
 When the turtle is mirrored, its axes form a left-handed set, so the same commands produce the
-mirror image of the turns they would make unmirrored. This is what makes mirrored halves match.
+mirror image of the turns they would make unmirrored: `turn left` turns to the right and
+`roll left` rolls to the right. This is what makes mirrored halves match.
 
 ### 11.4 Growing and mirroring
 
@@ -736,7 +774,7 @@ Besides the turtle, there's a **shape transform**: an extra position, set of axe
 applied to each shape as it's laid, without moving the turtle.
 
 ```
-reshape { grow (1, 0.3, 4); pitch 10 }
+reshape { grow (1, 0.3, 4); turn down 10 }
 lay
 lay // both shapes squashed and tilted
 
@@ -747,8 +785,8 @@ lay { grow (1, 0.3, 4) } // only this shape
   is changed again or the enclosing `branch` ends.
 - `lay { … }` saves the shape transform, applies the block to it, lays one shape, and restores the
   shape transform.
-- Inside `reshape { }` and `lay { }`, the commands `forward`, `back`, `move`, `pitch`, `yaw`,
-  `roll`, `rotate`, `grow` and `mirror` act on the shape transform instead of the turtle, with the
+- Inside `reshape { }` and `lay { }`, the commands `forward`, `back`, `move`, `turn`, `roll`,
+  `pitch`, `yaw`, `rotate`, `grow` and `mirror` act on the shape transform instead of the turtle, with the
   same meanings (using the shape transform's own axes and sizes). `let`, assignment and `if` are
   also allowed. Nothing else is.
 
@@ -785,7 +823,7 @@ Each of these follows from the rules above, but each catches people out at first
 **Shapes point along the heading, not up.** A cone's tip and a tube's length lie along the
 turtle's heading ([section 12](#12-shapes)), so a shape points wherever the turtle faces and never
 needs turning to match it. At the start the heading is the world's z, towards the viewer, so a
-cone laid straight away points at you. In the example, the `pitch -90` turns the heading up first,
+cone laid straight away points at you. In the example, the `turn up 90` turns the heading up first,
 so the cone stands upright like a party hat:
 
 <!-- picture: surprise-heading view=three-quarter -->
@@ -793,7 +831,7 @@ so the cone stands upright like a party hat:
 ```
 shape cone
 branch {
-  pitch -90 // heading now up
+  turn up 90 // heading now up
   lay // tip at the top
 }
 move (2, 0, 0)
@@ -839,23 +877,24 @@ lay // a round ball
 
 ![A flat ball and, two steps on, a round ball](images/surprise-transform.png)
 
-**Positive pitch tips the nose down.** `pitch 30` turns the heading towards the turtle's down, and
-`pitch -30` towards its up ([11.3](#113-turning)). In the example, seen from the side, the white
-ball sits above the body because its pitch is negative, and the grey one sits below it because its
-pitch is positive:
+**Positive pitch tips the nose down.** `pitch 30` turns the heading towards the turtle's down, as
+`turn down 30` does, and `pitch -30` towards its up, as `turn up 30` does ([11.3](#113-turning)).
+In the example, seen from the side, the white ball sits above the body because its pitch is
+negative, and the grey one sits below it because its pitch is positive. Writing `turn up` and
+`turn down` says the way in words:
 
 <!-- picture: surprise-pitch view=right -->
 
 ```
 lay { grow 2 } // the body
 branch {
-  pitch -30 // the heading turns up
+  pitch -30 // the heading turns up, as turn up 30 would
   forward 2
   colour white
   lay
 }
 branch {
-  pitch 30 // the heading turns down
+  pitch 30 // the heading turns down, as turn down 30 would
   forward 2
   colour grey
   lay
@@ -865,9 +904,9 @@ branch {
 ![Seen from the side: a big body with a white ball up and in front of it, and a grey ball down and in front of it](images/surprise-pitch.png)
 
 **Turns are mirrored on the mirrored side.** Inside `symmetric x { }`, the second run is mirrored,
-so each `yaw` and `roll` there turns the other way ([11.3](#113-turning)). That's what makes the two
-halves match: write one side, and the other side is its reflection. In the example, the one
-`yaw 40` turns both ears outwards, each to its own side. Use `side` only when the two runs really
+so each turn left or right, and each roll, there turns the other way ([11.3](#113-turning)): left
+becomes right. That's what makes the two halves match: write one side, and the other side is its
+reflection. In the example, the one `turn left 40` turns both ears outwards, each to its own side. Use `side` only when the two runs really
 should differ, not to undo the mirror.
 
 <!-- picture: surprise-mirror view=top -->
@@ -877,7 +916,7 @@ lay { grow 2 } // the body
 forward 2
 symmetric x {
   branch {
-    yaw 40 // each ear turns outwards
+    turn left 40 // each ear turns outwards
     forward 1
     lay
     forward 1
@@ -900,7 +939,7 @@ body, not from the orange leg:
 
 ```
 part leg {
-  pitch 60
+  turn down 60
   forward 2
   colour orange
   lay
@@ -977,7 +1016,7 @@ stroke {
     colour hsv(200 + i * 10, 0.8, 1)
     lay { grow 0.3 * (1 - i / 14) }
     forward 0.5
-    pitch 12
+    turn down 12
   }
 }
 ```
@@ -995,12 +1034,12 @@ stroke {
   first and last points, towards their one neighbour). Between two points, its middle follows a
   cubic Hermite curve that starts and ends in those directions, each pulling as far as the two
   points are apart. Only where the points are matters, not which way the turtle faced: turning
-  before or after `forward` gives the same curve. In the example, each `pitch` curves it a little
-  further down.
+  before or after `forward` gives the same curve. In the example, each `turn down` curves it a
+  little further down.
 - At each point, the tube's cross-section is the middle of the shape's box: an ellipse with the
   shape's side and up axes, 1 across at size 1. In the example, `grow 0.3 * (1 - i / 14)` makes it
   narrow towards the end. `grow (w, h, 1)` makes it `w` wide and `h` high, so a stroke can be a flat
-  ribbon, and a `roll` between points twists it. How long the shape would have been along the
+  ribbon, and a `roll left` or `roll right` between points twists it. How long the shape would have been along the
   heading doesn't matter.
 - Between two points, the cross-section's width and height change in a straight line, and its
   axes turn smoothly from one point's to the next, staying square to the tube. Colours blend as
@@ -1517,7 +1556,7 @@ A creature can react to time and music through these read-only values:
 gene flap = 30 in 0..70 // how hard the wings beat with the bass
 gene sway = 15 in 0..40 // how far the body sways, music or not
 
-yaw sway * wave(time / 4)
+turn left sway * wave(time / 4)
 // Two minutes into the song it grows bigger, over ten seconds.
 grow 1 + 0.3 * smoothmix(0, 1, (music.position - 120) / 10)
 symmetric x {
@@ -1525,13 +1564,13 @@ symmetric x {
 }
 
 part wing(side) {
-  roll side * (10 + flap * music.bass)
+  roll right (10 + flap * music.bass) * side
   // The colour of the note that's sounding: strong when it's clear, pale for drums alone.
   colour hsv(music.note, 0.3 + 0.7 * music.clear, 1)
   // The wing swells when the music drops in, and folds small through a quiet part.
   grow 1 + 0.5 * music.drop - 0.4 * music.quiet
   // It opens while a line is sung, and opens wider on the chorus.
-  yaw 20 * music.words + 20 * music.chorus
+  turn left 20 * music.words + 20 * music.chorus
   …
 }
 ```
@@ -1926,7 +1965,7 @@ text by the standard formatter.
 | `gene`                                                                                                                                             | a gene block with a slider (numbers), colour pickers (colours), range handles, a switch (bools) or a dropdown (choices) and a description |
 | `background { }`                                                                                                                                   | a background block holding its genes and one fill block, with a live preview and an export button                                         |
 | `dance { }`                                                                                                                                        | a dance block holding its genes and one block per effect, with an export button                                                           |
-| `let`, assignment, turtle commands, `shape`, `colour`, `shine`, `sharpness`, `texture`, `wear`, `lay`, `focuspoint`, part calls, `return`, `print` | stacking blocks with slots for values. Labels can be friendlier than the keywords, such as "turn left/right" for `yaw`                    |
+| `let`, assignment, turtle commands, `shape`, `colour`, `shine`, `sharpness`, `texture`, `wear`, `lay`, `focuspoint`, part calls, `return`, `print` | stacking blocks with slots for values. Labels can be friendlier than the keywords, such as "move forward" for `forward`                   |
 | `if`, `repeat`, `for`, `while`, `branch`, `symmetric`, `lay { }`, `reshape { }`, `stroke { }`                                                      | blocks that wrap around other blocks                                                                                                      |
 | expressions                                                                                                                                        | value blocks that plug into slots: round for numbers, pointed for bools, swatches for colours                                             |
 
@@ -2002,6 +2041,8 @@ compound      = "if" expr block { "else" "if" expr block } [ "else" block ]
 assign_op     = "=" | "+=" | "-=" | "*=" | "/=" ;
 
 turtle_cmd    = ( "forward" | "back" | "move" | "pitch" | "yaw" | "roll" | "grow" ) expr
+              | "turn" ( "up" | "down" | "left" | "right" ) expr
+              | "roll" ( "left" | "right" ) expr
               | "rotate" expr "around" expr
               | "mirror" axis ;
 material_cmd  = ( "shape" | "colour" | "color" | "shine" | "sharpness" | "texture" | "wear" ) expr ;
@@ -2059,8 +2100,9 @@ constant expressions ([6.1](#61-declaring-genes)), where strings are allowed
 ([section 4](#4-lexical-structure)), and what pattern code and `picture { }` may use
 ([section 14.1](#141-your-own-patterns)), and what a kit may hold and where `version` may go
 ([section 3.1](#31-kits)). `"picture"` and `"value"` are only words in pattern code, and `"kit"`,
-`"use"`, `"version"`, `"shuffle"` and `"variants"` only in the places the grammar shows; elsewhere
-they are ordinary names.
+`"use"`, `"version"`, `"shuffle"`, `"variants"`, `"turn"`, `"up"`, `"down"`, `"left"` and
+`"right"` only in the places the grammar shows; elsewhere they are ordinary names. After `"roll"`,
+`"left"` or `"right"` is a direction only when an angle follows it ([11.3](#113-turning)).
 
 ## 23. Not yet settled
 

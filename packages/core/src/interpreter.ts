@@ -2,6 +2,8 @@
 // the shapes it lays (docs/LANGUAGE.md section 20).
 
 import {
+  commandWords,
+  turnSign,
   EFFECT_FLAGS,
   TRIGGER_KINDS,
   type BinaryOp,
@@ -948,12 +950,13 @@ class Run {
           case "pitch":
           case "yaw":
           case "roll": {
-            const a = Run.compileNumber(value, `\`${s.command}\``);
+            const a = Run.compileNumber(value, `\`${commandWords(s)}\``);
             const axis = s.command === "pitch" ? 0 : s.command === "yaw" ? 1 : 2;
+            const sign = turnSign(s);
             return (r, env) => {
               r.tick(span);
               const f = r.frame();
-              turn(f, axis, a(r, env));
+              turn(f, axis, sign * a(r, env));
               return undefined;
             };
           }
@@ -1174,14 +1177,13 @@ class Run {
             this.walk(f, this.vector(s.value, env, "`move`"), s.span);
             return;
           case "pitch":
-            turn(f, 0, this.num(s.value, env, "`pitch`"));
-            return;
           case "yaw":
-            turn(f, 1, this.num(s.value, env, "`yaw`"));
+          case "roll": {
+            const axis = s.command === "pitch" ? 0 : s.command === "yaw" ? 1 : 2;
+            const a = this.num(s.value, env, `\`${commandWords(s)}\``);
+            turn(f, axis, turnSign(s) * a);
             return;
-          case "roll":
-            turn(f, 2, this.num(s.value, env, "`roll`"));
-            return;
+          }
           case "grow": {
             const v = this.eval(s.value, env);
             if (typeof v === "number") grow(f, [v, v, v]);

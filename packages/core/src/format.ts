@@ -2,6 +2,7 @@
 // brackets, and keeps names, values, structure and comments. The block editor prints code with it.
 
 import {
+  commandWords,
   type Block,
   type Comment,
   type Effect,
@@ -151,8 +152,12 @@ function simpleText(s: Stmt): string | undefined {
       return s.block ? undefined : "lay";
     case "FocusPoint":
       return "focuspoint";
-    case "Command":
-      return `${s.command} ${expr(s.value)}`;
+    case "Command": {
+      // `roll left -5` would read as `roll (left - 5)`, so a negative angle goes in brackets.
+      const value = expr(s.value);
+      const safe = s.way && s.command === "roll" && value.startsWith("-") ? `(${value})` : value;
+      return `${commandWords(s)} ${safe}`;
+    }
     case "Rotate":
       return `rotate ${expr(s.angle)} around ${expr(s.axis)}`;
     case "Mirror":

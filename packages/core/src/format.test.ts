@@ -8,6 +8,18 @@ function fmt(text: string): string {
 }
 
 describe("formatter", () => {
+  it("writes the turning words as they were written", () => {
+    expect(fmt("creature T\nturn  up 30\nturn left 2*a\nroll right 5\npitch -90\n")).toBe(
+      "creature T\nturn up 30\nturn left 2 * a\nroll right 5\npitch -90\n",
+    );
+  });
+
+  it("puts a negative roll angle in brackets so `left` stays a word", () => {
+    expect(fmt("creature T\nroll left (-5)\nroll left (-a)\n")).toBe(
+      "creature T\nroll left (-5)\nroll left (-a)\n",
+    );
+  });
+
   it("lays out statements, blocks and spacing", () => {
     const input =
       "creature T\nlet  a=1+2*3\nif a>1{\nforward a;lay\n}else if a<0 {\nback 1\n}else{\nyaw 2\n}\n";

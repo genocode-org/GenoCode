@@ -35,7 +35,7 @@ are always in degrees.
    [return](#return)
 3. [Control flow](#3-control-flow): [if](#if), [repeat](#repeat), [for](#for), [while](#while)
 4. [The turtle](#4-the-turtle): [forward](#forward), [back](#back), [move](#move),
-   [pitch](#pitch), [yaw](#yaw), [roll](#roll), [rotate](#rotate), [grow](#grow),
+   [turn](#turn), [roll](#roll), [pitch](#pitch), [yaw](#yaw), [rotate](#rotate), [grow](#grow),
    [mirror](#mirror), [branch](#branch), [symmetric](#symmetric), [reshape](#reshape),
    [focuspoint](#focuspoint)
 5. [Shapes and material](#5-shapes-and-material): [shape](#shape), [lay](#lay),
@@ -170,7 +170,7 @@ creature Mushroom
 gene stem = 2 in 0.5..4
 gene cap = 1.6 in 0.8..3
 
-pitch -90 // grow upwards
+turn up 90 // grow upwards
 colour grey
 lay { grow (4.5, 4.5, 0.1) } // the ground
 forward stem / 2
@@ -231,7 +231,7 @@ gene shade = hsv(200, 0.6, 1) in hsv(0, 0.3, 0.5)..hsv(360, 1, 1)
 
 colour shade
 shape cube
-roll twist
+roll right twist
 lay { grow (1, 1, stretch) }
 
 variant Long {
@@ -291,7 +291,7 @@ part fin(size) {
 
 part fin(size) version 2 {
   gene sway = 20 in 0..60
-  yaw swing(sway)
+  turn left swing(sway)
   lay { grow (size, 0.1, size * 1.5) }
 }
 
@@ -316,7 +316,7 @@ kit Spikes {
     shape cone
     repeat n as i {
       branch {
-        yaw i * 360 / n
+        turn left i * 360 / n
         forward 1
         lay { grow (0.2, 0.2, 0.6) }
       }
@@ -372,7 +372,7 @@ shape ball
 lay { grow (1, 1, 2) }
 symmetric x {
   move (0.8, 0, 0)
-  yaw swing(1)
+  turn left swing(1)
   fin(1)
 }
 
@@ -474,8 +474,8 @@ colour skin
 lay
 repeat petals as i {
   branch {
-    roll 360 * i / petals
-    pitch 90
+    roll right 360 * i / petals
+    turn down 90
     limb(2)
   }
 }
@@ -483,7 +483,7 @@ repeat petals as i {
 part leg(reach) {
   gene bend = 30 in 0..90 // how far the legs bend
   colour warm
-  pitch bend
+  turn down bend
   forward reach
   lay
 }
@@ -622,7 +622,7 @@ part leg(reach, bend) {
     return
   }
   forward reach
-  pitch bend
+  turn down bend
   lay
 }
 
@@ -633,7 +633,7 @@ part tail {
 
 symmetric x {
   branch {
-    yaw 90
+    turn left 90
     leg(2, 30)
   }
 }
@@ -779,7 +779,7 @@ repeat count as i { … }
 ```
 repeat 8 as i {
   branch {
-    yaw 45 * i
+    turn left 45 * i
     forward 2
     lay
   }
@@ -821,7 +821,7 @@ for v from start to end by step { … }
 ```
 for a from 0 to 315 by 45 {
   branch {
-    yaw a
+    turn left a
     forward 3
     lay
   }
@@ -975,9 +975,101 @@ lay
 
 **See also:** [forward](#forward)
 
+### turn
+
+Turns the turtle up, down, left or right, from wherever it faces.
+
+```text
+turn up angle
+turn down angle
+turn left angle
+turn right angle
+```
+
+| Parameter | Type   | Description                                    |
+| --------- | ------ | ---------------------------------------------- |
+| `angle`   | number | Degrees. A negative angle turns the other way. |
+
+**Used in:** creature code, `reshape { }` and `lay { }`.
+
+**Remarks**
+
+- Left and right are the turtle's own. It starts facing you, so at first its left is your right.
+  In the example, the orange balls go up, and the blue ones go to the turtle's left.
+- `turn up a` is the same as `pitch -a`, `turn down a` as `pitch a`, `turn left a` as `yaw a`
+  and `turn right a` as `yaw -a`.
+
+**Example**
+
+<!-- picture: turn -->
+
+```
+colour grey
+lay // where the turtle starts
+branch {
+  turn up 90
+  colour orange
+  repeat 3 {
+    forward 1
+    lay
+  }
+}
+turn left 90
+colour blue
+repeat 3 {
+  forward 1
+  lay
+}
+```
+
+![A grey ball where the turtle starts, a column of orange balls going up from it, and a row of blue balls going off to the right](images/turn.png)
+
+**See also:** [roll](#roll), [mirror](#mirror), [Turning](LANGUAGE.md#113-turning)
+
+### roll
+
+Rolls the turtle about its heading, like a plane rolling.
+
+```text
+roll left angle
+roll right angle
+roll angle
+```
+
+| Parameter | Type   | Description                                                                                                                  |
+| --------- | ------ | ---------------------------------------------------------------------------------------------------------------------------- |
+| `angle`   | number | Degrees. `roll left` lowers the turtle's left side and `roll right` its right side. `roll` on its own: positive rolls right. |
+
+**Used in:** creature code, `reshape { }` and `lay { }`.
+
+**Remarks**
+
+- `roll right a` is the same as `roll a`, and `roll left a` as `roll -a`. In the example, each
+  `roll right 60 * i` turns the next spoke a sixth of the way round.
+
+**Example**
+
+<!-- picture: roll -->
+
+```
+repeat 6 as i {
+  branch {
+    roll right 60 * i
+    turn down 90
+    forward 2
+    lay
+  }
+}
+```
+
+![Six balls in a ring, like the spokes of a wheel](images/roll.png)
+
+**See also:** [turn](#turn), [pitch](#pitch), [yaw](#yaw), [Turning](LANGUAGE.md#113-turning)
+
 ### pitch
 
-Tips the turtle's nose down or up, turning about its side axis.
+Tips the turtle's nose down or up, turning about its side axis. It's the same turn as
+[turn down and turn up](#turn), written with a signed angle.
 
 ```text
 pitch angle
@@ -991,6 +1083,7 @@ pitch angle
 
 **Remarks**
 
+- `pitch a` is the same as `turn down a`. In the example, `pitch -90` is the same as `turn up 90`.
 - When the turtle is mirrored, every turn is the mirror image of what it would be unmirrored, so
   mirrored halves match.
 
@@ -1011,11 +1104,12 @@ repeat 3 {
 
 ![A grey ball where the turtle starts, and a column of orange balls going up from it](images/pitch.png)
 
-**See also:** [yaw](#yaw), [roll](#roll), [rotate](#rotate), [Turning](LANGUAGE.md#113-turning)
+**See also:** [turn](#turn), [yaw](#yaw), [roll](#roll), [rotate](#rotate), [Turning](LANGUAGE.md#113-turning)
 
 ### yaw
 
-Turns the turtle left or right, about its up axis.
+Turns the turtle left or right, about its up axis. It's the same turn as
+[turn left and turn right](#turn), written with a signed angle.
 
 ```text
 yaw angle
@@ -1026,6 +1120,10 @@ yaw angle
 | `angle`   | number | Degrees. Positive turns the heading towards the side axis. |
 
 **Used in:** creature code, `reshape { }` and `lay { }`.
+
+**Remarks**
+
+- `yaw a` is the same as `turn left a`. In the example, `yaw 90` is the same as `turn left 90`.
 
 **Example**
 
@@ -1044,40 +1142,7 @@ repeat 3 {
 
 ![A grey ball where the turtle starts, and a row of orange balls going off to one side](images/yaw.png)
 
-**See also:** [pitch](#pitch), [roll](#roll)
-
-### roll
-
-Rolls the turtle about its heading, like a plane rolling.
-
-```text
-roll angle
-```
-
-| Parameter | Type   | Description                                       |
-| --------- | ------ | ------------------------------------------------- |
-| `angle`   | number | Degrees. Positive turns the side axis towards up. |
-
-**Used in:** creature code, `reshape { }` and `lay { }`.
-
-**Example**
-
-<!-- picture: roll -->
-
-```
-repeat 6 as i {
-  branch {
-    roll 60 * i
-    pitch 90
-    forward 2
-    lay
-  }
-}
-```
-
-![Six balls in a ring, like the spokes of a wheel](images/roll.png)
-
-**See also:** [pitch](#pitch), [yaw](#yaw)
+**See also:** [turn](#turn), [pitch](#pitch), [roll](#roll)
 
 ### rotate
 
@@ -1116,7 +1181,7 @@ repeat 3 {
 
 ![A grey ball where the turtle starts, and a line of orange balls going off at a slant](images/rotate.png)
 
-**See also:** [pitch](#pitch), [yaw](#yaw), [roll](#roll)
+**See also:** [turn](#turn), [pitch](#pitch), [yaw](#yaw), [roll](#roll)
 
 ### grow
 
@@ -1184,12 +1249,12 @@ mirror z
 ```
 branch {
   colour grey
-  yaw 30
+  turn left 30
   forward 2
   lay
 }
 mirror x
-yaw 30 // turns the other way now
+turn left 30 // turns right now: the mirror swaps left and right
 forward 2
 colour orange
 lay
@@ -1222,7 +1287,7 @@ branch { … }
 ```
 repeat 5 as i {
   branch {
-    yaw 72 * i
+    turn left 72 * i
     forward 3
     lay
   }
@@ -1262,7 +1327,7 @@ symmetric z { … }
 ```
 symmetric x {
   colour mix(blue, red, side * 0.5 + 0.5)
-  yaw 90
+  turn left 90
   forward 2
   lay
 }
@@ -1428,7 +1493,7 @@ stroke { … }
 **Remarks**
 
 - The tube goes through the points in the order they're laid, curving smoothly from one to the
-  next like a thread through beads. In the example, `yaw` curls it round.
+  next like a thread through beads. In the example, `turn left` curls it round.
 - Its width at each point is the width the shape would have had. In the example, `grow` makes it
   thinner towards the end.
 - Colour, shine and sharpness blend smoothly from one point to the next. In the example, the
@@ -1446,7 +1511,7 @@ stroke {
     colour mix(orange, purple, i / 15)
     lay { grow 0.4 - i * 0.02 }
     forward 0.6
-    yaw 20
+    turn left 20
   }
 }
 ```
@@ -2160,7 +2225,7 @@ sign(x)
 **Example**
 
 ```
-yaw 30 * sign(turtle.position.x)
+turn left 30 * sign(turtle.position.x)
 ```
 
 ### floor
@@ -2486,7 +2551,7 @@ correct in every quarter: `atan2(1, -1)` is 135.
 
 ```
 let p = turtle.position
-yaw atan2(p.y, p.x)
+turn left atan2(p.y, p.x)
 ```
 
 ### degrees
@@ -2533,7 +2598,7 @@ and repeating after that.
 **Example**
 
 ```
-yaw 20 * wave(time / 4) // sways once every 4 seconds
+turn left 20 * wave(time / 4) // sways once every 4 seconds
 ```
 
 **See also:** [bump](#bump), [sin](#sin)
@@ -2890,8 +2955,8 @@ noise(v)
 
 ```
 repeat 30 as i {
-  pitch 15 * noise(i * 0.3)
-  yaw 15 * noise(i * 0.3 + 100)
+  turn down 15 * noise(i * 0.3)
+  turn left 15 * noise(i * 0.3 + 100)
   forward 0.5
   lay
 }
@@ -3249,7 +3314,7 @@ when no music is playing.
 **Example**
 
 ```
-roll 45 * time // turns 45 degrees a second
+roll right 45 * time // turns 45 degrees a second
 lay
 ```
 
@@ -3324,14 +3389,14 @@ when no music is playing, except `music.position` while a song is paused.
 ```
 gene flap = 30 in 0..70 // how hard the wings beat with the bass
 
-yaw 20 * music.balance // leans to the side the sound comes from
+turn left 20 * music.balance // leans to the side the sound comes from
 // The colour of the note that's sounding: strong when it's clear, lighter when the tune is high.
 colour hsv(music.note, 0.3 + 0.7 * music.clear, 0.7 + 0.3 * music.pitch)
 grow 1 + 0.5 * music.drop - 0.4 * music.quiet // swells on a drop, small through a quiet part
 grow 1 + 0.3 * smoothmix(0, 1, (music.position - 120) / 10) // bigger two minutes in
 symmetric x {
-  roll 10 + flap * music.bass + 20 * music.chorus // higher on the chorus
-  yaw 90 - 30 * music.words // opens while a line is sung
+  roll right 10 + flap * music.bass + 20 * music.chorus // higher on the chorus
+  turn left 90 - 30 * music.words // opens while a line is sung
   forward 2
   lay
 }
@@ -3370,7 +3435,7 @@ turtle.part
 
 ```
 while turtle.position.y < 5 {
-  pitch -10
+  turn up 10
   forward 1
   lay
 }
@@ -3399,7 +3464,7 @@ parameter, part or function.
 ```
 repeat 50 as i {
   branch {
-    yaw i * 360 / golden // spreads them like seeds in a sunflower
+    turn left i * 360 / golden // spreads them like seeds in a sunflower
     forward sqrt(i) * 0.5
     lay
   }

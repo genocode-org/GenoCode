@@ -39,6 +39,12 @@ describe("code to blocks and back", () => {
     expect(roundTrip(text)).toContain("\nshuffle variants\n");
   });
 
+  it("keeps the turning words", () => {
+    const text =
+      "creature Turns\n\nturn up 30\nturn down 1\nturn left 2\nturn right 3\nroll left (-4)\nroll right 5\npitch 6\nyaw 7\nroll 8\n";
+    expect(roundTrip(text)).toBe(text);
+  });
+
   it("keeps a focus point", () => {
     const text = "creature Focus\n\nlay\nbranch {\n  forward 3\n  focuspoint\n}\n";
     expect(roundTrip(text)).toBe(text);

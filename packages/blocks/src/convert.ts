@@ -3,7 +3,19 @@
 // block doesn't show (blank lines, how a comment was written, the comments inside `{ … }`) is
 // kept with it, so code turned into blocks and straight back comes out as the formatter writes it.
 
-import type { Block, Comment, Expr, GeneDecl, Param, SourceFile, Span, Stmt } from "@genocode/core";
+import {
+  commandWords,
+  type Block,
+  type CommandName,
+  type Comment,
+  type Expr,
+  type GeneDecl,
+  type Param,
+  type SourceFile,
+  type Span,
+  type Stmt,
+  type TurnWay,
+} from "@genocode/core";
 import type {
   BlockState,
   BodyComments,
@@ -12,6 +24,14 @@ import type {
   RawComment,
   WorkspaceState,
 } from "./state.js";
+
+/** A command block's word as code: `pitch`, or `turn up` and `roll left` with their direction. */
+function commandOf(words: string): { command: CommandName; way?: TurnWay } {
+  const [first, way] = words.split(" ") as [string, TurnWay | undefined];
+  if (!way) return { command: first as CommandName };
+  if (first === "roll") return { command: "roll", way };
+  return { command: way === "up" || way === "down" ? "pitch" : "yaw", way };
+}
 
 /** The block types that stand on their own on the canvas, holding a part of the program. */
 export const DEFINITIONS = [
@@ -233,7 +253,7 @@ function stmtBlock(s: Stmt): BlockState {
       break;
     case "Command":
       type = "g_command";
-      fields["CMD"] = s.command;
+      fields["CMD"] = commandWords(s);
       value("VALUE", s.value);
       break;
     case "Rotate":
@@ -691,7 +711,7 @@ class Reader {
         return {
           ...base,
           kind: "Command",
-          command: field("CMD") as "forward",
+          ...commandOf(field("CMD")),
           value: this.value(b, "VALUE"),
         };
       case "g_rotate":

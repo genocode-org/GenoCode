@@ -12,6 +12,7 @@ import {
   helpAt,
   KEYWORD_HELP,
   MEMBER_HELP,
+  TURN_HELP,
 } from "./help.js";
 import { KEYWORDS } from "./lexer.js";
 
@@ -52,6 +53,10 @@ describe("help", () => {
         new RegExp(`^#+ ${help.section.replace(".", "\\.")}[. ]`, "m"),
       );
     }
+    for (const [words, help] of TURN_HELP) {
+      expect(spec, words).toContain(`\`${words} `);
+      expect(spec, words).toMatch(new RegExp(`^#+ ${help.section.replace(".", "\\.")}[. ]`, "m"));
+    }
     for (const [owner, members] of MEMBER_HELP) {
       for (const m of members.keys()) expect(spec).toContain(`\`${owner}.${m}`);
     }
@@ -61,6 +66,11 @@ describe("help", () => {
     expect(helpHere("creature T\nmove (0, wa|ve(time), 0)\n")?.title).toBe("wave(t)");
     expect(helpHere("creature T\nre|peat 3 { lay }\n")?.title).toBe("repeat n as i { … }");
     expect(helpHere("creature T\nyaw 10 * music.ba|ss\n")?.title).toBe("music.bass");
+    expect(helpHere("creature T\ntu|rn up 30\n")?.title).toBe("turn up a");
+    expect(helpHere("creature T\nturn le|ft 30\n")?.title).toBe("turn left a");
+    expect(helpHere("creature T\nro|ll right 30\n")?.title).toBe("roll right a");
+    expect(helpHere("creature T\nro|ll 30\n")?.title).toBe("roll a");
+    expect(helpHere("creature T\nlet left = 1\nroll le|ft\n")?.title).toBe("left");
     expect(helpHere("creature T\ncolour mage|nta\n")?.text).toContain("hsv(300, 1, 1)");
     expect(helpHere("creature T\nshape cone|\n")?.text).toContain("A shape");
   });
