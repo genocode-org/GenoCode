@@ -1,6 +1,6 @@
 # The GenoCode language
 
-Version 0.13, as built by `@genocode/core` 0.13.
+Version 0.14, as built by `@genocode/core` 0.14.
 
 This document is the definition of GenoCode. When the implementation and this document disagree,
 this document is right and the implementation is fixed, unless the document is changed first.

@@ -1,6 +1,6 @@
 {
   "name": "@genocode/core",
-  "version": "0.13.2",
+  "version": "0.14.0",
   "description": "The GenoCode language: parser, checker, formatter, interpreter and genetics.",
   "license": "MIT",
   "repository": {

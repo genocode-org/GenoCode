@@ -17,6 +17,6 @@
     "dist"
   ],
   "dependencies": {
-    "@genocode/core": "^0.13.0"
+    "@genocode/core": "^0.14.0"
   }
 }
