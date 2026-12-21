@@ -168,3 +168,30 @@ describe("docs/GETTING_STARTED.md examples", () => {
     });
   }
 });
+
+describe("the package READMEs", () => {
+  // core, render and controls each show the same Flower, and docs/readme-pictures.mjs draws the
+  // READMEs' pictures from it.
+  const readme = (name: string) =>
+    readFileSync(new URL(`../../${name}/README.md`, import.meta.url), "utf8");
+  const flowers = ["core", "render", "controls"].map(
+    (name) => readme(name).match(/^```\n(creature Flower\n[\s\S]*?)^```$/m)?.[1],
+  );
+
+  it("show the same flower, which checks and builds", () => {
+    expect(flowers[0]).toBeDefined();
+    expect(flowers[1]).toBe(flowers[0]);
+    expect(flowers[2]).toBe(flowers[0]);
+    const flower = check(flowers[0]!);
+    expect(flower.diagnostics).toEqual([]);
+    expect(build(flower).shapes).toHaveLength(9);
+  });
+
+  it("have pictures drawn from that flower: run `node docs/readme-pictures.mjs` if not", () => {
+    const drawn = JSON.parse(
+      readFileSync(new URL("../../../docs/readme/pictures.json", import.meta.url), "utf8"),
+    ) as { flower: string };
+    const print = createHash("sha256").update(flowers[0]!).digest("hex").slice(0, 16);
+    expect(drawn.flower).toBe(print);
+  });
+});
