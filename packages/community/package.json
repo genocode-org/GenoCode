@@ -16,7 +16,7 @@
     }
   },
   "dependencies": {
-    "@genocode/core": "^0.13.0",
-    "@genocode/render": "^0.16.0"
+    "@genocode/core": "^0.14.0",
+    "@genocode/render": "^0.17.0"
   }
 }

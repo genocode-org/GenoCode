@@ -1,6 +1,6 @@
 {
   "name": "@genocode/render",
-  "version": "0.16.0",
+  "version": "0.17.0",
   "description": "Draws GenoCode creatures, textures and backgrounds with three.js.",
   "license": "MIT",
   "repository": {
@@ -29,7 +29,7 @@
     "LICENSE"
   ],
   "dependencies": {
-    "@genocode/core": "^0.13.0",
+    "@genocode/core": "^0.14.0",
     "three": "0.160.0"
   },
   "devDependencies": {
