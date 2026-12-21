@@ -51,6 +51,8 @@ export class DanceFloor {
   private started = 0;
   private last = 0;
   private faceOn = false;
+  /** The creature on show places its own camera (`camera`), so the camera is locked to it. */
+  private ownCamera = false;
   /** Whether the style keeps the creature upright, so the camera frames it as upright. */
   private upright = false;
   private dancing = false;
@@ -100,7 +102,7 @@ export class DanceFloor {
     this.faceOn = on;
     this.dancer.faceOn = on;
     if (!this.dancing) return;
-    this.view.lockCamera(on);
+    this.view.lockCamera(on || this.ownCamera);
     this.reframe();
   }
 
@@ -114,7 +116,8 @@ export class DanceFloor {
     const { beat, music } = this.player.inputs();
     const time = (performance.now() - this.started) / 1000;
     const { built } = buildCreature(first, { time, beat, music });
-    this.view.viewFrom(this.faceOn ? "front" : undefined, built);
+    // A creature that places its own camera is always seen from there, face-on or not.
+    this.view.viewFrom(this.faceOn && !built.camera ? "front" : undefined, built);
   }
 
   /**
@@ -162,6 +165,7 @@ export class DanceFloor {
   stop(): void {
     cancelAnimationFrame(this.frame);
     this.dancing = false;
+    this.ownCamera = false;
     this.upright = false;
     this.view.frameUpright(false);
     this.view.setPose([0, 0, 0, 1], 0);
@@ -225,13 +229,13 @@ export class DanceFloor {
     if (first || next !== this.shown || size < 1) {
       this.shown = next;
       const shapes = size < 1 ? shrunk(built.shapes, built.focus, size) : built.shapes;
-      this.view.setCreature(shapes, !first, built.focus);
+      this.view.setCreature(shapes, !first, built.focus, built.camera);
       this.view.setBackground(background);
+      // A creature that places its own camera is always seen from there.
+      this.ownCamera = built.camera !== undefined;
+      if (this.ownCamera || (first && this.faceOn)) this.view.lockCamera(true);
     }
-    if (first && this.faceOn) {
-      this.view.lockCamera(true);
-      this.view.viewFrom("front");
-    }
+    if (first && this.faceOn && !this.ownCamera) this.view.viewFrom("front");
     this.view.setPose(this.dancer.orientation, this.dancer.nearness);
     this.onFrame({ ...f, music, beat, styleOk });
     this.frame = requestAnimationFrame(() => this.draw(false));

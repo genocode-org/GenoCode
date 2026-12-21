@@ -79,6 +79,7 @@ export function review(issueBody: string, taken: ReadonlySet<string>, picture = 
           height: SIZE,
           background: buildBackground(program, { inputs }).fill,
           focus: built.focus,
+          camera: built.camera,
         });
         drawn = encodePng(image.width, image.height, image.data);
       }

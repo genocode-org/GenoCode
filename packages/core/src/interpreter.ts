@@ -183,6 +183,12 @@ export interface StrokePoint {
   sharpness: number;
 }
 
+/** A creature's own camera (`camera`, section 11.8). */
+export interface CreatureCamera {
+  position: [number, number, number];
+  up: [number, number, number];
+}
+
 export interface BuildResult {
   shapes: LaidShape[];
   /**
@@ -190,6 +196,12 @@ export interface BuildResult {
    * undefined if the creature has none and the middle of its shapes is used instead.
    */
   focus?: [number, number, number] | undefined;
+  /**
+   * Where the camera stands and which way is up in the picture: the turtle's position and up
+   * axis at the last `camera` (section 11.8), or undefined if the creature has none and the app
+   * places the camera itself.
+   */
+  camera?: CreatureCamera | undefined;
   diagnostics: Diagnostic[];
   /** What `print` wrote, one entry per call. */
   printed: string[];
@@ -229,6 +241,7 @@ export function build(program: CheckResult, options: BuildOptions = {}): BuildRe
   return {
     shapes: run.shapes,
     focus: run.focus,
+    camera: run.camera,
     diagnostics: run.finish(),
     printed: run.printed,
     ok: !run.failed,
@@ -528,6 +541,7 @@ class Run {
   /** Stroke points laid so far, which count towards the shapes limit. */
   private strokePoints = 0;
   focus: [number, number, number] | undefined;
+  camera: CreatureCamera | undefined;
   printed: string[] = [];
   failed = false;
   fill: Value | undefined;
@@ -1146,6 +1160,15 @@ class Run {
         const [x, y, z] = this.state.turtle.pos;
         // Like a shape whose placement isn't finite, a focus point that isn't is left out.
         if ([x, y, z].every(Number.isFinite)) this.focus = [x, y, z];
+        return;
+      }
+      case "Camera": {
+        const [x, y, z] = this.state.turtle.pos;
+        const [ux, uy, uz] = this.state.turtle.ax[1];
+        // Like a focus point, a camera that isn't finite is left out.
+        if ([x, y, z, ux, uy, uz].every(Number.isFinite)) {
+          this.camera = { position: [x, y, z], up: [ux, uy, uz] };
+        }
         return;
       }
       case "Reshape":

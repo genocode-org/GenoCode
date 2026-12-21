@@ -150,6 +150,24 @@ describe("turtle", () => {
     expect(near(run(`${head}\nyaw 90\nforward 1\nfocuspoint`).focus!)).toEqual([1, 0, 0]);
     expect(run("forward 1 / 0\nfocuspoint").focus).toBeUndefined();
   });
+
+  it("places the camera where the turtle is, with its up, the last one counting", () => {
+    expect(run("lay").camera).toBeUndefined();
+    expect(run("forward 12\ncamera\nback 12\nlay").camera).toEqual({
+      position: [0, 0, 12],
+      up: [0, 1, 0],
+    });
+    const placed = run("branch {\n  turn up 90\n  forward 5\n  camera\n}\nforward 3\ncamera\nlay");
+    expect(placed.camera).toEqual({ position: [0, 0, 3], up: [0, 1, 0] });
+    const above = run("turn up 90\nforward 5\ncamera\nlay").camera!;
+    expect(near(above.position)).toEqual([0, 5, 0]);
+    expect(near(above.up)).toEqual([0, 0, -1]);
+    const rolled = run("roll left 90\nforward 5\ncamera\nlay").camera!;
+    expect(near(rolled.up)).toEqual([1, 0, 0]);
+    const part = "part spot {\n  forward 4\n  camera\n}\nspot\nlay";
+    expect(run(part).camera?.position).toEqual([0, 0, 4]);
+    expect(run("forward 1 / 0\ncamera\nlay").camera).toBeUndefined();
+  });
 });
 
 describe("turtle path", () => {

@@ -569,6 +569,18 @@ export function defineBlocks(): void {
     },
   });
 
+  define("g_camera", {
+    init(this: GBlock) {
+      this.extra = {};
+      this.appendDummyInput().appendField("camera here");
+      statement(
+        this,
+        HUES.turtle,
+        "Puts the camera where the turtle is. It looks at the focus point, with the turtle's up as up in the picture.",
+      );
+    },
+  });
+
   define("g_lay", {
     init(this: GBlock) {
       this.extra = {};

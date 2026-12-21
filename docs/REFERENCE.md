@@ -37,7 +37,7 @@ are always in degrees.
 4. [The turtle](#4-the-turtle): [forward](#forward), [back](#back), [move](#move),
    [turn](#turn), [roll](#roll), [pitch](#pitch), [yaw](#yaw), [rotate](#rotate), [grow](#grow),
    [mirror](#mirror), [branch](#branch), [symmetric](#symmetric), [reshape](#reshape),
-   [focuspoint](#focuspoint)
+   [focuspoint](#focuspoint), [camera](#camera)
 5. [Shapes and material](#5-shapes-and-material): [shape](#shape), [lay](#lay),
    [stroke](#stroke), [colour](#colour), [shine](#shine), [sharpness](#sharpness), [texture](#texture), [wear](#wear)
 6. [Backgrounds](#6-backgrounds): [background](#background), [fill](#fill)
@@ -1403,7 +1403,54 @@ focuspoint // the last one counts: the camera looks at the body, not between bod
 
 ![A big round body in the middle of the picture, with a small head beside it](images/focuspoint.png)
 
-**See also:** [The focus point](LANGUAGE.md#118-the-focus-point)
+**See also:** [camera](#camera), [The focus point and the camera](LANGUAGE.md#118-the-focus-point-and-the-camera)
+
+### camera
+
+Puts the camera where the turtle is. It looks at the focus point, with the turtle's up as up in the
+picture. Without one, the app places the camera itself, in front of the creature and a little
+above.
+
+```text
+camera
+```
+
+**Used in:** creature code, on a line of its own. Not in functions or `lay { }`.
+
+**Remarks**
+
+- Only where the turtle is counts, not which way it faces: the camera always looks at the focus
+  point. In the example, the turtle turns up and to one side and goes 12 forward, so the camera
+  looks at the creature from above and to the side.
+- A roll before `camera` tilts the picture: in the example, `roll left 10`.
+- Genes and inputs can move it: in the example, `time` takes it slowly in and out.
+- It doesn't move the turtle. When it runs more than once, the last one counts.
+- Elsewhere `camera` is an ordinary name. A part called `camera` is called with `camera()`.
+
+**Example**
+
+<!-- picture: camera-bars -->
+
+```
+shape cube
+repeat 3 as i {
+  branch {
+    move (i * 3 - 3, 0, 0)
+    lay { grow (1, 1, 4) } // three long bars side by side
+  }
+}
+branch {
+  turn up 35 // from above
+  turn left 40 // and to one side
+  roll left 10 // with the picture tilted a little
+  forward 12 + 2 * sin(time * 20) // drifting slowly in and out
+  camera
+}
+```
+
+![Three long bars side by side, seen from above and to one side, the picture tilted a little](images/camera-bars.png)
+
+**See also:** [focuspoint](#focuspoint), [The focus point and the camera](LANGUAGE.md#118-the-focus-point-and-the-camera)
 
 ## 5. Shapes and material
 

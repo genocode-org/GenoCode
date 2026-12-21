@@ -1007,7 +1007,7 @@ function showCurrent(keepView: boolean, panel = true): void {
   }
   const frame = (keep: boolean | "unless-inside") => {
     const { built, background } = buildCreature(c, inputs.now(), showingPath);
-    view.setCreature(built.shapes, keep, built.focus);
+    view.setCreature(built.shapes, keep, built.focus, built.camera);
     view.setPath(showingPath ? (built.path ?? []) : undefined);
     lightPath();
     view.setBackground(background);

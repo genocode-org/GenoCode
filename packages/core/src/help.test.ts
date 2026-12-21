@@ -5,6 +5,7 @@ import { BUILTIN_CONSTANTS, BUILTIN_FUNCTIONS } from "./builtins.js";
 import { check } from "./checker.js";
 import { geneEdits, writeGenes } from "./genetics.js";
 import {
+  CAMERA_HELP,
   completionsAt,
   constantHelp,
   EFFECT_HELP,
@@ -36,6 +37,12 @@ describe("help", () => {
     for (const name of BUILTIN_FUNCTIONS.keys()) expect(FUNCTION_HELP.has(name), name).toBe(true);
     for (const name of BUILTIN_CONSTANTS.keys()) expect(constantHelp(name), name).toBeDefined();
     for (const k of KEYWORDS) expect(KEYWORD_HELP.has(k), k).toBe(true);
+  });
+
+  it("explains `camera`, but not a variable called camera", () => {
+    expect(helpHere("creature T\nforward 9\ncam|era\nlay\n")).toBe(CAMERA_HELP);
+    expect(helpHere("creature T\nbranch {\n  cam|era\n}\nlay\n")).toBe(CAMERA_HELP);
+    expect(helpHere("creature T\nlet camera = 2\nforward cam|era\nlay\n")).not.toBe(CAMERA_HELP);
   });
 
   it("explains `shuffle variants`, but not a part called shuffle", () => {

@@ -218,6 +218,20 @@ describe("checker: statements and types", () => {
     rejects("lay {\n  stroke {\n    forward 1\n  }\n}", "Inside `reshape` and `lay` blocks");
     rejects("function f() {\n  stroke {\n    lay\n  }\n  return 1\n}", "can't change the turtle");
     rejects("background {\n  focuspoint\n  fill red\n}", "can only hold");
+    rejects("function f() {\n  camera\n  return 1\n}", "can't place the camera");
+    rejects("lay { camera }", "Inside `reshape` and `lay` blocks");
+    rejects("background {\n  camera\n  fill red\n}", "can only hold");
+    rejects("camera\n\npart camera {\n  lay\n}", "Write `camera()` to call the part");
+  });
+
+  it("lets `camera` stay a name where it isn't the statement", () => {
+    for (const body of [
+      "let camera = 3\nforward camera\nlay",
+      "camera()\n\npart camera {\n  lay\n}",
+      "gene camera = 2 in 1..3\nforward camera\nlay",
+    ]) {
+      expect(errors(body), body).toEqual([]);
+    }
   });
 
   it("checks dance effect lines", () => {

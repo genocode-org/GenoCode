@@ -286,6 +286,7 @@ Some words are only special in one place, and are ordinary names elsewhere:
 - the effect names `morph`, `zoom`, `spin`, `turn`, `reverse` and `flat` inside a `dance` block,
 - `picture` and `value` in pattern code, and `x`, `y`, `r` and `a` inside `picture { }`
   ([section 14.1](#141-your-own-patterns)),
+- `camera` on a line of its own ([11.8](#118-the-focus-point-and-the-camera)),
 - `shuffle variants` on a line of its own at a creature's top level
   ([section 19.3](#193-morphing)), and `kit`, `use` and `version` where kits allow them
   ([section 3.1](#31-kits)).
@@ -793,7 +794,7 @@ lay { grow (1, 0.3, 4) } // only this shape
 A shape is placed by taking its geometry ([section 12](#12-shapes)), applying the shape transform,
 and then applying the turtle (its size, its axes and its position, in that order).
 
-### 11.8 The focus point
+### 11.8 The focus point and the camera
 
 A creature's **focus point** is its middle as far as the app is concerned: the camera looks at it,
 and a dance turns the creature round it ([section 17](#17-dance-styles)).
@@ -815,6 +816,47 @@ focuspoint // the last one counts: the camera looks at the middle of the body
 - A creature without `focuspoint`, or whose focus point isn't finite, has its focus point at the
   middle of its shapes: the centre of the smallest box, lined up with the axes, that holds them
   all. That middle moves when shapes come and go on one side, which a focus point doesn't.
+
+The app places the **camera** itself: in front of the creature and a little above, far enough
+away to see every shape ([section 20](#20-building-a-creature)). A creature can place it instead,
+with `camera`. In the example, the camera looks at the head from above and to one side:
+
+<!-- picture: camera -->
+
+```
+lay { grow 3 } // the body
+branch {
+  forward 2.5
+  lay { grow 1.5 } // the head
+  focuspoint
+}
+branch {
+  turn up 30 // from above
+  turn left 50 // and to one side
+  roll left 10 // with the picture tilted a little
+  forward 14 + 2 * sin(time * 20) // drifting slowly in and out
+  camera
+}
+```
+
+![A round body with a small head, seen from above and to one side, the picture tilted a little](images/camera.png)
+
+- `camera` puts the camera where the turtle is. It looks at the focus point, so only where the
+  turtle is counts, not which way it faces. In the example, the turns and the `forward` take the
+  turtle up, to the side and away from the creature, and the camera looks back at the head.
+- Up in the picture is the turtle's up, so a roll before `camera` tilts the picture: in the
+  example, by 10°. The lights turn with the camera, so whichever side it looks at is lit as the
+  front is.
+- It's an ordinary statement, so genes and inputs can move the camera: in the example, `time`
+  takes it slowly in and out. Its distance is measured in the turtle's size, like every move.
+- It doesn't change the turtle. When it runs more than once, the last one counts. It's allowed
+  where `focuspoint` is.
+- A camera that isn't finite, or that stands on the focus point, is left out, and the app places
+  the camera itself.
+- `camera` is only a word on a line of its own. Anywhere else it's an ordinary name, so a gene or
+  variable can be called `camera`, and a part called `camera` is called with `camera()`.
+- Morph and Dance always show a creature from its own camera. In View it's where the view starts:
+  you can still turn the view with the mouse, and resetting the view goes back to it.
 
 ### 11.9 Common surprises
 
@@ -1936,8 +1978,8 @@ own, so it isn't saved yet: a saved creature that uses `random` starts again fro
    and the current time and music inputs. Every `lay` adds one shape. The result is a list of
    shapes, each with its placement, shape, colour, shine, sharpness, texture and wear.
 3. **Showing.** The app draws the shapes, with the background and dance effects. Its camera looks
-   at the focus point ([11.8](#118-the-focus-point)), from far enough away to see every shape
-   however the creature turns. While it dances upright ([section 17](#17-dance-styles)), it only
+   at the focus point ([11.8](#118-the-focus-point-and-the-camera)), from far enough away to see
+   every shape however the creature turns, or from where the creature's `camera` puts it. While it dances upright ([section 17](#17-dance-styles)), it only
    needs to see every shape as the creature turns about its up axis, so it comes nearer.
    - A **static** creature (one that doesn't read `time`, `beat` or `music`) is built once for each
      set of gene values. Morph frames can be built in advance.
@@ -1958,16 +2000,16 @@ The block editor shows the same program as the text. Both are built from one syn
 parsed into the tree and shown as blocks, and blocks are turned back into the tree and printed as
 text by the standard formatter.
 
-| Construct                                                                                                                                          | Block                                                                                                                                     |
-| -------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `creature Name` and the top-level statements                                                                                                       | the creature's main block, with the statements stacked below it                                                                           |
-| `part`, `function`                                                                                                                                 | a "define" block with the parameters. Parts then appear as stacking blocks in the palette, and functions as value blocks                  |
-| `gene`                                                                                                                                             | a gene block with a slider (numbers), colour pickers (colours), range handles, a switch (bools) or a dropdown (choices) and a description |
-| `background { }`                                                                                                                                   | a background block holding its genes and one fill block, with a live preview and an export button                                         |
-| `dance { }`                                                                                                                                        | a dance block holding its genes and one block per effect, with an export button                                                           |
-| `let`, assignment, turtle commands, `shape`, `colour`, `shine`, `sharpness`, `texture`, `wear`, `lay`, `focuspoint`, part calls, `return`, `print` | stacking blocks with slots for values. Labels can be friendlier than the keywords, such as "move forward" for `forward`                   |
-| `if`, `repeat`, `for`, `while`, `branch`, `symmetric`, `lay { }`, `reshape { }`, `stroke { }`                                                      | blocks that wrap around other blocks                                                                                                      |
-| expressions                                                                                                                                        | value blocks that plug into slots: round for numbers, pointed for bools, swatches for colours                                             |
+| Construct                                                                                                                                                    | Block                                                                                                                                     |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `creature Name` and the top-level statements                                                                                                                 | the creature's main block, with the statements stacked below it                                                                           |
+| `part`, `function`                                                                                                                                           | a "define" block with the parameters. Parts then appear as stacking blocks in the palette, and functions as value blocks                  |
+| `gene`                                                                                                                                                       | a gene block with a slider (numbers), colour pickers (colours), range handles, a switch (bools) or a dropdown (choices) and a description |
+| `background { }`                                                                                                                                             | a background block holding its genes and one fill block, with a live preview and an export button                                         |
+| `dance { }`                                                                                                                                                  | a dance block holding its genes and one block per effect, with an export button                                                           |
+| `let`, assignment, turtle commands, `shape`, `colour`, `shine`, `sharpness`, `texture`, `wear`, `lay`, `focuspoint`, `camera`, part calls, `return`, `print` | stacking blocks with slots for values. Labels can be friendlier than the keywords, such as "move forward" for `forward`                   |
+| `if`, `repeat`, `for`, `while`, `branch`, `symmetric`, `lay { }`, `reshape { }`, `stroke { }`                                                                | blocks that wrap around other blocks                                                                                                      |
+| expressions                                                                                                                                                  | value blocks that plug into slots: round for numbers, pointed for bools, swatches for colours                                             |
 
 **Keeping the two in step:**
 
@@ -2027,6 +2069,7 @@ simple        = "let" NAME "=" expr NL
               | "print" "(" [ args ] ")" NL
               | "lay" NL
               | "focuspoint" NL
+              | "camera" NL
               | turtle_cmd NL
               | material_cmd NL ;
 compound      = "if" expr block { "else" "if" expr block } [ "else" block ]
@@ -2100,7 +2143,7 @@ constant expressions ([6.1](#61-declaring-genes)), where strings are allowed
 ([section 4](#4-lexical-structure)), and what pattern code and `picture { }` may use
 ([section 14.1](#141-your-own-patterns)), and what a kit may hold and where `version` may go
 ([section 3.1](#31-kits)). `"picture"` and `"value"` are only words in pattern code, and `"kit"`,
-`"use"`, `"version"`, `"shuffle"`, `"variants"`, `"turn"`, `"up"`, `"down"`, `"left"` and
+`"use"`, `"version"`, `"camera"`, `"shuffle"`, `"variants"`, `"turn"`, `"up"`, `"down"`, `"left"` and
 `"right"` only in the places the grammar shows; elsewhere they are ordinary names. After `"roll"`,
 `"left"` or `"right"` is a direction only when an angle follows it ([11.3](#113-turning)).
 
