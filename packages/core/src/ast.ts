@@ -227,6 +227,7 @@ export type Stmt =
   | Symmetric
   | Lay
   | FocusPoint
+  | CameraPoint
   | Reshape
   | Stroke
   | Command
@@ -455,6 +456,11 @@ export interface Lay extends StmtBase {
 
 export interface FocusPoint extends StmtBase {
   kind: "FocusPoint";
+}
+
+/** `camera`: the camera stands where the turtle is and looks at the focus point (section 11.8). */
+export interface CameraPoint extends StmtBase {
+  kind: "Camera";
 }
 
 export interface Reshape extends StmtBase {

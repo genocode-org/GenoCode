@@ -281,6 +281,7 @@ const TURTLE_STATEMENTS = new Set([
   "Symmetric",
   "Lay",
   "FocusPoint",
+  "Camera",
   "Reshape",
   "Stroke",
   "Command",
@@ -1481,6 +1482,10 @@ class Checker {
       this.error(stmt.span, "A function can't set the focus point; use a part for that.");
       return;
     }
+    if (ctx.where === "function" && ctx.section === "creature" && stmt.kind === "Camera") {
+      this.error(stmt.span, "A function can't place the camera; use a part for that.");
+      return;
+    }
     if (
       ctx.where === "function" &&
       ctx.section === "creature" &&
@@ -1753,6 +1758,14 @@ class Checker {
         this.checkBlock(stmt.block, ctx);
         return;
       case "FocusPoint":
+        return;
+      case "Camera":
+        if (this.parts.has("camera")) {
+          this.error(
+            stmt.span,
+            "This creature has a part called `camera`, so `camera` on its own places the camera. Write `camera()` to call the part.",
+          );
+        }
         return;
       case "Command": {
         const t = this.checkExpr(stmt.value, ctx);

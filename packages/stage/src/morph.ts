@@ -154,6 +154,7 @@ export class Morpher {
 
   stop(): void {
     cancelAnimationFrame(this.frame);
+    this.view.lockCamera(false);
   }
 
   /**
@@ -188,7 +189,9 @@ export class Morpher {
     // While the next build is on its way, the creature on show stays.
     if (first || next !== this.shown) {
       this.shown = next;
-      this.view.setCreature(built.shapes, !first, built.focus);
+      this.view.setCreature(built.shapes, !first, built.focus, built.camera);
+      // A creature that places its own camera is always seen from there.
+      if (built.camera) this.view.lockCamera(true);
       this.view.setBackground(background);
     }
     this.onFrame(f);

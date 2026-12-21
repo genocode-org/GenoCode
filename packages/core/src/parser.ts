@@ -432,6 +432,15 @@ class Parser {
         return this.endSimple({ kind: "Shuffle", ...this.base(start) });
       }
       const after = this.peek(1);
+      if (
+        t.text === "camera" &&
+        (after.kind === "newline" ||
+          after.kind === "eof" ||
+          (after.kind === "op" && after.text === "}"))
+      ) {
+        this.next();
+        return this.endSimple({ kind: "Camera", ...this.base(start) });
+      }
       if (t.text === "turn" && after.kind === "name" && TURN_WAYS.has(after.text)) {
         this.next();
         this.next();

@@ -251,6 +251,9 @@ function stmtBlock(s: Stmt): BlockState {
     case "FocusPoint":
       type = "g_focuspoint";
       break;
+    case "Camera":
+      type = "g_camera";
+      break;
     case "Command":
       type = "g_command";
       fields["CMD"] = commandWords(s);
@@ -707,6 +710,8 @@ class Reader {
         return { ...base, kind: "Stroke", block: this.block(b, "DO") };
       case "g_focuspoint":
         return { ...base, kind: "FocusPoint" };
+      case "g_camera":
+        return { ...base, kind: "Camera" };
       case "g_command":
         return {
           ...base,

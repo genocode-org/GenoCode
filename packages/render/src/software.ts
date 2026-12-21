@@ -1,7 +1,13 @@
 // A small software renderer: draws a creature into an RGBA image without a browser, for
 // `genie render`, thumbnails and tests. It uses the same shapes, camera and lights as the WebGL view.
 
-import { toRgb, type LaidShape, type Pattern, type Value } from "@genocode/core";
+import {
+  toRgb,
+  type CreatureCamera,
+  type LaidShape,
+  type Pattern,
+  type Value,
+} from "@genocode/core";
 import { creatureBounds, shapeGeometry } from "./geometry.js";
 import { strokeMesh } from "./stroke.js";
 import {
@@ -30,6 +36,8 @@ export interface RasterOptions {
   view?: View | undefined;
   /** The creature's focus point (`BuildResult.focus`), where the camera looks; if left out, the middle of its shapes. */
   focus?: readonly [number, number, number] | undefined;
+  /** The creature's own camera (`BuildResult.camera`), where it's seen from unless `view` is set. */
+  camera?: CreatureCamera | undefined;
   /**
    * Frames the creature as one that only turns about its up axis, by its height and width
    * separately, as the app does while it dances upright (`frameCamera`). Seen from the front only.
@@ -186,14 +194,15 @@ export function rasterize(shapes: readonly LaidShape[], options: RasterOptions):
 
   const bounds = creatureBounds(shapes, options.focus);
   const aspect = options.width / options.height;
-  const cam = frameCamera(bounds, aspect, options.view, options.upright);
+  const cam = frameCamera(bounds, aspect, options.view, options.upright, options.camera);
   const eye = cam.position;
   const axes = cameraAxes(cam);
   const { right, up } = axes;
   const forward: V3 = [-axes.back[0], -axes.back[1], -axes.back[2]];
   const focal = H / 2 / Math.tan((FIELD_OF_VIEW * Math.PI) / 360);
   // The lights turn with the camera, as in the app, so every side is lit as the front is.
-  const front = options.view ? cameraAxes(frameCamera(bounds, aspect)) : undefined;
+  const turned = options.view !== undefined || options.camera !== undefined;
+  const front = turned ? cameraAxes(frameCamera(bounds, aspect)) : undefined;
   const lights = [LIGHTS.key, LIGHTS.fill].map((l) =>
     front ? { ...l, direction: turnWith(l.direction, front, axes) } : l,
   );

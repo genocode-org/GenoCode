@@ -152,6 +152,8 @@ function simpleText(s: Stmt): string | undefined {
       return s.block ? undefined : "lay";
     case "FocusPoint":
       return "focuspoint";
+    case "Camera":
+      return "camera";
     case "Command": {
       // `roll left -5` would read as `roll (left - 5)`, so a negative angle goes in brackets.
       const value = expr(s.value);

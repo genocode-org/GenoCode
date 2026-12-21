@@ -36,6 +36,12 @@ describe("formatter", () => {
     );
   });
 
+  it("writes `camera` as it is", () => {
+    expect(fmt("creature T\nbranch {\n  forward 9\n  camera\n}\nlay\n")).toBe(
+      "creature T\nbranch {\n  forward 9\n  camera\n}\nlay\n",
+    );
+  });
+
   it("writes `shuffle variants` with one space", () => {
     expect(fmt("creature T\nshuffle   variants\nlay\n")).toBe(
       "creature T\nshuffle variants\nlay\n",

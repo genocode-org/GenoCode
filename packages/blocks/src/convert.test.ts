@@ -50,6 +50,11 @@ describe("code to blocks and back", () => {
     expect(roundTrip(text)).toBe(text);
   });
 
+  it("keeps a camera", () => {
+    const text = "creature Seen\n\nlay\nbranch {\n  turn up 20\n  forward 12\n  camera\n}\n";
+    expect(roundTrip(text)).toBe(text);
+  });
+
   it("keeps comments everywhere they can be", () => {
     const text = [
       "// before the header",

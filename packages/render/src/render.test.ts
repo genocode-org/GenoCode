@@ -254,6 +254,27 @@ describe("framing", () => {
     expect(round(frameCamera(bounds, 1, { yaw: 30, pitch: 0 }).up)).toEqual([0, 1, 0]);
   });
 
+  it("stands the camera where the creature places it, looking at the focus point", () => {
+    const bounds = { centre: [1, 2, 3] as [number, number, number], radius: 2 };
+    const round = (v: number[]) => v.map((x) => +x.toFixed(2) + 0);
+    const own = (position: [number, number, number], up: [number, number, number]) =>
+      frameCamera(bounds, 1, undefined, false, { position, up });
+    const cam = own([1, 2, 15], [0, 1, 0]);
+    expect(cam.position).toEqual([1, 2, 15]);
+    expect(cam.target).toEqual([1, 2, 3]);
+    expect(cam.up).toEqual([0, 1, 0]);
+    // The turtle's up, made square to the way the camera looks: a tilted horizon.
+    expect(round(own([1, 2, 15], [1, 1, 0]).up)).toEqual([0.71, 0.71, 0]);
+    // Up along the way it looks says nothing, so the world's up is used.
+    expect(round(own([1, 2, 15], [0, 0, 1]).up)).toEqual([0, 1, 0]);
+    // A side or a view asked for comes first.
+    expect(frameCamera(bounds, 1, "back", false, { position: [1, 2, 15], up: [0, 1, 0] })).toEqual(
+      frameCamera(bounds, 1, "back"),
+    );
+    // A camera on the point it looks at looks nowhere: the creature is framed as usual.
+    expect(own([1, 2, 3], [0, 1, 0])).toEqual(frameCamera(bounds, 1));
+  });
+
   it("ramps backgrounds from the bottom up", () => {
     expect(backgroundRamp(undefined, 2)).toEqual([
       DEFAULT_BACKGROUND.bottom,

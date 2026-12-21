@@ -119,6 +119,7 @@ function draw({ name, options, code }, kits) {
         background,
         view: v,
         focus: built.focus,
+        camera: built.camera,
       }),
     );
   });

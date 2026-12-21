@@ -71,6 +71,7 @@ export function colour(state: EditorState): DecorationSet {
       : file.items.flatMap((i) => (i.kind === "Pattern" ? [i.nameSpan.start] : [])),
   );
   const turning = turnWords(file.items);
+  const cameras = new Set(statementStarts(file.items, "Camera"));
   tokens.forEach((t, i) => {
     let cls: string | undefined;
     const next = tokens[i + 1];
@@ -80,6 +81,8 @@ export function colour(state: EditorState): DecorationSet {
       t.kind === "name" &&
       turning.some((c) => c.span.start <= t.span.start && t.span.end <= c.value.span.start)
     ) {
+      cls = "keyword";
+    } else if (t.kind === "name" && cameras.has(t.span.start)) {
       cls = "keyword";
     } else if (
       t.kind === "name" &&
@@ -128,6 +131,19 @@ function turnWords(node: unknown, out: Command[] = []): Command[] {
     return out;
   }
   for (const value of Object.values(n)) turnWords(value, out);
+  return out;
+}
+
+/** Where each statement of one kind starts, at any depth: `camera`, whose word isn't a keyword. */
+function statementStarts(node: unknown, kind: string, out: number[] = []): number[] {
+  if (typeof node !== "object" || node === null) return out;
+  if (Array.isArray(node)) {
+    for (const n of node) statementStarts(n, kind, out);
+    return out;
+  }
+  const n = node as { kind?: unknown; span?: { start: number } };
+  if (n.kind === kind && n.span) out.push(n.span.start);
+  for (const value of Object.values(n)) statementStarts(value, kind, out);
   return out;
 }
 

@@ -696,7 +696,7 @@ function drawCard(card: HTMLElement): void {
   card.dataset.drawn = "yes";
   thumbs ??= new Thumbnails();
   const { built, background } = buildCreature(member, { time: 0, beat: 0, music: silence() });
-  thumbs.draw(card.querySelector("canvas")!, built.shapes, background, built.focus);
+  thumbs.draw(card.querySelector("canvas")!, built.shapes, background, built.focus, built.camera);
 }
 
 function stopThumbnails(): void {

@@ -1095,6 +1095,13 @@ export const SHUFFLE_HELP: Help = h(
   "19.3",
 );
 
+/** `camera`, whose word isn't a keyword (section 11.8). */
+export const CAMERA_HELP: Help = h(
+  "camera",
+  "Puts the camera where the turtle is. It looks at the focus point, with the turtle's up as up in the picture. Without it, the app places the camera itself.",
+  "11.8",
+);
+
 /** The turning words: `turn up 30`, `roll left 30` (section 11.3). */
 export const TURN_HELP: ReadonlyMap<string, Help> = new Map([
   ["turn up", h("turn up a", "Turns the turtle's nose up by `a` degrees.", "11.3")],
@@ -1141,6 +1148,16 @@ function turnWordsAt(node: unknown, start: number): Command | undefined {
     if (found) return found;
   }
   return undefined;
+}
+
+/** Whether the word at `start` is a `camera` statement, at any depth. */
+function cameraAt(node: unknown, start: number): boolean {
+  if (typeof node !== "object" || node === null) return false;
+  if (Array.isArray(node)) return node.some((n) => cameraAt(n, start));
+  const n = node as { kind?: unknown; span?: Span };
+  if (n.span && (start < n.span.start || start >= n.span.end)) return false;
+  if (n.kind === "Camera") return true;
+  return Object.entries(n).some(([key, value]) => key !== "span" && cameraAt(value, start));
 }
 
 /** Whether the word at `start` is in a `shuffle variants` line. */
@@ -1244,6 +1261,9 @@ export function helpAt(
     if (patternWordAt(program.file.items, t.span.start, t.text) || isPatternHeader(program, t)) {
       return found(PATTERN_WORD_HELP.get(t.text));
     }
+  }
+  if (t.kind === "name" && t.text === "camera" && cameraAt(program.file.items, t.span.start)) {
+    return found(CAMERA_HELP);
   }
   if (t.kind === "name" && (t.text === "shuffle" || t.text === "variants")) {
     if (shuffleAt(program.file.items, t.span.start)) return found(SHUFFLE_HELP);

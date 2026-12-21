@@ -297,7 +297,7 @@ export class Breeder {
         canvas.width = Math.round(canvas.clientWidth * ratio);
         canvas.height = Math.round(canvas.clientHeight * ratio);
         const { built, background } = buildCreature(creature);
-        this.thumbnails.draw(canvas, built.shapes, background, built.focus);
+        this.thumbnails.draw(canvas, built.shapes, background, built.focus, built.camera);
       }
       if (k < tiles.length) requestAnimationFrame(step);
     };

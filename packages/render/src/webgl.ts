@@ -8,6 +8,7 @@
 
 import {
   toRgb,
+  type CreatureCamera,
   type LaidShape,
   type PathStep,
   type Pattern,
@@ -332,6 +333,8 @@ class CreatureScene {
   shapes: readonly LaidShape[] = [];
   /** The creature's focus point, if it has one: where the camera looks. */
   focus: readonly [number, number, number] | undefined;
+  /** The creature's own camera (`camera`), if it places one: where it's seen from. */
+  own: CreatureCamera | undefined;
   private readonly lights: { light: DirectionalLight; direction: Vector3 }[] = [];
   /** The turtle's path, drawn over the creature when asked for. */
   readonly path = new PathOverlay();
@@ -646,14 +649,15 @@ class CreatureScene {
     camera: PerspectiveCamera,
     aspect: number,
     side?: Side,
-    around: Around = { shapes: this.shapes, focus: this.focus },
+    around: Around = { shapes: this.shapes, focus: this.focus, camera: this.own },
     upright = false,
   ): CameraPlacement {
     this.aspect = aspect;
     this.coverBackground();
     const bounds = creatureBounds(around.shapes, around.focus);
-    const placement = frameCamera(bounds, aspect, side, upright);
+    const placement = frameCamera(bounds, aspect, side, upright, around.camera);
     camera.position.set(...placement.position);
+    camera.up.set(...placement.up);
     camera.near = placement.near / 4;
     camera.far = placement.far * 4;
     camera.aspect = aspect;
@@ -678,10 +682,11 @@ class CreatureScene {
   }
 }
 
-/** Shapes to frame the camera on, with their focus point if they have one. */
+/** Shapes to frame the camera on, with their focus point and own camera if they have them. */
 export interface Around {
   shapes: readonly LaidShape[];
   focus?: readonly [number, number, number] | undefined;
+  camera?: CreatureCamera | undefined;
 }
 
 export class CreatureView {
@@ -698,6 +703,11 @@ export class CreatureView {
   private hovered: PathStep | undefined;
   /** Whether the creature is framed as one that only turns about its up axis (`frameUpright`). */
   private upright = false;
+  /**
+   * The camera follows the creature's own camera (`camera`) as it moves, until the viewer moves
+   * the camera themselves; `resetView` and `viewFrom` start following again.
+   */
+  private following = true;
   /** Where the pointer went down, to tell a click from a drag of the camera. */
   private downAt: { x: number; y: number } | undefined;
   /** Called when the pointer moves onto a step of the path, or off the path (undefined). */
@@ -711,6 +721,7 @@ export class CreatureView {
     this.controls = new OrbitControls(this.camera, canvas);
     this.controls.enableDamping = true;
     this.controls.addEventListener("change", () => this.requestFrame());
+    this.controls.addEventListener("start", () => (this.following = false));
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(canvas);
     this.resize();
@@ -732,20 +743,44 @@ export class CreatureView {
    * bigger one pasted over a small one, which would show nothing from inside: that's framed afresh.
    * A camera zoomed in on purpose stays. Morphing and dancing keep the camera whatever the creature
    * does. `focus` is the creature's focus point, if it has one: where the camera looks.
+   *
+   * `own` is the creature's own camera, if it places one (`camera`): the camera stands there,
+   * and moves with it from one build to the next, unless the viewer has moved the camera since
+   * the view was last reset.
    */
   setCreature(
     shapes: readonly LaidShape[],
     keepView: boolean | "unless-inside" = false,
     focus?: readonly [number, number, number],
+    own?: CreatureCamera,
   ): void {
     // Only asked when it matters: finding a creature's bounds looks at every shape.
     const wasInside =
-      keepView === "unless-inside" && this.cameraInside(this.look.shapes, this.look.focus);
+      keepView === "unless-inside" &&
+      !(this.look.own && this.following) &&
+      this.cameraInside(this.look.shapes, this.look.focus);
     this.look.setCreature(shapes, "high", focus);
+    this.look.own = own;
     const swallowed =
-      keepView === "unless-inside" && !wasInside && this.cameraInside(shapes, focus);
+      keepView === "unless-inside" && !wasInside && !own && this.cameraInside(shapes, focus);
     if (!keepView || swallowed) this.resetView();
+    else if (own && this.following) this.followOwn();
     this.requestFrame();
+  }
+
+  /** Puts the camera where the creature's own camera is, keeping the lights set for the front. */
+  private followOwn(): void {
+    const aspect = this.canvas.clientWidth / Math.max(1, this.canvas.clientHeight);
+    this.look.frame(this.camera, aspect, undefined, { ...this.around(), camera: undefined });
+    this.frontTurn.copy(this.camera.quaternion);
+    const placement = this.look.frame(this.camera, aspect, undefined, this.around());
+    this.controls.target.set(...placement.target);
+    this.controls.update();
+  }
+
+  /** The creature on show, to frame the camera on. */
+  private around(): Around {
+    return { shapes: this.look.shapes, focus: this.look.focus, camera: this.look.own };
   }
 
   /**
@@ -849,13 +884,12 @@ export class CreatureView {
    */
   viewFrom(side: Side | undefined, around?: Around): void {
     const aspect = this.canvas.clientWidth / Math.max(1, this.canvas.clientHeight);
-    if (side !== undefined) {
-      // The lights are set for the front view, so note where that is first.
-      this.look.frame(this.camera, aspect, undefined, around);
-      this.frontTurn.copy(this.camera.quaternion);
-    }
-    const placement = this.look.frame(this.camera, aspect, side, around, this.upright);
-    if (side === undefined) this.frontTurn.copy(this.camera.quaternion);
+    this.following = true;
+    const shown = around ?? this.around();
+    // The lights are set for the front view, so note where that is first.
+    this.look.frame(this.camera, aspect, undefined, { ...shown, camera: undefined });
+    this.frontTurn.copy(this.camera.quaternion);
+    const placement = this.look.frame(this.camera, aspect, side, shown, this.upright);
     this.controls.target.set(...placement.target);
     this.controls.minDistance = 0;
     this.controls.maxDistance =
@@ -972,21 +1006,27 @@ export class Thumbnails {
 
   /**
    * Draws a creature and its background to fill `target`, at the target's own pixel size, looking
-   * at its focus point if it has one.
+   * at its focus point if it has one, from its own camera if it places one.
    */
   draw(
     target: HTMLCanvasElement,
     shapes: readonly LaidShape[],
     background: Value | undefined,
     focus?: readonly [number, number, number],
+    own?: CreatureCamera,
   ): void {
     const w = target.width;
     const h = target.height;
     if (w === 0 || h === 0) return;
     this.renderer.setSize(w, h, false);
     this.look.setCreature(shapes, "low", focus);
+    this.look.own = own;
     this.look.setBackground(background);
+    // The lights are set for the front view: a creature's own camera turns them with it.
+    this.look.frame(this.camera, w / h, undefined, { shapes, focus });
+    const front = this.camera.quaternion.clone().invert();
     this.look.frame(this.camera, w / h);
+    this.look.turnLights(this.camera.quaternion.clone().multiply(front));
     this.renderer.render(this.look.scene, this.camera);
     const ctx = target.getContext("2d")!;
     ctx.clearRect(0, 0, w, h);
