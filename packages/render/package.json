@@ -1,7 +1,7 @@
 {
   "name": "@genocode/render",
   "version": "0.17.0",
-  "description": "Draws GenoCode creatures, textures and backgrounds with three.js.",
+  "description": "Show GenoCode creatures in 3D on a web page, or draw them into pictures without a browser.",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -37,5 +37,15 @@
   },
   "publishConfig": {
     "access": "public"
-  }
+  },
+  "keywords": [
+    "genocode",
+    "creatures",
+    "generative art",
+    "creative coding",
+    "3d",
+    "three.js",
+    "webgl",
+    "renderer"
+  ]
 }

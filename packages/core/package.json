@@ -1,7 +1,7 @@
 {
   "name": "@genocode/core",
   "version": "0.14.0",
-  "description": "The GenoCode language: parser, checker, formatter, interpreter and genetics.",
+  "description": "Read, check and build GenoCode creatures, 3D creatures made with code, and mutate, breed and morph them. Runs in the browser and in Node.",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -35,5 +35,16 @@
   },
   "publishConfig": {
     "access": "public"
-  }
+  },
+  "keywords": [
+    "genocode",
+    "creatures",
+    "generative art",
+    "creative coding",
+    "3d",
+    "turtle graphics",
+    "genetic",
+    "evolution",
+    "morphing"
+  ]
 }

@@ -1,7 +1,7 @@
 {
   "name": "@genocode/controls",
   "version": "0.7.0",
-  "description": "Controls for trying GenoCode creatures in a web page: a control for each gene, and sliders for time, beat and music.",
+  "description": "Sliders, colour pickers and menus for a GenoCode creature's genes on a web page, and sliders for time, beat and music.",
   "keywords": [
     "genocode",
     "creatures",
