@@ -1,6 +1,6 @@
 {
   "name": "@genocode/core",
-  "version": "0.14.0",
+  "version": "0.14.1",
   "description": "Read, check and build GenoCode creatures, 3D creatures made with code, and mutate, breed and morph them. Runs in the browser and in Node.",
   "license": "MIT",
   "repository": {

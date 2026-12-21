@@ -1,6 +1,6 @@
 {
   "name": "@genocode/render",
-  "version": "0.17.0",
+  "version": "0.17.1",
   "description": "Show GenoCode creatures in 3D on a web page, or draw them into pictures without a browser.",
   "license": "MIT",
   "repository": {
