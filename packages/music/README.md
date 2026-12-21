@@ -4,8 +4,8 @@ Turns music into numbers you can use: how loud the bass, middle and highs are, w
 beat and tempo, the mood, the notes, and where the song is going. Use them for visualizers, lights,
 games, video effects or anything else that should move with music.
 
-It was made for [GenoCode](https://github.com/genocode-org/GenoCode) creatures, which read these
-values as `beat` and `music.*`, but it doesn't need GenoCode: it has no dependencies.
+It was made so [GenoCode](https://github.com/genocode-org/GenoCode) creatures can dance to music,
+but it works on its own: you don't need GenoCode, or any other package, to use it.
 
 ```sh
 npm install @genocode/music
