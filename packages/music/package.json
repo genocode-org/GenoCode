@@ -1,6 +1,6 @@
 {
   "name": "@genocode/music",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "Turns music into numbers you can use: loudness by band, hits, beat, tempo, mood, notes and where the song is going. Plays files, addresses, the microphone or a browser tab, or reads raw samples.",
   "license": "MIT",
   "repository": {
