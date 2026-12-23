@@ -68,6 +68,12 @@ describe("formatter", () => {
     }
   });
 
+  it("gives each gene in a variant a line of its own", () => {
+    expect(fmt("creature T\ngene a = 1 in 0..2\nvariant V { a = 2 }\nvariant W {}\nlay\n")).toBe(
+      "creature T\ngene a = 1 in 0..2\n\nvariant V {\n  a = 2\n}\n\nvariant W {}\n\nlay\n",
+    );
+  });
+
   it("doesn't line up genes, variant settings or their comments", () => {
     const input =
       "creature T\ngene a         = 1    in 0..2   // one\ngene long_name = 0.25 in 0..1\nvariant V {\n  a         = 2   // two\n  long_name = 0.5\n}\n";

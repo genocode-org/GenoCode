@@ -142,10 +142,13 @@ part nose {
 A **variant** is another set of gene values for the same creature:
 
 ```
-variant Tall { balls = 6; shrink = 0.9 }
+variant Tall {
+  balls = 6
+  shrink = 0.9
+}
 ```
 
-Add that line at the end of the snowman and press **Morph**: the snowman grows into the tall one
+Add those lines at the end of the snowman and press **Morph**: the snowman grows into the tall one
 and back. In **Dance**, music carries it through the same loop. Pick a music file, or the
 microphone, and a dance style. Songs you've danced to are kept under **Recent** in the Music menu,
 ready to play again.

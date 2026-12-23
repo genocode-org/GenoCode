@@ -238,11 +238,10 @@ function printStmt(out: string[], s: Stmt, level: number): void {
       // One gene to a line, always: these are values the app writes.
       printBlock(out, useHeader(s), s.body!, level);
       return;
-    case "Variant": {
-      const header = `variant ${s.name}`;
-      if (!tryOneLine(out, header, s.body, level)) printBlock(out, header, s.body, level);
+    case "Variant":
+      // One gene to a line, however few there are.
+      printBlock(out, `variant ${s.name}`, s.body, level);
       return;
-    }
     case "If":
       s.branches.forEach((b, k) => {
         const header = `${k === 0 ? "if" : "} else if"} ${expr(b.condition)}`;
@@ -301,8 +300,7 @@ function tryOneLine(out: string[], header: string, b: Block, level: number): boo
   if (b.items.length === 0 || hasComments(b)) return false;
   const parts: string[] = [];
   for (const s of b.items) {
-    if (!["Command", "Rotate", "Mirror", "Let", "Assign", "GeneSetting"].includes(s.kind))
-      return false;
+    if (!["Command", "Rotate", "Mirror", "Let", "Assign"].includes(s.kind)) return false;
     parts.push(simpleText(s)!);
   }
   const line = `${pad(level)}${header} { ${parts.join("; ")} }`;
