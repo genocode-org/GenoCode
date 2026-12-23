@@ -29,6 +29,9 @@
     "vitest": "^5.0.4"
   },
   "overrides": {
+    "blockly": {
+      "jsdom": "^31.3.0"
+    },
     "tar": "^8.0.2"
   }
 }
