@@ -115,6 +115,13 @@ const communityFiles = import.meta.glob("../../../community/*.genie", {
   eager: true,
 }) as Record<string, string>;
 
+// The comics about Gene, in the repository's comics/ folder. They're opened by a link to one.
+const comicFiles = import.meta.glob("../../../comics/*.genie", {
+  query: "?raw",
+  import: "default",
+  eager: true,
+}) as Record<string, string>;
+
 // GenoCode's own pattern kinds written in GenoCode, in the repository's patterns/ folder.
 const patternFiles = import.meta.glob("../../../patterns/*.genie", {
   query: "?raw",
@@ -144,9 +151,9 @@ let mode: Mode = "view";
 /** The turtle's path is drawn over the creature in the View. */
 let showingPath = false;
 
-/** Where the code came from: a starter, the community, one saved in this browser, or elsewhere. */
+/** Where the code came from: a starter, the community, a comic, this browser, or elsewhere. */
 type Source = { kind: Listed; name: string } | { kind: "other" };
-type Listed = "example" | "community" | "mine";
+type Listed = "example" | "community" | "comic" | "mine";
 let source: Source = { kind: "other" };
 /** The text as last opened or saved, to tell whether there are changes to lose. */
 let savedAs = "";
@@ -1075,6 +1082,7 @@ function showSource(): void {
   const url = new URL(location.href);
   url.searchParams.delete("example");
   url.searchParams.delete("community");
+  url.searchParams.delete("comic");
   url.searchParams.delete("mine");
   if (source.kind !== "other") url.searchParams.set(source.kind, source.name);
   history.replaceState(null, "", url);
@@ -1146,7 +1154,9 @@ function openListed(kind: Listed, name: string): boolean {
       ? exampleText(name)
       : kind === "community"
         ? communityText(name)
-        : savedText(name);
+        : kind === "comic"
+          ? fileText(comicFiles, name)
+          : savedText(name);
   if (text === undefined) return false;
   load(text, { kind, name });
   return true;
@@ -2701,11 +2711,13 @@ const params = new URL(location.href).searchParams;
 const mine = params.get("mine");
 const example = params.get("example");
 const shared = params.get("community");
+const comic = params.get("comic");
 // Without one asked for in the address, the app opens with Geno, the logo come to life.
 if (
   !(mine && openListed("mine", mine)) &&
   !(example && openListed("example", example)) &&
-  !(shared && openListed("community", shared))
+  !(shared && openListed("community", shared)) &&
+  !(comic && openListed("comic", comic))
 ) {
   if (!openListed("example", "Geno")) openListed("example", exampleNames[0] ?? "");
 }

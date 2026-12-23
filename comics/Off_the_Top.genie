@@ -1,0 +1,561 @@
+creature Off_the_Top
+
+// Gene, episode 12: "Just a little off the top". A silent 12 s comic, driven by `time`, that loops.
+// The barber slips, and all of Gene's hair is gone. The barber grows Gene a beard, then turns
+// Gene's head upside down: perfect hair. The genes to play with are `hair`, `beard` and
+// `head_tilt`: they're what the barber sets them to.
+
+gene hair = 0 in 0..1 // how much hair the scissors leave: 0 is bald
+gene beard = 1 in 0..1.5 // how long a beard the barber grows
+gene head_tilt = 180 in 0..360 // how far the barber turns Gene's head, in degrees
+
+background {
+  fill hsv(172, 0.75, 0.5) // turquoise
+}
+let paper = hsv(172, 0.75, 0.5)
+
+// ===== Gene kit: shared by every episode =====
+// Gene is drawn as white lines. Set Gene's pose in the g_ globals, call `draw_gene`, and reset with
+// `gene_reset` before drawing another Gene.
+
+// (the story must set `paper`, the background colour, before the kit: Gene's body is filled
+// with it, so a Gene in front hides what's behind it)
+let w = 0.13 // line width
+let R = 1.35 // Gene's body radius
+let zz = 0 // how near the viewer lines are drawn: nearer ones hide farther ones behind a filled body
+
+// 0 → 1 between a and b, eased
+function ease(t, a, b) {
+  return smoothmix(0, 1, (t - a) / (b - a))
+}
+
+// 0 → 1 between a and b, then back to 0 between c and d
+function pulse(t, a, b, c, d) {
+  return ease(t, a, b) * (1 - ease(t, c, d))
+}
+
+// one point of a line, at (x, y) on the picture
+part pt(x, y) {
+  branch {
+    move (x, y, zz)
+    yaw 90 // the line's width lies in the picture, whichever way it runs
+    lay { grow (0.02, w, w) } // a flat ribbon, so lines don't poke through a Gene in front
+  }
+}
+
+// a filled spot
+part spot(x, y, sx, sy) {
+  branch {
+    move (x, y, zz)
+    lay { grow (sx, sy, 0.02) }
+  }
+}
+
+// a straight line
+part line2(x1, y1, x2, y2) {
+  stroke {
+    pt(x1, y1)
+    pt(mix(x1, x2, 0.5), mix(y1, y2, 0.5))
+    pt(x2, y2)
+  }
+}
+
+// a circle of line
+part circleline(x, y, r) {
+  stroke {
+    for a from 90 to 470 by 15 {
+      pt(x + r * cos(a), y + r * sin(a))
+    }
+  }
+}
+
+// a floor (or ceiling) across the whole picture
+part floorline(y) {
+  stroke {
+    for x from -12 to 12 by 0.5 {
+      pt(x, y)
+    }
+  }
+}
+
+// ---------- Gene's pose ----------
+let g_x = 0 // where the point under Gene's feet is
+let g_z = 0 // nearer (+) Genes hide farther ones
+let g_y = 0
+let g_rot = 0 // turns the whole of Gene, degrees: 180 is upside down
+let g_size = 1
+let g_flip = 1 // -1 draws Gene mirrored
+let g_line = 1 // line width, 0 to 1 (to fade Gene away)
+let g_legs = 2 // how many legs (any number up to 40; between whole numbers a leg is growing)
+let g_phase = 0 // the walk cycle, degrees
+let g_amp = 0 // how hard the legs move: 0 still, 1 walking
+let g_hop = 0 // height off the floor
+let g_sit = 0 // 1: the body sits on the floor
+let g_sq = 0 // squash: + wider and lower, - taller
+let g_sh = 0 // lean: + forward (to the right)
+let g_pant = 0
+let g_melt = 0 // 1: a puddle
+let g_lookx = 0
+let g_looky = 0
+let g_wide = 1 // eye size
+let g_open = 1 // 0 shut, 1 open
+let g_happy = 0 // 1: happy ^ ^ eyes
+let g_su = 0 // surprised: the antenna shoots up straight
+let g_ag = 0 // angry: the antenna is a shaking spring
+let g_sd = 0 // sad: the antenna wilts
+let g_drag = 0 // the antenna trails: + to the right
+let g_spring = 0 // the antenna bounces (walking, hopping)
+let g_bend = 0 // extra antenna bend, degrees clockwise along its length
+let g_alen = 1 // antenna length multiplier
+let g_curl = 1 // antenna curl multiplier
+let g_spikes = 0 // 1: cactus spikes all round the body
+let g_ant = [] // after `draw_gene`: the antenna's points on the picture, base to tip
+
+part gene_reset {
+  g_x = 0
+  g_z = 0
+  g_y = 0
+  g_rot = 0
+  g_size = 1
+  g_flip = 1
+  g_line = 1
+  g_legs = 2
+  g_phase = 0
+  g_amp = 0
+  g_hop = 0
+  g_sit = 0
+  g_sq = 0
+  g_sh = 0
+  g_pant = 0
+  g_melt = 0
+  g_lookx = 0
+  g_looky = 0
+  g_wide = 1
+  g_open = 1
+  g_happy = 0
+  g_su = 0
+  g_ag = 0
+  g_sd = 0
+  g_drag = 0
+  g_spring = 0
+  g_bend = 0
+  g_alen = 1
+  g_curl = 1
+  g_spikes = 0
+}
+
+// a point in Gene's own frame ((0, 0) is the floor under it) on the picture
+function gwx(x, y) {
+  let lx = g_flip * (x * (1 + g_sq) + g_sh * y) * g_size
+  let ly = y * (1 - g_sq) * g_size
+  return g_x + lx * cos(g_rot) - ly * sin(g_rot)
+}
+
+function gwy(x, y) {
+  let lx = g_flip * (x * (1 + g_sq) + g_sh * y) * g_size
+  let ly = y * (1 - g_sq) * g_size
+  return g_y + lx * sin(g_rot) + ly * cos(g_rot)
+}
+
+part gp(x, y) {
+  pt(gwx(x, y), gwy(x, y))
+}
+
+part draw_gene {
+  let keepw = w
+  let keepz = zz
+  let lw = 0.13 * (0.55 + 0.45 * g_size) * g_line
+  w = lw
+  let bodyy = mix(2.05, R, g_sit) + g_hop
+  let rx = R * (1 + g_pant)
+  let ry = R * (1 - g_pant)
+  let m = g_melt
+
+  // the antenna's shape: length, how far the stem turns clockwise, how far the curl turns
+  let alen = 2.6
+  let stem = -15
+  let curl = 330
+  let bend = 0
+  alen = mix(alen, 1.8, g_su)
+  stem = mix(stem, 0, g_su)
+  curl = mix(curl, 25, g_su)
+  alen = mix(alen, 3.1, g_sd)
+  stem = mix(stem, 0, g_sd)
+  curl = mix(curl, 110, g_sd)
+  bend = mix(bend, 125, g_sd) + 10 * g_sd * sin(time * 360 * 0.6)
+  stem = stem - 70 * g_drag + 35 * g_spring * sin(time * 360 * 2.2) + 12 * g_su * sin(time * 360 * 9)
+  alen = alen * (1 + 0.12 * g_spring * cos(time * 360 * 2.2)) * g_alen
+  curl = curl * g_curl
+  bend = bend + g_bend
+
+  // the body's filling, just behind its line
+  branch {
+    let fy = mix(bodyy, 0.42, m)
+    move (gwx(0, fy), gwy(0, fy), g_z - 0.02)
+    roll g_rot
+    colour paper
+    lay { grow (mix(2 * rx, 3.6, m) * (1 + g_sq) * g_size, mix(2 * ry, 0.75, m) * (1 - g_sq) * g_size, 0.001) }
+  }
+  zz = g_z
+
+  // the body from its top, all the way round, then on up into the antenna
+  let ant = []
+  stroke {
+    for a from 90 to 450 by 8 {
+      let cx = rx * cos(a)
+      let cy = bodyy + ry * sin(a)
+      // the puddle: flat underneath, a low hump on top
+      let s = sin(a)
+      let py = 0.08
+      if s > 0 {
+        py = 0.08 + 0.75 * s ^ 1.4
+      }
+      gp(mix(cx, 1.85 * cos(a), m), mix(cy, py, m))
+    }
+    let x = 0
+    let y = mix(bodyy + ry, 0.83, m)
+    let h = 90
+    let n = 30
+    repeat n as i {
+      let q = (i + 0.5) / n
+      let turn = bend
+      if q < 0.35 {
+        turn = bend + stem / 0.35
+      } else {
+        turn = bend + curl * 2 * (q - 0.35) / (0.65 * 0.65)
+      }
+      h = h - turn / n
+      x = x + alen / n * cos(h)
+      y = y + alen / n * sin(h)
+      // angry: a tight spring of four loops, shaking
+      let r = 0.24 * min(1, q * 5)
+      let th = q * 4 * 360
+      let ax = r * sin(th) + 0.07 * sin(time * 360 * 13) * q
+      let ay = mix(bodyy + ry, 0.83, m) + q * 1.9 + r * (1 - cos(th))
+      let fx = mix(x, ax, g_ag)
+      let fy = mix(y, ay, g_ag)
+      gp(fx, fy)
+      ant += [(gwx(fx, fy), gwy(fx, fy), 0)]
+    }
+  }
+  g_ant = ant
+
+  // spikes, sticking out of the body
+  if g_spikes > 0.01 {
+    let sw = w
+    w = lw * 0.7
+    repeat 16 as k {
+      let a = 200 - k * 220 / 15
+      let r0 = R * 0.98
+      let r1 = R + 0.42 * g_spikes
+      stroke {
+        gp(r0 * cos(a), bodyy + r0 * sin(a))
+        gp(mix(r0, r1, 0.5) * cos(a), bodyy + mix(r0, r1, 0.5) * sin(a))
+        gp(r1 * cos(a), bodyy + r1 * sin(a))
+      }
+    }
+    w = sw
+  }
+
+  // the legs: those past the count shrink to nothing
+  // a puddle has no legs: they only grow back once Gene is mostly round again
+  let nf = g_legs * clamp(1 - 1.6 * m, 0, 1)
+  let sp = mix(0.5, 1.15, clamp((nf - 2) / 10, 0, 1))
+  let stagger = mix(180, 50, clamp((nf - 4) / 16, 0, 1))
+  repeat 40 as k {
+    let v = clamp(nf - k, 0, 1)
+    if v > 0.01 {
+      let x = clamp(sp * (2 * k / max(nf - 1, 1) - 1), -1.25, 1.25)
+      let ay = mix(bodyy - sqrt(max(0, R * R - x * x)) + 0.03, 0.1, m) // under the body, even half melted
+      let p = g_phase + stagger * k
+      let fx = x * mix(1.15, 1.9, clamp((nf - 4) / 20, 0, 1)) + g_amp * 0.3 * sin(p)
+      let fy = 0.12 + g_amp * 0.25 * max(0, cos(p)) + g_hop
+      let toe = 0.38
+      if x < 0 {
+        toe = -0.38
+      }
+      w = lw * (0.6 + 0.4 * v) * mix(1, 0.45, clamp((nf - 4) / 20, 0, 1))
+      stroke {
+        gp(x, ay)
+        gp(mix(x, fx, 0.5) + 0.06, mix(ay, fy, 0.5))
+        gp(mix(x, fx, v), mix(ay, fy, v))
+        gp(mix(x, fx + toe, v), mix(ay, fy, v))
+      }
+      w = lw
+    }
+  }
+
+  // the eyes
+  let ey = mix(bodyy + 0.3, 0.42, m)
+  let es = mix(0.45, 0.55, m)
+  repeat 2 as e {
+    let ex = (2 * e - 1) * es + g_lookx
+    let eyy = ey + g_looky
+    if g_happy > 0.5 {
+      // ^ ^
+      stroke {
+        gp(ex - 0.2, eyy - 0.08)
+        gp(ex, eyy + 0.12)
+        gp(ex + 0.2, eyy - 0.08)
+      }
+    } else {
+      let r = 0.28 * g_wide * g_size
+      spot(gwx(ex, eyy), gwy(ex, eyy), r, r * max(g_open, 0.12))
+    }
+  }
+  w = keepw
+  zz = keepz
+}
+
+// speed lines behind Gene, for a speed vx (+ moving right)
+part gene_speed(vx) {
+  let fast = clamp((abs(vx) - 4) / 6, 0, 1)
+  if fast > 0.01 {
+    let dir = sign(vx) * g_flip
+    repeat 3 as i {
+      let yl = 1.3 + 0.8 * i
+      stroke {
+        gp(-dir * 1.8, yl)
+        gp(-dir * (1.8 + 1.25 * fast), yl)
+        gp(-dir * (1.8 + 2.5 * fast), yl)
+      }
+    }
+  }
+}
+// ===== end of the Gene kit =====
+
+let T = time % 12
+
+// ---------- the three genes, and when the barber changes them ----------
+// (they go back while nobody is in the chair: the next customer has hair)
+let hair_now = mix(0.8, hair, pulse(T, 2.3, 2.5, 10.9, 11.0))
+let beard_now = mix(0, beard, pulse(T, 4.0, 5.0, 10.9, 11.0))
+let tilt_now = mix(0, head_tilt, pulse(T, 5.7, 6.6, 10.9, 11.0))
+
+// ---------- the shop ----------
+floorline(0.15)
+// the barber's pole on the wall, its stripes running up
+let bx = -1.9
+stroke {
+  pt(bx - 0.32, 6.0)
+  pt(bx - 0.32, 7.0)
+  pt(bx - 0.32, 8.0)
+}
+stroke {
+  pt(bx + 0.32, 6.0)
+  pt(bx + 0.32, 7.0)
+  pt(bx + 0.32, 8.0)
+}
+line2(bx - 0.5, 6.0, bx + 0.5, 6.0)
+line2(bx - 0.5, 8.0, bx + 0.5, 8.0)
+spot(bx, 8.25, 0.4, 0.4)
+repeat 4 as i {
+  let y = 6.0 + 2.0 * frac(i / 4 + T / 3)
+  let up = min(1, min(y - 6.0, 8.0 - y) * 5) // thin at both ends, where a stripe comes and goes
+  if up > 0.1 {
+    w = 0.15 * up
+    line2(bx - 0.28, max(6.05, y - 0.18), bx + 0.28, min(7.95, y + 0.18))
+  }
+}
+w = 0.13
+
+// the chair
+let chair = 0.85
+zz = -0.3
+line2(chair - 0.7, 0.2, chair + 0.7, 0.2)
+line2(chair - 0.08, 0.2, chair - 0.08, 1.75)
+line2(chair + 0.08, 0.2, chair + 0.08, 1.75)
+line2(chair - 1.05, 1.75, chair + 1.05, 1.75)
+line2(chair - 1.05, 1.62, chair + 1.05, 1.62)
+zz = 0
+
+// ---------- Gene, in the chair: its middle, and its size ----------
+let S = 0.8
+let gone = ease(T, 10.0, 10.8)
+let come = ease(T, 11.05, 11.9)
+let cx = chair + 5 * gone
+if T >= 10.95 {
+  cx = chair + 5 * (1 - come)
+}
+let hops = pulse(T, 10.0, 10.1, 10.7, 10.8) + pulse(T, 11.05, 11.15, 11.75, 11.9)
+let shake = 0.04 * sin(T * 360 * 9) * pulse(T, 2.45, 2.5, 2.9, 3.1)
+let cy = 1.83 + R * S + 0.45 * hops * abs(sin(T * 360 * 1.7))
+cx = cx + shake
+
+// a point of Gene's head, turned with it: (0, 0) is its middle
+part hp(x, y) {
+  pt(cx + S * (x * cos(tilt_now) - y * sin(tilt_now)), cy + S * (x * sin(tilt_now) + y * cos(tilt_now)))
+}
+
+gene_reset
+g_size = S
+g_legs = 0
+g_sit = 1
+g_z = 0.2
+g_rot = tilt_now
+g_x = cx + R * S * sin(tilt_now)
+g_y = cy - R * S * cos(tilt_now)
+// happy with its hair, then it isn't there
+let shock = pulse(T, 2.45, 2.55, 3.6, 3.9)
+let flipped = ease(T, 6.5, 6.7) * (1 - ease(T, 10.85, 10.95))
+g_su = shock
+g_looky = 0.25 * pulse(T, 2.7, 2.85, 3.5, 3.7) - 0.25 * pulse(T, 4.2, 4.5, 5.2, 5.5)
+g_wide = 1 + 0.6 * shock + 0.3 * pulse(T, 5.7, 5.8, 6.6, 6.7)
+g_sd = 0.8 * pulse(T, 3.5, 3.9, 4.2, 4.6)
+g_open = 1 - 0.9 * max(0, 1 - abs(T - 1.0) / 0.08) - 0.9 * max(0, 1 - abs(T - 6.95) / 0.09)
+let pleased = 0
+if (T > 7.2 and T < 10.9) and abs(tilt_now - 180) < 60 {
+  pleased = 1
+  g_wide = 0
+}
+draw_gene
+if pleased > 0 {
+  // ^ ^, the right way up whatever the head does
+  zz = 0.25
+  w = 0.12
+  repeat 2 as e {
+    let ex = cx + (2 * e - 1) * 0.45 * S
+    let ey = cy + 0.3 * S * cos(tilt_now)
+    stroke {
+      pt(ex - 0.17, ey - 0.07)
+      pt(ex, ey + 0.11)
+      pt(ex + 0.17, ey - 0.07)
+    }
+  }
+}
+w = 0.13
+
+// the hair: a mop, every lock its own way
+zz = 0.15
+if hair_now > 0.01 {
+  w = 0.12 * clamp(hair_now * 5, 0, 1)
+  repeat 13 as k {
+    let a = 18 + 12 * k
+    let len = hair_now * (1.5 + 0.45 * sin(k * 131))
+    stroke {
+      repeat 7 as i {
+        let q = i / 6
+        let r = R * 0.98 + len * q
+        let b = a + (16 * sin(q * 400 + k * 77) + 14 * sin(k * 97)) * q
+        hp(r * cos(b), r * sin(b))
+      }
+    }
+  }
+}
+w = 0.13
+
+// what was cut off falls, and lies on the floor until the barber's done
+let fall = T - 2.4
+if fall > 0 and T < 10.9 {
+  repeat 9 as k {
+    let q = clamp(fall / (0.7 + 0.05 * k), 0, 1)
+    let side = (k - 4) / 4
+    let fx = chair + side * (0.9 + 0.7 * q)
+    let fy = mix(4.6 - 0.8 * abs(side), 0.3, q * q)
+    let a = 60 * sin(k * 97) * (1 - q)
+    w = 0.12 * (1 - ease(T, 10.2, 10.8))
+    stroke {
+      pt(fx - 0.28 * cos(a), fy - 0.28 * sin(a))
+      pt(fx, fy + 0.12)
+      pt(fx + 0.28 * cos(a), fy + 0.28 * sin(a))
+    }
+  }
+  w = 0.13
+}
+
+// the beard: combed, every lock the same way, so upside down it's a perfect quiff
+if beard_now > 0.01 {
+  w = 0.14 * clamp(beard_now * 5, 0, 1)
+  repeat 15 as k {
+    let u = k / 14
+    let a = 197 + 146 * u
+    let len = beard_now * (0.75 + 0.95 * sin(20 + 150 * u))
+    stroke {
+      repeat 7 as i {
+        let q = i / 6
+        let bend = 62 * q * q * beard_now
+        let r = R * 0.98 + len * q * (1 - 0.18 * q)
+        hp(r * cos(a - bend * 0.55), r * sin(a - bend * 0.55))
+      }
+    }
+  }
+}
+w = 0.13
+zz = 0
+
+// perfect: it shines
+repeat 3 as k {
+  let on = pulse(frac((T - 7.0) / 1.2 + k / 3), 0.0, 0.25, 0.35, 0.6) * pulse(T, 7.0, 7.1, 9.7, 9.9)
+  if on > 0.02 {
+    let sx = [-0.75, 1.9, 0.75]
+    let sy = [5.0, 5.5, 6.5]
+    let r = 0.32 * on
+    w = 0.1 * on
+    line2(sx[k] - r, sy[k], sx[k] + r, sy[k])
+    line2(sx[k], sy[k] - r, sx[k], sy[k] + r)
+  }
+}
+w = 0.13
+
+// ---------- the barber: smaller, on a stool, with the scissors in its antenna ----------
+let px = -1.75
+line2(px - 0.6, 1.95, px + 0.6, 1.95)
+line2(px - 0.4, 1.95, px - 0.6, 0.15)
+line2(px + 0.4, 1.95, px + 0.6, 0.15)
+line2(px - 0.5, 1.0, px + 0.5, 1.0)
+
+let snip = pulse(T, 0.4, 0.5, 2.2, 2.4)
+let oops = pulse(T, 2.45, 2.55, 3.5, 3.7)
+let idea = pulse(T, 3.7, 3.85, 4.4, 4.7)
+gene_reset
+g_size = 0.5
+g_x = px + 0.12 * snip * sin(T * 360 * 2)
+g_y = 2.0
+g_z = 0.6
+g_lookx = 0.28 - 0.5 * oops
+g_looky = 0.15 * snip + 0.2 * oops
+g_wide = 1 + 0.6 * oops
+g_open = 1 - 0.9 * max(0, 1 - abs(T - 3.2) / 0.08) - 0.9 * max(0, 1 - abs(T - 3.45) / 0.08)
+g_su = idea
+g_curl = 0.12
+g_alen = 0.8 + 0.25 * pulse(T, 0.2, 0.5, 2.3, 2.6)
+g_bend = 72 - 60 * oops - 50 * idea + 6 * snip * sin(T * 360 * 3) - 20 * pulse(T, 4.6, 5.0, 10.4, 11.6)
+g_sh = 0.12 * snip
+g_hop = 0.35 * abs(sin((T - 5.7) / 0.9 * 180)) * pulse(T, 5.7, 5.75, 6.55, 6.6)
+if T > 7.2 and T < 10.4 {
+  g_happy = 1
+}
+draw_gene
+// its moustache
+zz = 0.62
+w = 0.1
+stroke {
+  gp(0.05, 2.0)
+  gp(-0.4, 1.75)
+  gp(-0.75, 2.02)
+}
+stroke {
+  gp(-0.05, 2.0)
+  gp(0.4, 1.75)
+  gp(0.75, 2.02)
+}
+// the scissors
+let tip = g_ant[length(g_ant) - 1]
+let aim = 5 + 40 * oops
+let gap = 9 + 20 * snip * abs(sin(T * 360 * 2.5))
+repeat 2 as i {
+  let a = aim + (2 * i - 1) * gap
+  line2(tip.x, tip.y, tip.x + 0.75 * cos(a), tip.y + 0.75 * sin(a))
+  circleline(tip.x - 0.36 * cos(a), tip.y - 0.36 * sin(a), 0.15)
+  line2(tip.x, tip.y, tip.x - 0.22 * cos(a), tip.y - 0.22 * sin(a))
+}
+w = 0.13
+zz = 0
+
+// the app looks at the comic straight on, from as near as the video does
+branch {
+  move (0, 3.8, 0)
+  focuspoint
+  move (0, 0, 16.5)
+  camera
+}

@@ -105,6 +105,8 @@ so a later change to the kit doesn't change it until you update it.
 **File › Share with the community…** sends the open creature to be added to the community gallery
 (see [community](community/README.md)).
 
+The [comics](comics/README.md) about Gene open from a link, such as `/app/?comic=Cross_the_Road`.
+
 In View, Morph and Dance, the buttons at the top right of the creature turn the picture to look from
 each side and (or the F key) show it full screen. **File › Keyboard shortcuts** lists the keys.
 

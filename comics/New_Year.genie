@@ -1,0 +1,543 @@
+creature New_Year
+
+// Gene, episode 14: "New year, new me". A silent 12 s comic, driven by `time`, that loops.
+// At midnight Gene becomes a hero and lifts the weights. At one minute past, the willpower is gone.
+// The gene to play with is `willpower`: how much of it the new year brings.
+
+gene willpower = 1 in 0..1.5 // how much willpower midnight brings: 0 is none, 1 makes a hero
+
+background {
+  fill hsv(312, 0.62, 0.42) // plum
+}
+let paper = hsv(312, 0.62, 0.42)
+
+// ===== Gene kit: shared by every episode =====
+// Gene is drawn as white lines. Set Gene's pose in the g_ globals, call `draw_gene`, and reset with
+// `gene_reset` before drawing another Gene.
+
+// (the story must set `paper`, the background colour, before the kit: Gene's body is filled
+// with it, so a Gene in front hides what's behind it)
+let w = 0.13 // line width
+let R = 1.35 // Gene's body radius
+let zz = 0 // how near the viewer lines are drawn: nearer ones hide farther ones behind a filled body
+
+// 0 → 1 between a and b, eased
+function ease(t, a, b) {
+  return smoothmix(0, 1, (t - a) / (b - a))
+}
+
+// 0 → 1 between a and b, then back to 0 between c and d
+function pulse(t, a, b, c, d) {
+  return ease(t, a, b) * (1 - ease(t, c, d))
+}
+
+// one point of a line, at (x, y) on the picture
+part pt(x, y) {
+  branch {
+    move (x, y, zz)
+    yaw 90 // the line's width lies in the picture, whichever way it runs
+    lay { grow (0.02, w, w) } // a flat ribbon, so lines don't poke through a Gene in front
+  }
+}
+
+// a filled spot
+part spot(x, y, sx, sy) {
+  branch {
+    move (x, y, zz)
+    lay { grow (sx, sy, 0.02) }
+  }
+}
+
+// a straight line
+part line2(x1, y1, x2, y2) {
+  stroke {
+    pt(x1, y1)
+    pt(mix(x1, x2, 0.5), mix(y1, y2, 0.5))
+    pt(x2, y2)
+  }
+}
+
+// a circle of line
+part circleline(x, y, r) {
+  stroke {
+    for a from 90 to 470 by 15 {
+      pt(x + r * cos(a), y + r * sin(a))
+    }
+  }
+}
+
+// a floor (or ceiling) across the whole picture
+part floorline(y) {
+  stroke {
+    for x from -12 to 12 by 0.5 {
+      pt(x, y)
+    }
+  }
+}
+
+// ---------- Gene's pose ----------
+let g_x = 0 // where the point under Gene's feet is
+let g_z = 0 // nearer (+) Genes hide farther ones
+let g_y = 0
+let g_rot = 0 // turns the whole of Gene, degrees: 180 is upside down
+let g_size = 1
+let g_flip = 1 // -1 draws Gene mirrored
+let g_line = 1 // line width, 0 to 1 (to fade Gene away)
+let g_legs = 2 // how many legs (any number up to 40; between whole numbers a leg is growing)
+let g_phase = 0 // the walk cycle, degrees
+let g_amp = 0 // how hard the legs move: 0 still, 1 walking
+let g_hop = 0 // height off the floor
+let g_sit = 0 // 1: the body sits on the floor
+let g_sq = 0 // squash: + wider and lower, - taller
+let g_sh = 0 // lean: + forward (to the right)
+let g_pant = 0
+let g_melt = 0 // 1: a puddle
+let g_lookx = 0
+let g_looky = 0
+let g_wide = 1 // eye size
+let g_open = 1 // 0 shut, 1 open
+let g_happy = 0 // 1: happy ^ ^ eyes
+let g_su = 0 // surprised: the antenna shoots up straight
+let g_ag = 0 // angry: the antenna is a shaking spring
+let g_sd = 0 // sad: the antenna wilts
+let g_drag = 0 // the antenna trails: + to the right
+let g_spring = 0 // the antenna bounces (walking, hopping)
+let g_bend = 0 // extra antenna bend, degrees clockwise along its length
+let g_alen = 1 // antenna length multiplier
+let g_curl = 1 // antenna curl multiplier
+let g_spikes = 0 // 1: cactus spikes all round the body
+let g_ant = [] // after `draw_gene`: the antenna's points on the picture, base to tip
+
+part gene_reset {
+  g_x = 0
+  g_z = 0
+  g_y = 0
+  g_rot = 0
+  g_size = 1
+  g_flip = 1
+  g_line = 1
+  g_legs = 2
+  g_phase = 0
+  g_amp = 0
+  g_hop = 0
+  g_sit = 0
+  g_sq = 0
+  g_sh = 0
+  g_pant = 0
+  g_melt = 0
+  g_lookx = 0
+  g_looky = 0
+  g_wide = 1
+  g_open = 1
+  g_happy = 0
+  g_su = 0
+  g_ag = 0
+  g_sd = 0
+  g_drag = 0
+  g_spring = 0
+  g_bend = 0
+  g_alen = 1
+  g_curl = 1
+  g_spikes = 0
+}
+
+// a point in Gene's own frame ((0, 0) is the floor under it) on the picture
+function gwx(x, y) {
+  let lx = g_flip * (x * (1 + g_sq) + g_sh * y) * g_size
+  let ly = y * (1 - g_sq) * g_size
+  return g_x + lx * cos(g_rot) - ly * sin(g_rot)
+}
+
+function gwy(x, y) {
+  let lx = g_flip * (x * (1 + g_sq) + g_sh * y) * g_size
+  let ly = y * (1 - g_sq) * g_size
+  return g_y + lx * sin(g_rot) + ly * cos(g_rot)
+}
+
+part gp(x, y) {
+  pt(gwx(x, y), gwy(x, y))
+}
+
+part draw_gene {
+  let keepw = w
+  let keepz = zz
+  let lw = 0.13 * (0.55 + 0.45 * g_size) * g_line
+  w = lw
+  let bodyy = mix(2.05, R, g_sit) + g_hop
+  let rx = R * (1 + g_pant)
+  let ry = R * (1 - g_pant)
+  let m = g_melt
+
+  // the antenna's shape: length, how far the stem turns clockwise, how far the curl turns
+  let alen = 2.6
+  let stem = -15
+  let curl = 330
+  let bend = 0
+  alen = mix(alen, 1.8, g_su)
+  stem = mix(stem, 0, g_su)
+  curl = mix(curl, 25, g_su)
+  alen = mix(alen, 3.1, g_sd)
+  stem = mix(stem, 0, g_sd)
+  curl = mix(curl, 110, g_sd)
+  bend = mix(bend, 125, g_sd) + 10 * g_sd * sin(time * 360 * 0.6)
+  stem = stem - 70 * g_drag + 35 * g_spring * sin(time * 360 * 2.2) + 12 * g_su * sin(time * 360 * 9)
+  alen = alen * (1 + 0.12 * g_spring * cos(time * 360 * 2.2)) * g_alen
+  curl = curl * g_curl
+  bend = bend + g_bend
+
+  // the body's filling, just behind its line
+  branch {
+    let fy = mix(bodyy, 0.42, m)
+    move (gwx(0, fy), gwy(0, fy), g_z - 0.02)
+    roll g_rot
+    colour paper
+    lay { grow (mix(2 * rx, 3.6, m) * (1 + g_sq) * g_size, mix(2 * ry, 0.75, m) * (1 - g_sq) * g_size, 0.001) }
+  }
+  zz = g_z
+
+  // the body from its top, all the way round, then on up into the antenna
+  let ant = []
+  stroke {
+    for a from 90 to 450 by 8 {
+      let cx = rx * cos(a)
+      let cy = bodyy + ry * sin(a)
+      // the puddle: flat underneath, a low hump on top
+      let s = sin(a)
+      let py = 0.08
+      if s > 0 {
+        py = 0.08 + 0.75 * s ^ 1.4
+      }
+      gp(mix(cx, 1.85 * cos(a), m), mix(cy, py, m))
+    }
+    let x = 0
+    let y = mix(bodyy + ry, 0.83, m)
+    let h = 90
+    let n = 30
+    repeat n as i {
+      let q = (i + 0.5) / n
+      let turn = bend
+      if q < 0.35 {
+        turn = bend + stem / 0.35
+      } else {
+        turn = bend + curl * 2 * (q - 0.35) / (0.65 * 0.65)
+      }
+      h = h - turn / n
+      x = x + alen / n * cos(h)
+      y = y + alen / n * sin(h)
+      // angry: a tight spring of four loops, shaking
+      let r = 0.24 * min(1, q * 5)
+      let th = q * 4 * 360
+      let ax = r * sin(th) + 0.07 * sin(time * 360 * 13) * q
+      let ay = mix(bodyy + ry, 0.83, m) + q * 1.9 + r * (1 - cos(th))
+      let fx = mix(x, ax, g_ag)
+      let fy = mix(y, ay, g_ag)
+      gp(fx, fy)
+      ant += [(gwx(fx, fy), gwy(fx, fy), 0)]
+    }
+  }
+  g_ant = ant
+
+  // spikes, sticking out of the body
+  if g_spikes > 0.01 {
+    let sw = w
+    w = lw * 0.7
+    repeat 16 as k {
+      let a = 200 - k * 220 / 15
+      let r0 = R * 0.98
+      let r1 = R + 0.42 * g_spikes
+      stroke {
+        gp(r0 * cos(a), bodyy + r0 * sin(a))
+        gp(mix(r0, r1, 0.5) * cos(a), bodyy + mix(r0, r1, 0.5) * sin(a))
+        gp(r1 * cos(a), bodyy + r1 * sin(a))
+      }
+    }
+    w = sw
+  }
+
+  // the legs: those past the count shrink to nothing
+  // a puddle has no legs: they only grow back once Gene is mostly round again
+  let nf = g_legs * clamp(1 - 1.6 * m, 0, 1)
+  let sp = mix(0.5, 1.15, clamp((nf - 2) / 10, 0, 1))
+  let stagger = mix(180, 50, clamp((nf - 4) / 16, 0, 1))
+  repeat 40 as k {
+    let v = clamp(nf - k, 0, 1)
+    if v > 0.01 {
+      let x = clamp(sp * (2 * k / max(nf - 1, 1) - 1), -1.25, 1.25)
+      let ay = mix(bodyy - sqrt(max(0, R * R - x * x)) + 0.03, 0.1, m) // under the body, even half melted
+      let p = g_phase + stagger * k
+      let fx = x * mix(1.15, 1.9, clamp((nf - 4) / 20, 0, 1)) + g_amp * 0.3 * sin(p)
+      let fy = 0.12 + g_amp * 0.25 * max(0, cos(p)) + g_hop
+      let toe = 0.38
+      if x < 0 {
+        toe = -0.38
+      }
+      w = lw * (0.6 + 0.4 * v) * mix(1, 0.45, clamp((nf - 4) / 20, 0, 1))
+      stroke {
+        gp(x, ay)
+        gp(mix(x, fx, 0.5) + 0.06, mix(ay, fy, 0.5))
+        gp(mix(x, fx, v), mix(ay, fy, v))
+        gp(mix(x, fx + toe, v), mix(ay, fy, v))
+      }
+      w = lw
+    }
+  }
+
+  // the eyes
+  let ey = mix(bodyy + 0.3, 0.42, m)
+  let es = mix(0.45, 0.55, m)
+  repeat 2 as e {
+    let ex = (2 * e - 1) * es + g_lookx
+    let eyy = ey + g_looky
+    if g_happy > 0.5 {
+      // ^ ^
+      stroke {
+        gp(ex - 0.2, eyy - 0.08)
+        gp(ex, eyy + 0.12)
+        gp(ex + 0.2, eyy - 0.08)
+      }
+    } else {
+      let r = 0.28 * g_wide * g_size
+      spot(gwx(ex, eyy), gwy(ex, eyy), r, r * max(g_open, 0.12))
+    }
+  }
+  w = keepw
+  zz = keepz
+}
+
+// speed lines behind Gene, for a speed vx (+ moving right)
+part gene_speed(vx) {
+  let fast = clamp((abs(vx) - 4) / 6, 0, 1)
+  if fast > 0.01 {
+    let dir = sign(vx) * g_flip
+    repeat 3 as i {
+      let yl = 1.3 + 0.8 * i
+      stroke {
+        gp(-dir * 1.8, yl)
+        gp(-dir * (1.8 + 1.25 * fast), yl)
+        gp(-dir * (1.8 + 2.5 * fast), yl)
+      }
+    }
+  }
+}
+// ===== end of the Gene kit =====
+
+let T = time % 12
+let will = mix(0, willpower, pulse(T, 2.0, 3.0, 6.0, 6.5))
+let hero = clamp(will, 0, 1.5)
+
+floorline(0.15)
+
+// ---------- the clock: 23:59, 00:00, 00:01, and back ----------
+// each digit's seven lines: top, top left, top right, middle, bottom left, bottom right, bottom
+let LINES = [
+  [1, 1, 1, 0, 1, 1, 1], [0, 0, 1, 0, 0, 1, 0], [1, 0, 1, 1, 1, 0, 1], [1, 0, 1, 1, 0, 1, 1],
+  [0, 1, 1, 1, 0, 1, 0], [1, 1, 0, 1, 0, 1, 1], [1, 1, 0, 1, 1, 1, 1], [1, 0, 1, 0, 0, 1, 0],
+  [1, 1, 1, 1, 1, 1, 1], [1, 1, 1, 1, 0, 1, 1]
+]
+part digit(n, x, y) {
+  let on = LINES[n]
+  let a = 0.21
+  let b = 0.4
+  let gp0 = 0.05
+  if on[0] > 0 { line2(x - a, y + 2 * b, x + a, y + 2 * b) }
+  if on[1] > 0 { line2(x - a, y + b + gp0, x - a, y + 2 * b) }
+  if on[2] > 0 { line2(x + a, y + b + gp0, x + a, y + 2 * b) }
+  if on[3] > 0 { line2(x - a, y + b, x + a, y + b) }
+  if on[4] > 0 { line2(x - a, y, x - a, y + b - gp0) }
+  if on[5] > 0 { line2(x + a, y, x + a, y + b - gp0) }
+  if on[6] > 0 { line2(x - a, y, x + a, y) }
+}
+let shows = [2, 3, 5, 9]
+if T >= 2.0 {
+  shows = [0, 0, 0, 0]
+}
+if T >= 6.0 {
+  shows = [0, 0, 0, 1]
+}
+if T >= 11.0 and T < 11.8 {
+  let run = floor(T * 15)
+  shows = [run % 3, (run * 7) % 10, (run * 3) % 6, run % 10]
+}
+if T >= 11.8 {
+  shows = [2, 3, 5, 9]
+}
+let beat_now = max(0, 1 - abs(T - 2.05) / 0.25) + max(0, 1 - abs(T - 6.05) / 0.25) // it jumps as it changes
+let CY = 7.15 + 0.12 * beat_now
+w = 0.12
+digit(shows[0], -1.3, CY)
+digit(shows[1], -0.55, CY)
+digit(shows[2], 0.55, CY)
+digit(shows[3], 1.3, CY)
+if frac(T) < 0.6 {
+  spot(0, CY + 0.22, 0.15, 0.15)
+  spot(0, CY + 0.58, 0.15, 0.15)
+}
+w = 0.13
+line2(-1.85, CY - 0.35, 1.85, CY - 0.35)
+line2(-1.85, CY + 1.15, 1.85, CY + 1.15)
+line2(-1.8, CY - 0.35, -1.8, CY + 1.15)
+line2(1.8, CY - 0.35, 1.8, CY + 1.15)
+
+// ---------- fireworks at midnight ----------
+repeat 5 as f {
+  let u = clamp((T - 2.05 - 0.3 * f) / 1.1, 0, 1)
+  if u > 0 and u < 1 {
+    let fx = [-1.9, 1.9, -1.7, 2.0, -2.1]
+    let fy = [5.7, 5.3, 4.3, 6.0, 5.0]
+    let r1 = 0.95 * (1 - (1 - u) ^ 3)
+    let r0 = r1 * (0.35 + 0.6 * u)
+    w = 0.1 * (1 - u ^ 3)
+    repeat 10 as k {
+      line2(fx[f] + r0 * cos(36 * k), fy[f] + r0 * sin(36 * k) - 0.3 * u * u, fx[f] + r1 * cos(36 * k), fy[f] + r1 * sin(36 * k) - 0.3 * u * u)
+    }
+  }
+}
+w = 0.13
+
+// ---------- Gene ----------
+let S = 0.78
+let flat = pulse(T, 6.25, 6.5, 9.9, 10.5) // under the weights
+let strain = 0.03 * sin(T * 360 * 11) * pulse(T, 3.2, 3.4, 5.9, 6.0)
+gene_reset
+g_size = S * (1 + 0.12 * hero)
+g_x = strain
+g_y = 0.15
+g_z = 0.2
+let idle = 1 - clamp(hero, 0, 1)
+g_sq = 0.15 * idle * (1 - flat) - 0.05 * hero
+g_melt = 0.8 * flat
+g_looky = 0.25 * pulse(T, 0.6, 0.8, 1.9, 2.0) + 0.2 * pulse(T, 5.9, 5.95, 6.2, 6.3) - 0.2 * pulse(T, 10.6, 10.8, 11.5, 11.8) - 0.28 * flat
+g_wide = 1 + 0.4 * pulse(T, 2.0, 2.1, 2.6, 2.9) + 0.4 * pulse(T, 5.95, 6.0, 6.25, 6.4)
+g_open = 1 - 0.55 * pulse(T, 2.9, 3.1, 5.8, 5.95) - 0.9 * max(0, 1 - abs(T - 1.3) / 0.08) - 0.9 * max(0, 1 - abs(T - 7.4) / 0.09) - 0.9 * max(0, 1 - abs(T - 7.75) / 0.09) - 0.9 * max(0, 1 - abs(T - 9.2) / 0.09)
+g_su = clamp(hero, 0, 1) * (1 - flat)
+g_sd = 0.9 * flat
+g_curl = mix(1, 0.1, clamp(hero, 0, 1) * (1 - flat))
+g_alen = 1 - 0.35 * clamp(hero, 0, 1)
+draw_gene
+let tip = g_ant[length(g_ant) - 1]
+let mid_y = (2.05 + 0) * (1 - g_sq) // the body's middle, in Gene's own frame
+
+// the hero's arms: bent up, with muscles; they grow with the willpower
+if hero > 0.02 {
+  let m = hero
+  let flex = 0.08 * sin(T * 360 * 1.3) * pulse(T, 3.0, 3.2, 5.8, 6.0)
+  repeat 2 as i {
+    let sd = 2 * i - 1
+    let q = min(m, 1)
+    zz = 0.15
+    branch {
+      colour paper
+      spot(gwx(sd * (1.2 + 0.45 * q), 0), gwy(0, mid_y + 0.3), 0.9 * q, 0.85 * q)
+    }
+    zz = 0.17
+    // upper arm, muscle, forearm, fist
+    stroke {
+      gp(sd * 1.2, mid_y + 0.55)
+      gp(sd * (1.2 + 0.3 * q), mid_y + (0.55 + (0.35 + flex) * m))
+      gp(sd * (1.2 + 0.7 * q), mid_y + (0.55 + (0.3 + flex) * m))
+      gp(sd * (1.2 + 0.85 * q), mid_y + 0.55 + 0.05 * q)
+      gp(sd * (1.2 + 0.8 * q), mid_y + 0.55 + 0.75 * q)
+      gp(sd * (1.2 + 0.72 * q), mid_y + 0.55 + 1.15 * q)
+      gp(sd * (1.2 + 1.0 * q), mid_y + 0.55 + 1.4 * q)
+      gp(sd * (1.2 + 1.3 * q), mid_y + 0.55 + 1.15 * q)
+      gp(sd * (1.2 + 1.3 * q), mid_y + 0.55 + 0.5 * q)
+      gp(sd * (1.2 + 1.25 * q), mid_y + 0.55 - 0.35 * q)
+      gp(sd * (1.2 + 0.7 * q), mid_y + 0.55 - (0.85 + 0.1 * m) * q)
+      gp(sd * 1.15, mid_y + 0.55 - 0.85 * q)
+    }
+  }
+  // chest and six-pack
+  zz = 0.22
+  w = 0.1 * min(m, 1)
+  repeat 2 as i {
+    let sd = 2 * i - 1
+    stroke {
+      gp(sd * 0.06, mid_y - 0.12)
+      gp(sd * 0.4, mid_y - 0.28 - 0.06 * m)
+      gp(sd * 0.85, mid_y - 0.05)
+    }
+    stroke {
+      gp(sd * 0.08, mid_y - 0.62)
+      gp(sd * 0.27, mid_y - 0.66)
+      gp(sd * 0.45, mid_y - 0.6)
+    }
+    stroke {
+      gp(sd * 0.08, mid_y - 0.92)
+      gp(sd * 0.22, mid_y - 0.95)
+      gp(sd * 0.36, mid_y - 0.9)
+    }
+  }
+  stroke {
+    gp(0, mid_y - 0.15)
+    gp(0, mid_y - 0.6)
+    gp(0, mid_y - 1.05)
+  }
+  w = 0.13
+}
+
+// ---------- the weights ----------
+// on the floor, then up on the antenna, then down on Gene
+let up = ease(T, 3.1, 3.6) * clamp(hero * 2, 0, 1)
+let on_floor = 0.75
+let lifted = tip.y + 0.05
+let bar_y = mix(on_floor, lifted, up)
+if T > 6.0 {
+  let held = 0.15 + (3.4 * 1.05 + 1.8 * 0.65) * S * 1.12 // where it was held
+  let d = clamp((T - 6.05) / 0.4, 0, 1)
+  bar_y = mix(held, on_floor, d * d) + 0.35 * abs(sin(clamp((T - 6.45) / 0.35, 0, 1) * 180))
+  if willpower < 0.3 {
+    bar_y = on_floor
+  }
+}
+let sag = 0.12 * up + 0.1 * pulse(T, 6.4, 6.45, 6.5, 6.7)
+zz = 0.45
+stroke {
+  repeat 9 as i {
+    let u = i / 4 - 1
+    pt(2.45 * u, bar_y - sag * u * u)
+  }
+}
+repeat 2 as i {
+  let sd = 2 * i - 1
+  repeat 2 as k {
+    let x = sd * (1.95 + 0.28 * k)
+    let h = 0.6 - 0.17 * k
+    let y = bar_y - sag * 0.8
+    branch {
+      colour paper
+      spot(x, y, 0.2, 2 * h)
+    }
+    zz = 0.47
+    stroke {
+      pt(x - 0.1, y - h)
+      pt(x - 0.1, y)
+      pt(x - 0.1, y + h)
+    }
+    stroke {
+      pt(x + 0.1, y - h)
+      pt(x + 0.1, y)
+      pt(x + 0.1, y + h)
+    }
+    zz = 0.45
+  }
+}
+// clang
+let clang = clamp((T - 6.45) / 0.45, 0, 1)
+if clang > 0 and clang < 1 {
+  repeat 7 as k {
+    let a = 15 + 25 * k
+    let r = 1.5 + 0.9 * clang
+    w = 0.12 * (1 - clang)
+    line2(r * cos(a), 0.9 + r * sin(a), (r + 0.4) * cos(a), 0.9 + (r + 0.4) * sin(a))
+  }
+}
+w = 0.13
+zz = 0
+
+// the app looks at the comic straight on, from as near as the video does
+branch {
+  move (0, 3.8, 0)
+  focuspoint
+  move (0, 0, 16.5)
+  camera
+}

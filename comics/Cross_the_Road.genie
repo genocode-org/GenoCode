@@ -1,0 +1,536 @@
+creature Cross_the_Road
+
+// Gene, episode 11: "Why did Gene cross the road?". A silent 12 s comic, driven by `time`, that
+// loops. Gene and a chicken wait at a huge, busy road. Gene shrinks the road to a crack and steps
+// over it. The chicken sets off too, and the road springs back. The gene to play with is
+// `road_width`: it's what Gene sets the road to.
+
+gene road_width = 0.01 in 0..1.2 // how wide Gene makes the road: 0.01 is a crack, 0 is no road at all, 1 leaves it as it was
+
+background {
+  fill hsv(352, 0.7, 0.72) // crimson
+}
+let paper = hsv(352, 0.7, 0.72)
+
+// ===== Gene kit: shared by every episode =====
+// Gene is drawn as white lines. Set Gene's pose in the g_ globals, call `draw_gene`, and reset with
+// `gene_reset` before drawing another Gene.
+
+// (the story must set `paper`, the background colour, before the kit: Gene's body is filled
+// with it, so a Gene in front hides what's behind it)
+let w = 0.13 // line width
+let R = 1.35 // Gene's body radius
+let zz = 0 // how near the viewer lines are drawn: nearer ones hide farther ones behind a filled body
+
+// 0 → 1 between a and b, eased
+function ease(t, a, b) {
+  return smoothmix(0, 1, (t - a) / (b - a))
+}
+
+// 0 → 1 between a and b, then back to 0 between c and d
+function pulse(t, a, b, c, d) {
+  return ease(t, a, b) * (1 - ease(t, c, d))
+}
+
+// one point of a line, at (x, y) on the picture
+part pt(x, y) {
+  branch {
+    move (x, y, zz)
+    yaw 90 // the line's width lies in the picture, whichever way it runs
+    lay { grow (0.02, w, w) } // a flat ribbon, so lines don't poke through a Gene in front
+  }
+}
+
+// a filled spot
+part spot(x, y, sx, sy) {
+  branch {
+    move (x, y, zz)
+    lay { grow (sx, sy, 0.02) }
+  }
+}
+
+// a straight line
+part line2(x1, y1, x2, y2) {
+  stroke {
+    pt(x1, y1)
+    pt(mix(x1, x2, 0.5), mix(y1, y2, 0.5))
+    pt(x2, y2)
+  }
+}
+
+// a circle of line
+part circleline(x, y, r) {
+  stroke {
+    for a from 90 to 470 by 15 {
+      pt(x + r * cos(a), y + r * sin(a))
+    }
+  }
+}
+
+// a floor (or ceiling) across the whole picture
+part floorline(y) {
+  stroke {
+    for x from -12 to 12 by 0.5 {
+      pt(x, y)
+    }
+  }
+}
+
+// ---------- Gene's pose ----------
+let g_x = 0 // where the point under Gene's feet is
+let g_z = 0 // nearer (+) Genes hide farther ones
+let g_y = 0
+let g_rot = 0 // turns the whole of Gene, degrees: 180 is upside down
+let g_size = 1
+let g_flip = 1 // -1 draws Gene mirrored
+let g_line = 1 // line width, 0 to 1 (to fade Gene away)
+let g_legs = 2 // how many legs (any number up to 40; between whole numbers a leg is growing)
+let g_phase = 0 // the walk cycle, degrees
+let g_amp = 0 // how hard the legs move: 0 still, 1 walking
+let g_hop = 0 // height off the floor
+let g_sit = 0 // 1: the body sits on the floor
+let g_sq = 0 // squash: + wider and lower, - taller
+let g_sh = 0 // lean: + forward (to the right)
+let g_pant = 0
+let g_melt = 0 // 1: a puddle
+let g_lookx = 0
+let g_looky = 0
+let g_wide = 1 // eye size
+let g_open = 1 // 0 shut, 1 open
+let g_happy = 0 // 1: happy ^ ^ eyes
+let g_su = 0 // surprised: the antenna shoots up straight
+let g_ag = 0 // angry: the antenna is a shaking spring
+let g_sd = 0 // sad: the antenna wilts
+let g_drag = 0 // the antenna trails: + to the right
+let g_spring = 0 // the antenna bounces (walking, hopping)
+let g_bend = 0 // extra antenna bend, degrees clockwise along its length
+let g_alen = 1 // antenna length multiplier
+let g_curl = 1 // antenna curl multiplier
+let g_spikes = 0 // 1: cactus spikes all round the body
+let g_ant = [] // after `draw_gene`: the antenna's points on the picture, base to tip
+
+part gene_reset {
+  g_x = 0
+  g_z = 0
+  g_y = 0
+  g_rot = 0
+  g_size = 1
+  g_flip = 1
+  g_line = 1
+  g_legs = 2
+  g_phase = 0
+  g_amp = 0
+  g_hop = 0
+  g_sit = 0
+  g_sq = 0
+  g_sh = 0
+  g_pant = 0
+  g_melt = 0
+  g_lookx = 0
+  g_looky = 0
+  g_wide = 1
+  g_open = 1
+  g_happy = 0
+  g_su = 0
+  g_ag = 0
+  g_sd = 0
+  g_drag = 0
+  g_spring = 0
+  g_bend = 0
+  g_alen = 1
+  g_curl = 1
+  g_spikes = 0
+}
+
+// a point in Gene's own frame ((0, 0) is the floor under it) on the picture
+function gwx(x, y) {
+  let lx = g_flip * (x * (1 + g_sq) + g_sh * y) * g_size
+  let ly = y * (1 - g_sq) * g_size
+  return g_x + lx * cos(g_rot) - ly * sin(g_rot)
+}
+
+function gwy(x, y) {
+  let lx = g_flip * (x * (1 + g_sq) + g_sh * y) * g_size
+  let ly = y * (1 - g_sq) * g_size
+  return g_y + lx * sin(g_rot) + ly * cos(g_rot)
+}
+
+part gp(x, y) {
+  pt(gwx(x, y), gwy(x, y))
+}
+
+part draw_gene {
+  let keepw = w
+  let keepz = zz
+  let lw = 0.13 * (0.55 + 0.45 * g_size) * g_line
+  w = lw
+  let bodyy = mix(2.05, R, g_sit) + g_hop
+  let rx = R * (1 + g_pant)
+  let ry = R * (1 - g_pant)
+  let m = g_melt
+
+  // the antenna's shape: length, how far the stem turns clockwise, how far the curl turns
+  let alen = 2.6
+  let stem = -15
+  let curl = 330
+  let bend = 0
+  alen = mix(alen, 1.8, g_su)
+  stem = mix(stem, 0, g_su)
+  curl = mix(curl, 25, g_su)
+  alen = mix(alen, 3.1, g_sd)
+  stem = mix(stem, 0, g_sd)
+  curl = mix(curl, 110, g_sd)
+  bend = mix(bend, 125, g_sd) + 10 * g_sd * sin(time * 360 * 0.6)
+  stem = stem - 70 * g_drag + 35 * g_spring * sin(time * 360 * 2.2) + 12 * g_su * sin(time * 360 * 9)
+  alen = alen * (1 + 0.12 * g_spring * cos(time * 360 * 2.2)) * g_alen
+  curl = curl * g_curl
+  bend = bend + g_bend
+
+  // the body's filling, just behind its line
+  branch {
+    let fy = mix(bodyy, 0.42, m)
+    move (gwx(0, fy), gwy(0, fy), g_z - 0.02)
+    roll g_rot
+    colour paper
+    lay { grow (mix(2 * rx, 3.6, m) * (1 + g_sq) * g_size, mix(2 * ry, 0.75, m) * (1 - g_sq) * g_size, 0.001) }
+  }
+  zz = g_z
+
+  // the body from its top, all the way round, then on up into the antenna
+  let ant = []
+  stroke {
+    for a from 90 to 450 by 8 {
+      let cx = rx * cos(a)
+      let cy = bodyy + ry * sin(a)
+      // the puddle: flat underneath, a low hump on top
+      let s = sin(a)
+      let py = 0.08
+      if s > 0 {
+        py = 0.08 + 0.75 * s ^ 1.4
+      }
+      gp(mix(cx, 1.85 * cos(a), m), mix(cy, py, m))
+    }
+    let x = 0
+    let y = mix(bodyy + ry, 0.83, m)
+    let h = 90
+    let n = 30
+    repeat n as i {
+      let q = (i + 0.5) / n
+      let turn = bend
+      if q < 0.35 {
+        turn = bend + stem / 0.35
+      } else {
+        turn = bend + curl * 2 * (q - 0.35) / (0.65 * 0.65)
+      }
+      h = h - turn / n
+      x = x + alen / n * cos(h)
+      y = y + alen / n * sin(h)
+      // angry: a tight spring of four loops, shaking
+      let r = 0.24 * min(1, q * 5)
+      let th = q * 4 * 360
+      let ax = r * sin(th) + 0.07 * sin(time * 360 * 13) * q
+      let ay = mix(bodyy + ry, 0.83, m) + q * 1.9 + r * (1 - cos(th))
+      let fx = mix(x, ax, g_ag)
+      let fy = mix(y, ay, g_ag)
+      gp(fx, fy)
+      ant += [(gwx(fx, fy), gwy(fx, fy), 0)]
+    }
+  }
+  g_ant = ant
+
+  // spikes, sticking out of the body
+  if g_spikes > 0.01 {
+    let sw = w
+    w = lw * 0.7
+    repeat 16 as k {
+      let a = 200 - k * 220 / 15
+      let r0 = R * 0.98
+      let r1 = R + 0.42 * g_spikes
+      stroke {
+        gp(r0 * cos(a), bodyy + r0 * sin(a))
+        gp(mix(r0, r1, 0.5) * cos(a), bodyy + mix(r0, r1, 0.5) * sin(a))
+        gp(r1 * cos(a), bodyy + r1 * sin(a))
+      }
+    }
+    w = sw
+  }
+
+  // the legs: those past the count shrink to nothing
+  // a puddle has no legs: they only grow back once Gene is mostly round again
+  let nf = g_legs * clamp(1 - 1.6 * m, 0, 1)
+  let sp = mix(0.5, 1.15, clamp((nf - 2) / 10, 0, 1))
+  let stagger = mix(180, 50, clamp((nf - 4) / 16, 0, 1))
+  repeat 40 as k {
+    let v = clamp(nf - k, 0, 1)
+    if v > 0.01 {
+      let x = clamp(sp * (2 * k / max(nf - 1, 1) - 1), -1.25, 1.25)
+      let ay = mix(bodyy - sqrt(max(0, R * R - x * x)) + 0.03, 0.1, m) // under the body, even half melted
+      let p = g_phase + stagger * k
+      let fx = x * mix(1.15, 1.9, clamp((nf - 4) / 20, 0, 1)) + g_amp * 0.3 * sin(p)
+      let fy = 0.12 + g_amp * 0.25 * max(0, cos(p)) + g_hop
+      let toe = 0.38
+      if x < 0 {
+        toe = -0.38
+      }
+      w = lw * (0.6 + 0.4 * v) * mix(1, 0.45, clamp((nf - 4) / 20, 0, 1))
+      stroke {
+        gp(x, ay)
+        gp(mix(x, fx, 0.5) + 0.06, mix(ay, fy, 0.5))
+        gp(mix(x, fx, v), mix(ay, fy, v))
+        gp(mix(x, fx + toe, v), mix(ay, fy, v))
+      }
+      w = lw
+    }
+  }
+
+  // the eyes
+  let ey = mix(bodyy + 0.3, 0.42, m)
+  let es = mix(0.45, 0.55, m)
+  repeat 2 as e {
+    let ex = (2 * e - 1) * es + g_lookx
+    let eyy = ey + g_looky
+    if g_happy > 0.5 {
+      // ^ ^
+      stroke {
+        gp(ex - 0.2, eyy - 0.08)
+        gp(ex, eyy + 0.12)
+        gp(ex + 0.2, eyy - 0.08)
+      }
+    } else {
+      let r = 0.28 * g_wide * g_size
+      spot(gwx(ex, eyy), gwy(ex, eyy), r, r * max(g_open, 0.12))
+    }
+  }
+  w = keepw
+  zz = keepz
+}
+
+// speed lines behind Gene, for a speed vx (+ moving right)
+part gene_speed(vx) {
+  let fast = clamp((abs(vx) - 4) / 6, 0, 1)
+  if fast > 0.01 {
+    let dir = sign(vx) * g_flip
+    repeat 3 as i {
+      let yl = 1.3 + 0.8 * i
+      stroke {
+        gp(-dir * 1.8, yl)
+        gp(-dir * (1.8 + 1.25 * fast), yl)
+        gp(-dir * (1.8 + 2.5 * fast), yl)
+      }
+    }
+  }
+}
+// ===== end of the Gene kit =====
+
+let T = time % 12
+
+// ---------- the road ----------
+// 1 is the full road; Gene changes it to road_width, and later it springs back
+let road = mix(1, road_width, pulse(T, 2.6, 3.8, 6.1, 6.4))
+let near = 1.2 // the kerb on this side
+let there = clamp(road / 0.01, 0, 1) // 0 when there's no road
+let far = near + 0.2 * there + 4.5 * road // the kerb on the other side
+let tall = clamp(road, 0, 1.2) // how tall the cars are
+
+if there > 0 {
+  w = 0.13 * there
+  floorline(near)
+  floorline(far)
+  w = 0.13
+}
+
+// the dashes between the three lanes
+repeat 2 as i {
+  let y = mix(near, far, (i + 1) / 3)
+  w = 0.1 * clamp(road * 2, 0, 1)
+  if w > 0.01 {
+    for x from -7 to 7 by 1.4 {
+      line2(x, y, x + 0.7, y)
+    }
+  }
+  w = 0.13
+}
+
+// a car, its middle at x, its wheels at y, driving to the right (way 1) or the left (way -1)
+part car(x, y, way, tl) {
+  w = 0.12 * clamp(tl * 1.5, 0.25, 1)
+  branch {
+    move (x, y + 0.5 * tl, zz - 0.02)
+    colour paper
+    lay { grow (2.3, 0.75 * tl, 0.001) }
+  }
+  stroke {
+    pt(x - way * 1.2, y + 0.2 * tl)
+    pt(x - way * 1.2, y + 0.62 * tl)
+    pt(x - way * 0.8, y + 0.7 * tl)
+    pt(x - way * 0.55, y + 1.1 * tl)
+    pt(x + way * 0.2, y + 1.1 * tl)
+    pt(x + way * 0.55, y + 0.7 * tl)
+    pt(x + way * 1.1, y + 0.6 * tl)
+    pt(x + way * 1.2, y + 0.2 * tl)
+    pt(x, y + 0.2 * tl)
+    pt(x - way * 1.2, y + 0.2 * tl)
+  }
+  spot(x - 0.65, y + 0.2 * tl, 0.42, 0.42 * tl)
+  spot(x + 0.65, y + 0.2 * tl, 0.42, 0.42 * tl)
+  w = 0.13
+}
+
+if tall > 0.04 {
+  repeat 3 as i {
+    let lane = 2 - i // the farthest first
+    let way = 1
+    let trips = 9
+    if lane == 1 {
+      way = -1
+      trips = 7
+    }
+    zz = 0.1 + 0.1 * i
+    repeat 2 as k {
+      let u = frac(T * trips / 12 + 0.5 * k + 0.23 * lane)
+      car(way * (-7 + 14 * u), mix(near, far, (lane + 0.14) / 3), way, tall)
+    }
+  }
+  zz = 0
+}
+
+// ---------- the other side: a tree, which comes along with the kerb ----------
+line2(1.9, far, 1.9, far + 0.9)
+circleline(1.9, far + 1.55, 0.68)
+
+// ---------- the chicken ----------
+let c_x = 1.5
+let c_y = 0.1
+let c_s = 0.8 // size
+let c_way = 1 // 1 faces left, -1 faces right
+let c_eye = 1 // 0 shut
+let c_step = 0 // 1: a foot in the air
+let c_head = 0 // the head pushed forward
+
+part cp(x, y) {
+  pt(c_x + c_way * c_s * x, c_y + c_s * y)
+}
+
+part chicken {
+  let hx = -0.18 * c_head
+  branch {
+    colour paper
+    spot(c_x + c_way * c_s * 0.05, c_y + c_s * 0.95, 1.65 * c_s, 0.95 * c_s)
+    spot(c_x + c_way * c_s * (hx - 0.55), c_y + c_s * 1.8, 0.65 * c_s, 1.2 * c_s)
+    spot(c_x + c_way * c_s * (0.5 * hx - 0.42), c_y + c_s * 1.35, 0.8 * c_s, 0.95 * c_s)
+  }
+  zz = zz + 0.03
+  w = 0.12
+  stroke {
+    cp(1.2, 1.95)
+    cp(0.75, 1.4)
+    cp(0.2, 1.3)
+    cp(-0.15 + 0.5 * hx, 1.55)
+    cp(-0.28 + hx, 2.0)
+    cp(-0.55 + hx, 2.35)
+    cp(-0.87 + hx, 2.1)
+    cp(-0.78 + hx, 1.65)
+    cp(-0.85, 1.1)
+    cp(-0.45, 0.6)
+    cp(0.2, 0.5)
+    cp(0.8, 0.85)
+    cp(1.2, 1.95)
+  }
+  // beak, comb, wing
+  stroke {
+    cp(-0.85 + hx, 2.22)
+    cp(-1.3 + hx, 2.02)
+    cp(-0.85 + hx, 1.92)
+  }
+  stroke {
+    cp(-0.8 + hx, 2.3)
+    cp(-0.82 + hx, 2.68)
+    cp(-0.62 + hx, 2.42)
+    cp(-0.52 + hx, 2.78)
+    cp(-0.42 + hx, 2.38)
+    cp(-0.25 + hx, 2.6)
+    cp(-0.3 + hx, 2.15)
+  }
+  stroke {
+    cp(-0.25, 1.05)
+    cp(0.1, 0.8)
+    cp(0.55, 1.1)
+  }
+  spot(c_x + c_way * c_s * (hx - 0.6), c_y + c_s * 2.1, 0.17 * c_s, 0.17 * c_s * max(c_eye, 0.15))
+  // legs
+  stroke {
+    cp(-0.15, 0.52)
+    cp(-0.15 - 0.25 * c_step, 0.25 + 0.15 * c_step)
+    cp(-0.15 - 0.3 * c_step, 0.35 * c_step)
+    cp(-0.45 - 0.3 * c_step, 0.35 * c_step)
+  }
+  stroke {
+    cp(0.3, 0.52)
+    cp(0.3, 0.25)
+    cp(0.3, 0)
+    cp(0, 0)
+  }
+  zz = zz - 0.03
+  w = 0.13
+}
+
+// it sees the crack, sets off, and jumps back when the road does
+let set_off = ease(T, 5.2, 5.9) * (1 - ease(T, 6.15, 6.4))
+let fright = clamp((T - 6.15) / 0.55, 0, 1)
+c_y = 0.1 + 0.85 * set_off + 0.7 * sin(fright * 180)
+c_step = pulse(T, 5.6, 5.9, 6.15, 6.3)
+c_head = pulse(T, 1.0, 1.1, 1.4, 1.5) + pulse(T, 4.2, 4.3, 6.1, 6.2) + pulse(T, 8.2, 8.3, 8.8, 8.9)
+c_eye = 1 - max(0, 1 - abs(T - 1.8) / 0.09) - max(0, 1 - abs(T - 7.4) / 0.09) - max(0, 1 - abs(T - 7.75) / 0.09) - max(0, 1 - abs(T - 9.4) / 0.09)
+zz = 0.6
+chicken
+// feathers
+let fl = clamp((T - 6.2) / 2.2, 0, 1)
+if fl > 0 and fl < 1 {
+  repeat 4 as k {
+    let a = 20 + 47 * k
+    let out = 1 - (1 - fl) ^ 3
+    let fx = 1.55 + (0.7 + 0.9 * out) * cos(a) + 0.15 * sin(T * 300 + 90 * k)
+    let fy = 1.3 + (0.9 + 1.0 * out) * sin(a) - 1.6 * fl * fl
+    w = 0.1 * min(1, fl * 12) * (1 - fl ^ 4)
+    line2(fx - 0.14, fy, fx + 0.14, fy + 0.1 * sin(T * 300 + 90 * k))
+  }
+  w = 0.13
+}
+zz = 0
+
+// ---------- Gene ----------
+gene_reset
+let over = clamp((T - 4.15) / 0.75, 0, 1) // the step across
+let across = smoothmix(0, 1, over)
+let here = 0.15
+g_size = mix(0.52, mix(0.5, 0.38, clamp(road, 0, 1)), across) // smaller when far away
+g_x = mix(-4.2, -1.15, ease(T, 0, 0.9)) + 5.6 * clamp((T - 9.8) / 1.6, 0, 1)
+g_y = mix(here, far + 0.12, across) + (0.5 + 0.8 * road) * sin(over * 180)
+g_z = 0.7
+let walk = pulse(T, 0, 0.05, 0.75, 0.95) + pulse(T, 9.75, 9.9, 11.4, 11.5)
+g_amp = walk + 1.2 * sin(over * 180)
+g_phase = 800 * T
+g_spring = walk
+g_drag = -0.4 * walk
+// it watches the cars, up on the road
+g_looky = 0.24 * pulse(T, 0.9, 1.1, 4.1, 4.3)
+g_lookx = 0.26 * sin((T - 1.0) * 400) * pulse(T, 1.0, 1.1, 1.9, 2.0)
+g_wide = 1 + 0.35 * pulse(T, 1.0, 1.2, 2.0, 2.2)
+// an idea: the antenna shoots up, and Gene squeezes
+g_su = pulse(T, 2.1, 2.25, 3.8, 4.0)
+g_sq = 0.16 * pulse(T, 2.6, 3.0, 3.7, 3.95) - 0.12 * sin(over * 180)
+g_open = 1 - 0.65 * pulse(T, 2.6, 2.8, 3.7, 3.9) - 0.9 * max(0, 1 - abs(T - 5.3) / 0.08)
+// across: pleased, and never sees what happened behind it
+if T > 5.6 and T < 11.7 {
+  g_happy = 1
+}
+g_spring = g_spring + 0.5 * pulse(T, 5.6, 5.8, 9.6, 9.8)
+draw_gene
+
+// the app looks at the comic straight on, from as near as the video does
+branch {
+  move (0, 3.8, 0)
+  focuspoint
+  move (0, 0, 16.5)
+  camera
+}
