@@ -13,7 +13,7 @@ gene coreSize = 0.65 in 0.3..1.5
 gene strandWidth = 0.045 in 0.02..0.1
 gene orbitSize = 1.4 in 0.5..3
 
-pitch -90
+turn up 90
 
 // Central energy core
 branch {
@@ -30,8 +30,8 @@ repeat 16 as i {
   branch {
     let angle = 360 * i / arms
 
-    yaw angle
-    pitch twist
+    turn left angle
+    turn down twist
     forward radius * 0.45
 
     shape cube
@@ -63,7 +63,7 @@ repeat 12 as k {
       let a = 360 * s / pieces
       let nextA = 360 * (s + 1) / pieces
 
-      yaw a
+      turn left a
       forward ringRadius
 
       shape cube

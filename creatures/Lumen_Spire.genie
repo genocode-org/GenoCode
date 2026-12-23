@@ -53,7 +53,7 @@ let phase = time * flow
 // --- The creature ---
 
 grow size
-pitch -90 // the heading points up the stalk
+turn up 90 // the heading points up the stalk
 back height / 2 // start at the foot, so the stalk stands round the middle of the creature
 
 // The root: a squat bulb the stalk grows out of.
@@ -128,9 +128,9 @@ function lit_at(t) {
 // One node up the stalk: the S-curve, the travelling sway, then a step up.
 part rise(k) {
   let t = k / nodes
-  yaw bend * wave(t)
-  yaw sway * swing * wave(t * 1.2 - phase)
-  pitch 0.6 * sway * swing * wave(t * 0.9 - phase * 0.7 + 0.25)
+  turn left bend * wave(t)
+  turn left sway * swing * wave(t * 1.2 - phase)
+  turn down 0.6 * sway * swing * wave(t * 0.9 - phase * 0.7 + 0.25)
   forward step_len
 }
 
@@ -142,9 +142,9 @@ part node(k, t) {
   let len = reach * (1.1 - 0.5 * t) * (1 + 0.6 * open)
   for s from 0 to 1 {
     branch {
-      roll k * twist + s * 180
+      roll right k * twist + s * 180
       // Tipped out from the stalk; the music opens them further out.
-      pitch 90 - lift + 25 * open
+      turn down 90 - lift + 25 * open
       forward thick * 0.5
       colour leaf
       shine 0.5
@@ -169,8 +169,8 @@ part crown {
   sharpness 0.5
   for i from 0 to 6 {
     branch {
-      roll i * 360 / 7
-      pitch 35 + 30 * open
+      roll right i * 360 / 7
+      turn down 35 + 30 * open
       lay { forward 0.55; grow (0.4, 0.08, 1.1) }
     }
   }

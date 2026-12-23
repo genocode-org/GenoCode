@@ -40,20 +40,20 @@ shine 1
 sharpness 1
 texture pattern(vortex, 0, 96, split, iridescent)
 wear swirl
-pitch -90
+turn up 90
 // The arms in the original's order: ahead, behind, then to each side.
 arm
-yaw 180
+turn left 180
 arm
-yaw 90
+turn left 90
 arm
-yaw 180
+turn left 180
 arm
 
 part arm {
   stem
   branch {
-    pitch flower_tilt
+    turn down flower_tilt
     flower
   }
 }
@@ -69,8 +69,8 @@ part stem {
       colour rings(along)
       forward stride
       reshape { grow (swell, swell, 1.05) }
-      yaw bend
-      pitch degrees(wave(wobbles * along + wobble_start) / 14)
+      turn left bend
+      turn down degrees(wave(wobbles * along + wobble_start) / 14)
       lay
     }
   }
@@ -81,7 +81,7 @@ part flower {
     shape ball
     forward flower_out
     grow 1.2
-    yaw flower_turn
+    turn left flower_turn
     reshape { grow (1, 1, petal_length) }
     // Every flower has all fifteen petals. A petal past the count lies exactly on top of the last
     // one shown, the same size and colour, so it's hidden behind it; as the count grows, it fans
@@ -89,8 +89,8 @@ part flower {
     repeat 15 as k {
       let out = clamp(petals - k, 0, 1) // how far this petal has fanned out from the one before
       grow 1.05 ^ out
-      pitch petal_rise * out
-      yaw petal_turn * out
+      turn down petal_rise * out
+      turn left petal_turn * out
       colour blooms(min(k, petals - 1) / (petals - 1))
       lay
       branch {
@@ -466,4 +466,6 @@ variant member_15 {
   petal_gaps = (0.8628, 0.9302, 0.4369)
 }
 
-variant Swirled { swirl = 1 }
+variant Swirled {
+  swirl = 1
+}

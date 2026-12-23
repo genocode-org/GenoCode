@@ -53,21 +53,21 @@ symmetric y {
 
 part cell {
   branch {
-    roll turn.z
-    yaw turn.y
-    pitch turn.x
+    roll right turn.z
+    turn left turn.y
+    turn down turn.x
     shine 1
     sharpness 1
     blob(body_size)
     shape tube
     limb(2, body_size / 2)
-    yaw turn_2.y
-    pitch turn_2.x
-    roll turn_2.z
+    turn left turn_2.y
+    turn down turn_2.x
+    roll right turn_2.z
     limb(2, body_size / 2)
-    yaw turn_3.y
-    pitch turn_3.x
-    roll turn_3.z
+    turn left turn_3.y
+    turn down turn_3.x
+    roll right turn_3.z
     limb(2, body_size / 2)
   }
 }
@@ -84,8 +84,8 @@ part limb(depth, reach) {
       grow scale
       repeat 3 as k {
         branch {
-          roll 120 * k
-          pitch fork
+          roll right 120 * k
+          turn down fork
           limb(depth - 1, knot_size / (2 * scale))
         }
       }
@@ -109,9 +109,9 @@ part dendrite {
     let present = clamp(dendrite_length + 1 - k, 0.001, 1)
     if k > 0 {
       let along = min(1, (k - 1) / max(dendrite_length - 1, 1))
-      yaw present * wiggle.y * sin(180 * wiggle_waves.y * along)
-      pitch present * wiggle.x * sin(180 * wiggle_waves.x * along)
-      roll present * wiggle.z * sin(180 * wiggle_waves.z * along)
+      turn left present * wiggle.y * sin(180 * wiggle_waves.y * along)
+      turn down present * wiggle.x * sin(180 * wiggle_waves.x * along)
+      roll right present * wiggle.z * sin(180 * wiggle_waves.z * along)
       grow 1 + present * swell * sin(180 * swell_waves * along)
       colour nerve(max(0, 1 - abs(1 - 2 * k / max(dendrite_length, 0.01))))
     }
@@ -146,8 +146,8 @@ part line(a, b) {
   let d = b - a
   branch {
     move a
-    yaw atan2(d.x, d.z)
-    pitch -atan2(d.y, length((d.x, 0, d.z)))
+    turn left atan2(d.x, d.z)
+    turn up atan2(d.y, length((d.x, 0, d.z)))
     forward length(d) / 2
     grow (0.01, 0.01, length(d))
     lay

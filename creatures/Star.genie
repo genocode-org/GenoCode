@@ -43,7 +43,7 @@ repeat 5 as arm {
   branch {
     chain(arm)
   }
-  roll 72
+  roll right 72
 }
 
 part chain(arm) {
@@ -62,15 +62,15 @@ part chain(arm) {
           // uncomment this line to see the upright links in their textured glory, and comment out the next line
           // texture mixed(pattern(kaleidoscope, upright(along).hue, along * 20, split, iridescent), blend, lightning, 0.5)
           colour upright(along)
-          yaw 90
+          turn left 90
         }
         lay
       }
     }
     move (0, 0.25, 0)
-    roll twist * sin(180 * twist_waves * (along + twist_start))
-    pitch rise * sin(180 * rise_waves * (along + rise_start))
-    yaw sway * sin(180 * sway_waves * (along + sway_start))
+    roll right twist * sin(180 * twist_waves * (along + twist_start))
+    turn down rise * sin(180 * rise_waves * (along + rise_start))
+    turn left sway * sin(180 * sway_waves * (along + sway_start))
     grow (1 + swell.x * sin(180 * swell_waves.x * (along + swell_start.x)), 1 + swell.y * sin(180 * swell_waves.y * (along + swell_start.y)), 1 + swell.z * sin(180 * swell_waves.z * (along + swell_start.z)))
     move (0, 0.25, 0)
   }

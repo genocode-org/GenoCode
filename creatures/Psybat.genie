@@ -42,30 +42,30 @@ symmetric x {
 part wing {
   branch {
     move (shoulder, 0, 0)
-    yaw spread
+    turn left spread
     repeat 27 as k {
       let across = k / 27
       branch {
-        pitch vane_tilt
+        turn down vane_tilt
         branch {
-          pitch vane_dip
+          turn down vane_dip
           colour stripes(across, vane_1, vane_2, vane_width_1, vane_width_2)
           lay { grow (1, 1, vane_long) }
           forward vane_out
-          pitch -90
+          turn up 90
           colour stripes(across, tip_1, tip_2, tip_width_1, tip_width_2)
           lay
         }
         grow bone_grow
-        roll bone_roll
+        roll right bone_roll
         forward bone_out
-        pitch -90
+        turn up 90
         colour stripes(across, bone_1, bone_2, bone_width_1, bone_width_2)
         lay
       }
       forward -rib_gap
       grow rib_grow
-      roll rib_roll
+      roll right rib_roll
     }
   }
 }
