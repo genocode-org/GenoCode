@@ -1,17 +1,17 @@
 creature Light_Bulb
 
 // Gene, episode 13: "How many Genes does it take to change a light bulb?". A silent 12 s comic,
-// driven by `time`, that loops. One: Gene holds the bulb still, and turns the whole room, with the
-// cat in it. The gene to play with is `room_turn`: how far Gene turns the room.
+// driven by `time`, that loops. One: Gene holds the bulb still, and screws the whole room round it,
+// with the cat in it. The gene to play with is `room_turn`: how far Gene turns the room.
 
-gene room_turn = 360 in 0..720 // how far Gene turns the room, in degrees: 360 is once round
+gene room_turn = 720 in 0..1440 // how far Gene turns the room, in degrees: 360 is once round
 
 background {
-  // dark blue, and mustard while the light is on (6.1 s to 10.6 s, with a flicker at the end)
-  fill mix(hsv(232, 0.62, 0.24), hsv(44, 0.86, 0.74), clamp((time % 12 - 6.1) * 12, 0, 1) * clamp((10.6 - time % 12) * 30, 0, 1) * (1 - 0.7 * clamp(1 - abs(time % 12 - 10.15) * 14, 0, 1)))
+  // dark blue, and mustard while the light is on (5.1 s to 10.6 s, with a flicker at the end)
+  fill mix(hsv(232, 0.62, 0.24), hsv(44, 0.86, 0.74), clamp((time % 12 - 5.1) * 12, 0, 1) * clamp((10.6 - time % 12) * 30, 0, 1) * (1 - 0.7 * clamp(1 - abs(time % 12 - 10.15) * 14, 0, 1)))
 }
 let T = time % 12
-let lit = clamp((T - 6.1) * 12, 0, 1) * clamp((10.6 - T) * 30, 0, 1) * (1 - 0.7 * clamp(1 - abs(T - 10.15) * 14, 0, 1))
+let lit = clamp((T - 5.1) * 12, 0, 1) * clamp((10.6 - T) * 30, 0, 1) * (1 - 0.7 * clamp(1 - abs(T - 10.15) * 14, 0, 1))
 let paper = mix(hsv(232, 0.62, 0.24), hsv(44, 0.86, 0.74), lit)
 
 // ===== Gene kit: shared by every episode =====
@@ -325,15 +325,41 @@ part gene_speed(vx) {
 // ===== end of the Gene kit =====
 
 // the room's turn; it goes back in the dark, when the bulb has popped
-let turn_now = mix(0, room_turn, pulse(T, 2.4, 5.9, 11.0, 11.02))
+let turn_now = mix(0, room_turn, pulse(T, 1.6, 5.0, 11.0, 11.02))
 
-let MID = 4.3 // the lamp's socket is in the middle of the room, and everything turns round it
-let HW = 2.3
-let HH = 3.2
+// The room is a box that turns round its middle, where the lamp hangs, like a carousel: things swing
+// to the front, across, and round the back. Near things are bigger, as in a real room.
+let EYE = 4.2 // how high we look from
+let HALF = 1.6 // from the middle of the room to a wall
+let FLOOR = 1.5
+let CEILING = 6.9
+let MID = 4.75 // the lamp's socket
+
+function near(x, z) {
+  return z * cos(turn_now) + x * sin(turn_now)
+}
+function big(x, z) {
+  return 1 / (1 - 0.12 * near(x, z))
+}
+function room_x(x, z) {
+  return (x * cos(turn_now) - z * sin(turn_now)) * big(x, z)
+}
+function room_y(x, y, z) {
+  return EYE + (y - EYE) * big(x, z)
+}
+
+// a straight line in the room
+part edge(x1, y1, z1, x2, y2, z2) {
+  let k = w
+  w = k * 0.5 * (big(x1, z1) + big(x2, z2))
+  line2(room_x(x1, z1), room_y(x1, y1, z1), room_x(x2, z2), room_y(x2, y2, z2))
+  w = k
+}
 
 // ---------- the cat: sitting at (0, 0), looking at us ----------
 let c_wide = 1 // its eyes
 let c_dizzy = 0 // x x
+let c_face = 1 // 0: turned away, so we see the back of its head
 part cat {
   stroke {
     pt(-0.45, 0.02)
@@ -373,7 +399,9 @@ part cat {
   }
   repeat 2 as e {
     let ex = 0.22 * (2 * e - 1)
-    if c_dizzy > 0.5 {
+    if c_face < 0.5 {
+      // no eyes to see
+    } else if c_dizzy > 0.5 {
       w = 0.07
       line2(ex - 0.1, 1.2, ex + 0.1, 1.4)
       line2(ex - 0.1, 1.4, ex + 0.1, 1.2)
@@ -386,61 +414,104 @@ part cat {
 }
 
 // ---------- the room ----------
-branch {
-  move (0, MID, 0)
-  roll turn_now
-  line2(-HW - 0.06, -HH, HW + 0.06, -HH)
-  line2(-HW - 0.06, HH, HW + 0.06, HH)
-  line2(-HW, -HH, -HW, HH)
-  line2(HW, -HH, HW, HH)
-  // the lamp's cord and socket
-  line2(0, HH, 0, 0.4)
-  stroke {
-    pt(-0.13, 0.42)
-    pt(0, 0.42)
-    pt(0.13, 0.42)
-  }
-  line2(-0.13, 0.42, -0.24, 0.05)
-  line2(0.13, 0.42, 0.24, 0.05)
-  line2(-0.24, 0.05, 0.24, 0.05)
-  // a picture, which hangs crooked afterwards
-  branch {
-    move (-1.25, 1.75, 0)
-    roll 14 * pulse(T, 5.6, 5.9, 11.0, 11.02) + 5 * sin(T * 360 * 1.4) * pulse(T, 5.8, 5.9, 6.2, 7.6)
-    line2(-0.65, -0.45, 0.65, -0.45)
-    line2(-0.65, 0.45, 0.65, 0.45)
-    line2(-0.6, -0.45, -0.6, 0.45)
-    line2(0.6, -0.45, 0.6, 0.45)
-    w = 0.09
-    line2(-0.55, -0.35, -0.15, 0.2)
-    line2(-0.15, 0.2, 0.1, -0.1)
-    line2(0.1, -0.1, 0.25, 0.08)
-    line2(0.25, 0.08, 0.55, -0.35)
-    w = 0.13
-  }
-  // a plant
-  line2(-1.95, -HH + 0.65, -1.25, -HH + 0.65)
-  line2(-1.85, -HH + 0.65, -1.75, -HH + 0.05)
-  line2(-1.35, -HH + 0.65, -1.45, -HH + 0.05)
-  repeat 3 as i {
-    let lean = (i - 1) * 0.45 + 0.12 * sin(T * 360 * 2) * pulse(T, 2.6, 3.0, 5.8, 6.6)
-    stroke {
-      pt(-1.6, -HH + 0.65)
-      pt(-1.6 + 0.35 * lean, -HH + 1.15)
-      pt(-1.6 + 1.1 * lean, -HH + 1.55 - 0.3 * abs(lean))
-    }
-  }
-  // the cat
-  branch {
-    move (1.5, -HH + 0.06, 0)
-    roll 9 * sin((T - 6) * 360 * 0.8) * pulse(T, 5.9, 6.3, 7.0, 9.2)
-    c_wide = 1 + 0.9 * pulse(T, 2.5, 2.8, 5.9, 6.0) + 0.6 * pulse(T, 10.6, 10.65, 11.3, 11.6)
-    c_dizzy = pulse(T, 5.9, 5.95, 9.0, 9.05)
-    w = 0.1
-    cat
-    w = 0.13
+repeat 4 as i {
+  let xs = [-HALF, HALF, HALF, -HALF]
+  let zs = [-HALF, -HALF, HALF, HALF]
+  let j = (i + 1) % 4
+  w = 0.1
+  edge(xs[i], FLOOR, zs[i], xs[j], FLOOR, zs[j])
+  edge(xs[i], CEILING, zs[i], xs[j], CEILING, zs[j])
+  edge(xs[i], FLOOR, zs[i], xs[i], CEILING, zs[i])
+}
+w = 0.13
+
+// a picture on the back wall, which hangs crooked afterwards
+let crooked = 14 * pulse(T, 4.7, 5.0, 11.0, 11.02) + 5 * sin(T * 360 * 1.4) * pulse(T, 4.9, 5.0, 5.3, 6.7)
+part on_wall(x1, y1, x2, y2) {
+  let c = cos(crooked)
+  let s = sin(crooked)
+  edge(-0.8 + x1 * c - y1 * s, 5.7 + x1 * s + y1 * c, -HALF, -0.8 + x2 * c - y2 * s, 5.7 + x2 * s + y2 * c, -HALF)
+}
+w = 0.11
+on_wall(-0.55, -0.4, 0.55, -0.4)
+on_wall(-0.55, 0.4, 0.55, 0.4)
+on_wall(-0.55, -0.4, -0.55, 0.4)
+on_wall(0.55, -0.4, 0.55, 0.4)
+w = 0.08
+on_wall(-0.45, -0.3, -0.12, 0.2)
+on_wall(-0.12, 0.2, 0.12, -0.1)
+on_wall(0.12, -0.1, 0.24, 0.08)
+on_wall(0.24, 0.08, 0.45, -0.3)
+w = 0.13
+
+// the lamp hangs in the very middle, so it turns on the spot: watch the marks on the socket
+line2(0, CEILING, 0, MID + 0.42)
+line2(-0.13, MID + 0.42, 0.13, MID + 0.42)
+line2(-0.13, MID + 0.42, -0.26, MID + 0.02)
+line2(0.13, MID + 0.42, 0.26, MID + 0.02)
+line2(-0.26, MID + 0.02, 0.26, MID + 0.02)
+repeat 3 as k {
+  let a = 90 - turn_now + 120 * k
+  if sin(a) > 0 {
+    w = 0.08 * sin(a)
+    line2(0.13 * cos(a), MID + 0.38, 0.24 * cos(a), MID + 0.06)
   }
 }
+w = 0.13
+
+// a plant, on the left: it sweeps round the back first
+let plant_x = -1.05
+let plant_z = -0.35
+branch {
+  let b = 0.62 * big(plant_x, plant_z)
+  zz = 0
+  move (room_x(plant_x, plant_z), room_y(plant_x, FLOOR, plant_z), 0.5 + 0.6 * near(plant_x, plant_z))
+  grow b
+  branch {
+    colour paper
+    spot(0, 0.35, 0.6, 0.6)
+  }
+  zz = 0.02
+  w = 0.12
+  line2(-0.4, 0.65, 0.4, 0.65)
+  line2(-0.32, 0.65, -0.22, 0.03)
+  line2(0.32, 0.65, 0.22, 0.03)
+  line2(-0.22, 0.03, 0.22, 0.03)
+  repeat 3 as i {
+    let lean = (i - 1) * 0.5 + 0.35 * pulse(T, 1.9, 2.6, 4.4, 5.2)
+    stroke {
+      pt(0, 0.65)
+      pt(0.4 * lean, 1.2)
+      pt(1.2 * lean, 1.65 - 0.3 * abs(lean))
+    }
+  }
+  w = 0.13
+}
+
+// the cat, on the right: it sweeps past in front, and we see its back when the room is turned round
+let cat_x = 1.1
+let cat_z = 0.35
+branch {
+  let b = 0.68 * big(cat_x, cat_z)
+  zz = 0
+  move (room_x(cat_x, cat_z), room_y(cat_x, FLOOR, cat_z), 0.5 + 0.6 * near(cat_x, cat_z))
+  grow b
+  roll 9 * sin((T - 5) * 360 * 0.8) * pulse(T, 5.0, 5.4, 6.5, 8.7) + 14 * pulse(T, 1.9, 2.6, 4.3, 5.0)
+  c_wide = 1 + 0.9 * pulse(T, 1.7, 2.0, 5.0, 5.1) + 0.6 * pulse(T, 10.6, 10.65, 11.3, 11.6)
+  c_dizzy = pulse(T, 5.0, 5.05, 8.4, 8.45)
+  c_face = 1
+  if cos(turn_now) < -0.2 {
+    c_face = 0
+  }
+  branch {
+    colour paper
+    spot(0, 0.48, 0.95, 0.95)
+  }
+  w = 0.13
+  cat
+  w = 0.13
+}
+zz = 0
 
 // ---------- the bulb ----------
 // it goes up into the socket, screws in, and pops at the end; then there's a new one
@@ -450,7 +521,7 @@ let whole = 1
 if T > 10.6 {
   whole = fresh
 }
-let bulb_y = -0.42 + 0.17 * ease(T, 1.5, 1.9) + 0.25 * ease(T, 2.4, 5.9)
+let bulb_y = -0.42 + 0.17 * ease(T, 0.9, 1.3) + 0.25 * ease(T, 1.6, 5.0)
 if T > 10.6 {
   bulb_y = -0.42
 }
@@ -501,27 +572,27 @@ zz = 0
 // ---------- Gene: stays where it is, whatever the room does ----------
 gene_reset
 g_size = 0.48
-let holding = 1 - pulse(T, 6.3, 6.7, 10.9, 11.3)
-g_y = MID - HH + 0.02
+let holding = 1 - pulse(T, 5.3, 5.7, 10.9, 11.3)
+g_y = FLOOR + 0.02
 g_z = 0.5
-g_x = -0.62 * pulse(T, 6.6, 7.1, 10.8, 11.25)
-let spinning = pulse(T, 2.4, 2.7, 5.7, 5.9)
+g_x = -0.62 * pulse(T, 5.6, 6.1, 10.8, 11.25)
+let spinning = pulse(T, 1.6, 1.9, 4.8, 5.0)
 g_su = holding
 let top = g_y + 3.4 * g_size
 let under = MID + bulb_y - 1.1
 g_alen = mix(0.85, max(0.05, under - top) / (1.8 * g_size), holding)
 g_curl = mix(1, 0.1, holding)
-g_looky = 0.24 * pulse(T, 0.2, 0.5, 2.2, 2.4) + 0.24 * pulse(T, 10.6, 10.65, 11.7, 11.95)
-g_lookx = 0.3 * pulse(T, 1.9, 2.0, 2.2, 2.35)
-g_open = 1 - 0.7 * pulse(T, 2.4, 2.6, 3.0, 3.2) - 0.9 * max(0, 1 - abs(T - 0.9) / 0.08) - 0.75 * pulse(T, 11.0, 11.1, 11.3, 11.4)
+g_looky = 0.24 * pulse(T, 0.1, 0.3, 1.4, 1.6) + 0.24 * pulse(T, 10.6, 10.65, 11.7, 11.95)
+g_lookx = 0
+g_open = 1 - 0.7 * pulse(T, 1.5, 1.7, 2.1, 2.3) - 0.9 * max(0, 1 - abs(T - 0.7) / 0.08) - 0.75 * pulse(T, 11.0, 11.1, 11.3, 11.4)
 g_wide = 1 + 0.5 * pulse(T, 10.6, 10.65, 11.0, 11.1)
-g_amp = 0.35 * spinning + pulse(T, 6.6, 6.7, 7.0, 7.1) + pulse(T, 10.85, 10.95, 11.2, 11.25)
+g_amp = 0.35 * spinning + pulse(T, 5.6, 5.7, 6.0, 6.1) + pulse(T, 10.85, 10.95, 11.2, 11.25)
 g_phase = 700 * T
-g_spring = 0.5 * pulse(T, 7.0, 7.3, 10.3, 10.5)
-if T > 6.4 and T < 10.1 {
+g_spring = 0.5 * pulse(T, 6.0, 6.3, 10.3, 10.5)
+if T > 5.4 and T < 10.1 {
   g_happy = 1
 }
-if T > 3.2 and T < 5.8 {
+if T > 2.3 and T < 5.0 {
   g_happy = 1
 }
 draw_gene

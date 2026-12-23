@@ -1,13 +1,10 @@
-creature Off_the_Top
+creature Fly_in_My_Soup
 
-// Gene, episode 12: "Just a little off the top". A silent 12 s comic, driven by `time`, that loops.
-// The barber slips, and all of Gene's hair is gone. The barber grows Gene a beard, then turns
-// Gene's head upside down: perfect hair. The genes to play with are `hair`, `beard` and
-// `head_tilt`: they're what the barber sets them to.
+// Gene, episode 12: "Waiter, there's a fly in my soup". A silent 12 s comic, driven by `time`, that
+// loops. A fly lands in Gene's soup, so Gene grows a frog to eat it. The frog eats the fly, drinks
+// all the soup too, and burps the fly back out. The gene to play with is `frog`: how big a frog.
 
-gene hair = 0 in 0..1 // how much hair the scissors leave: 0 is bald
-gene beard = 1 in 0..1.5 // how long a beard the barber grows
-gene head_tilt = 180 in 0..360 // how far the barber turns Gene's head, in degrees
+gene frog = 1 in 0..1.5 // how big a frog Gene puts in the soup: 0 is no frog
 
 background {
   fill hsv(172, 0.75, 0.5) // turquoise
@@ -326,228 +323,258 @@ part gene_speed(vx) {
 
 let T = time % 12
 
-// ---------- the three genes, and when the barber changes them ----------
-// (they go back while nobody is in the chair: the next customer has hair)
-let hair_now = mix(0.8, hair, pulse(T, 2.3, 2.5, 10.9, 11.0))
-let beard_now = mix(0, beard, pulse(T, 4.0, 5.0, 10.9, 11.0))
-let tilt_now = mix(0, head_tilt, pulse(T, 5.7, 6.6, 10.9, 11.0))
+// the frog grows, and is gone again once it has hopped off
+let frog_now = mix(0, frog, pulse(T, 2.4, 3.2, 10.7, 10.75))
+let works = 0 // is the frog big enough to do anything?
+if frog > 0.2 {
+  works = 1
+}
 
-// ---------- the shop ----------
+let TABLE = 1.9
+let BX = 1.1 // the bowl's middle
+let burp = works * pulse(T, 6.6, 6.7, 7.0, 7.2)
+let RIM = TABLE + 1.05
+
+// ---------- the room: a table and a lamp ----------
 floorline(0.15)
-// the barber's pole on the wall, its stripes running up
-let bx = -1.9
+line2(-2.6, TABLE, 2.65, TABLE)
+line2(-2.6, TABLE - 0.18, 2.65, TABLE - 0.18)
+line2(-2.2, TABLE - 0.18, -2.2, 0.15)
+line2(2.25, TABLE - 0.18, 2.25, 0.15)
+line2(0.2, 9.5, 0.2, 7.9)
 stroke {
-  pt(bx - 0.32, 6.0)
-  pt(bx - 0.32, 7.0)
-  pt(bx - 0.32, 8.0)
+  pt(-0.6, 7.2)
+  pt(-0.45, 7.6)
+  pt(0.2, 7.95)
+  pt(0.85, 7.6)
+  pt(1.0, 7.2)
 }
-stroke {
-  pt(bx + 0.32, 6.0)
-  pt(bx + 0.32, 7.0)
-  pt(bx + 0.32, 8.0)
-}
-line2(bx - 0.5, 6.0, bx + 0.5, 6.0)
-line2(bx - 0.5, 8.0, bx + 0.5, 8.0)
-spot(bx, 8.25, 0.4, 0.4)
-repeat 4 as i {
-  let y = 6.0 + 2.0 * frac(i / 4 + T / 3)
-  let up = min(1, min(y - 6.0, 8.0 - y) * 5) // thin at both ends, where a stripe comes and goes
-  if up > 0.1 {
-    w = 0.15 * up
-    line2(bx - 0.28, max(6.05, y - 0.18), bx + 0.28, min(7.95, y + 0.18))
-  }
-}
-w = 0.13
+line2(-0.68, 7.2, 1.08, 7.2)
+spot(0.2, 7.1, 0.35, 0.3)
 
-// the chair
-let chair = 0.85
-zz = -0.3
-line2(chair - 0.7, 0.2, chair + 0.7, 0.2)
-line2(chair - 0.08, 0.2, chair - 0.08, 1.75)
-line2(chair + 0.08, 0.2, chair + 0.08, 1.75)
-line2(chair - 1.05, 1.75, chair + 1.05, 1.75)
-line2(chair - 1.05, 1.62, chair + 1.05, 1.62)
-zz = 0
-
-// ---------- Gene, in the chair: its middle, and its size ----------
-let S = 0.8
-let gone = ease(T, 10.0, 10.8)
-let come = ease(T, 11.05, 11.9)
-let cx = chair + 5 * gone
-if T >= 10.95 {
-  cx = chair + 5 * (1 - come)
-}
-let hops = pulse(T, 10.0, 10.1, 10.7, 10.8) + pulse(T, 11.05, 11.15, 11.75, 11.9)
-let shake = 0.04 * sin(T * 360 * 9) * pulse(T, 2.45, 2.5, 2.9, 3.1)
-let cy = 1.83 + R * S + 0.45 * hops * abs(sin(T * 360 * 1.7))
-cx = cx + shake
-
-// a point of Gene's head, turned with it: (0, 0) is its middle
-part hp(x, y) {
-  pt(cx + S * (x * cos(tilt_now) - y * sin(tilt_now)), cy + S * (x * sin(tilt_now) + y * cos(tilt_now)))
-}
-
-gene_reset
-g_size = S
-g_legs = 0
-g_sit = 1
-g_z = 0.2
-g_rot = tilt_now
-g_x = cx + R * S * sin(tilt_now)
-g_y = cy - R * S * cos(tilt_now)
-// happy with its hair, then it isn't there
-let shock = pulse(T, 2.45, 2.55, 3.6, 3.9)
-let flipped = ease(T, 6.5, 6.7) * (1 - ease(T, 10.85, 10.95))
-g_su = shock
-g_looky = 0.25 * pulse(T, 2.7, 2.85, 3.5, 3.7) - 0.25 * pulse(T, 4.2, 4.5, 5.2, 5.5)
-g_wide = 1 + 0.6 * shock + 0.3 * pulse(T, 5.7, 5.8, 6.6, 6.7)
-g_sd = 0.8 * pulse(T, 3.5, 3.9, 4.2, 4.6)
-g_open = 1 - 0.9 * max(0, 1 - abs(T - 1.0) / 0.08) - 0.9 * max(0, 1 - abs(T - 6.95) / 0.09)
-let pleased = 0
-if (T > 7.2 and T < 10.9) and abs(tilt_now - 180) < 60 {
-  pleased = 1
-  g_wide = 0
-}
-draw_gene
-if pleased > 0 {
-  // ^ ^, the right way up whatever the head does
-  zz = 0.25
-  w = 0.12
-  repeat 2 as e {
-    let ex = cx + (2 * e - 1) * 0.45 * S
-    let ey = cy + 0.3 * S * cos(tilt_now)
-    stroke {
-      pt(ex - 0.17, ey - 0.07)
-      pt(ex, ey + 0.11)
-      pt(ex + 0.17, ey - 0.07)
+// ---------- the bowl and the soup ----------
+let soup = 1 - works * ease(T, 5.0, 6.1) + works * ease(T, 10.9, 11.6)
+part oval(x, y, rx, ry) {
+  stroke {
+    for a from 90 to 470 by 20 {
+      pt(x + rx * cos(a), y + ry * sin(a))
     }
   }
 }
-w = 0.13
-
-// the hair: a mop, every lock its own way
-zz = 0.15
-if hair_now > 0.01 {
-  w = 0.12 * clamp(hair_now * 5, 0, 1)
-  repeat 13 as k {
-    let a = 18 + 12 * k
-    let len = hair_now * (1.5 + 0.45 * sin(k * 131))
+branch {
+  colour hsv(28, 0.5, 0.95) // pumpkin
+  zz = -0.05
+  spot(BX, RIM - 0.12 * (1 - soup), 2.6 * sqrt(max(soup, 0.0001)), 0.42 * sqrt(max(soup, 0.0001)))
+  zz = 0
+}
+oval(BX, RIM, 1.4, 0.25)
+stroke {
+  pt(BX - 1.4, RIM)
+  pt(BX - 1.2, RIM - 0.5)
+  pt(BX - 0.6, RIM - 0.92)
+  pt(BX, RIM - 0.98)
+  pt(BX + 0.6, RIM - 0.92)
+  pt(BX + 1.2, RIM - 0.5)
+  pt(BX + 1.4, RIM)
+}
+// steam, while it's nice and hot
+let steam = pulse(T, 11.5, 11.9, 12.5, 13) + 1 - ease(T, 1.4, 2.0)
+if steam > 0.02 {
+  w = 0.09 * min(steam, 1)
+  repeat 2 as k {
     stroke {
       repeat 7 as i {
-        let q = i / 6
-        let r = R * 0.98 + len * q
-        let b = a + (16 * sin(q * 400 + k * 77) + 14 * sin(k * 97)) * q
-        hp(r * cos(b), r * sin(b))
+        pt(BX + 0.45 + 0.6 * k + 0.12 * sin(i * 95 + T * 360), RIM + 0.4 + 0.17 * i)
       }
-    }
-  }
-}
-w = 0.13
-
-// what was cut off falls, and lies on the floor until the barber's done
-let fall = T - 2.4
-if fall > 0 and T < 10.9 {
-  repeat 9 as k {
-    let q = clamp(fall / (0.7 + 0.05 * k), 0, 1)
-    let side = (k - 4) / 4
-    let fx = chair + side * (0.9 + 0.7 * q)
-    let fy = mix(4.6 - 0.8 * abs(side), 0.3, q * q)
-    let a = 60 * sin(k * 97) * (1 - q)
-    w = 0.12 * (1 - ease(T, 10.2, 10.8))
-    stroke {
-      pt(fx - 0.28 * cos(a), fy - 0.28 * sin(a))
-      pt(fx, fy + 0.12)
-      pt(fx + 0.28 * cos(a), fy + 0.28 * sin(a))
     }
   }
   w = 0.13
 }
 
-// the beard: combed, every lock the same way, so upside down it's a perfect quiff
-if beard_now > 0.01 {
-  w = 0.14 * clamp(beard_now * 5, 0, 1)
-  repeat 15 as k {
-    let u = k / 14
-    let a = 197 + 146 * u
-    let len = beard_now * (0.75 + 0.95 * sin(20 + 150 * u))
+// ---------- the frog, looking out of the soup ----------
+let fat = works * pulse(T, 5.0, 6.1, 6.65, 7.0) * 0.35 + works * 0.22 * pulse(T, 6.7, 7.0, 10.7, 10.75)
+let away = clamp((T - 9.7) / 0.9, 0, 1)
+let FX = BX + 0.42 + 3.6 * away
+let FY = RIM - 0.08 + 1.5 * sin(away * 180) - 1.2 * away
+let slurp = works * pulse(T, 4.9, 5.1, 6.0, 6.2)
+let zap = works * pulse(T, 3.7, 3.82, 3.92, 4.1)
+
+part fp(x, y) {
+  pt(FX + frog_now * x * (1 + fat), FY + frog_now * y * (1 + 0.3 * fat))
+}
+
+if frog_now > 0.02 {
+  zz = 0.15
+  branch {
+    colour paper
+    spot(FX, FY + 0.48 * frog_now, 1.65 * frog_now * (1 + fat), 1.05 * frog_now)
+    spot(FX - 0.45 * frog_now * (1 + fat), FY + 1.05 * frog_now, 0.5 * frog_now, 0.5 * frog_now)
+    spot(FX + 0.45 * frog_now * (1 + fat), FY + 1.05 * frog_now, 0.5 * frog_now, 0.5 * frog_now)
+  }
+  zz = 0.2
+  w = 0.13 * min(1, frog_now * 2)
+  stroke {
+    fp(0, -0.05)
+    fp(-0.6, -0.02)
+    fp(-0.86, 0.35)
+    fp(-0.76, 0.82)
+    fp(-0.7, 1.15)
+    fp(-0.45, 1.35)
+    fp(-0.2, 1.12)
+    fp(0, 1.0)
+    fp(0.2, 1.12)
+    fp(0.45, 1.35)
+    fp(0.7, 1.15)
+    fp(0.76, 0.82)
+    fp(0.86, 0.35)
+    fp(0.6, -0.02)
+    fp(0, -0.05)
+  }
+  // its eyes look at the fly, then at Gene; shut while it swallows
+  let shut = pulse(T, 4.15, 4.25, 4.45, 4.55) + slurp + max(0, 1 - abs(T - 8.3) / 0.09)
+  repeat 2 as e {
+    let ex = 0.45 * (2 * e - 1)
+    spot(FX + frog_now * (ex * (1 + fat) - 0.07), FY + 1.08 * frog_now, 0.2 * frog_now, 0.2 * frog_now * max(0.15, 1 - shut))
+  }
+  // its mouth: a wide smile, or an o
+  let o = max(slurp * 0.6, burp)
+  if o > 0.05 {
+    oval(FX, FY + 0.5 * frog_now, (0.12 + 0.18 * o) * frog_now, (0.1 + 0.2 * o) * frog_now)
+  } else {
     stroke {
-      repeat 7 as i {
-        let q = i / 6
-        let bend = 62 * q * q * beard_now
-        let r = R * 0.98 + len * q * (1 - 0.18 * q)
-        hp(r * cos(a - bend * 0.55), r * sin(a - bend * 0.55))
-      }
+      fp(-0.55, 0.66)
+      fp(-0.3, 0.48)
+      fp(0, 0.42)
+      fp(0.3, 0.48)
+      fp(0.55, 0.66)
     }
   }
+  w = 0.13
 }
-w = 0.13
-zz = 0
-
-// perfect: it shines
-repeat 3 as k {
-  let on = pulse(frac((T - 7.0) / 1.2 + k / 3), 0.0, 0.25, 0.35, 0.6) * pulse(T, 7.0, 7.1, 9.7, 9.9)
-  if on > 0.02 {
-    let sx = [-0.75, 1.9, 0.75]
-    let sy = [5.0, 5.5, 6.5]
-    let r = 0.32 * on
-    w = 0.1 * on
-    line2(sx[k] - r, sy[k], sx[k] + r, sy[k])
-    line2(sx[k], sy[k] - r, sx[k], sy[k] + r)
+// the soup goes up into it
+if slurp > 0.05 {
+  repeat 5 as k {
+    let u = frac(T * 2.2 + k / 5)
+    spot(mix(BX - 1.0, FX, u), RIM + 0.05 + 0.5 * u + 0.5 * sin(u * 180), 0.17 * slurp * sin(u * 180), 0.17 * slurp * sin(u * 180))
   }
 }
-w = 0.13
+// the burp
+if burp > 0.05 {
+  repeat 5 as k {
+    let a = 105 + 22 * k
+    let r = 1.2 + 0.25 * burp
+    line2(FX + r * cos(a), FY + 0.5 + r * sin(a), FX + (r + 0.35) * cos(a), FY + 0.5 + (r + 0.35) * sin(a))
+  }
+}
 
-// ---------- the barber: smaller, on a stool, with the scissors in its antenna ----------
-let px = -1.75
-line2(px - 0.6, 1.95, px + 0.6, 1.95)
-line2(px - 0.4, 1.95, px - 0.6, 0.15)
-line2(px + 0.4, 1.95, px + 0.6, 0.15)
-line2(px - 0.5, 1.0, px + 0.5, 1.0)
+// ---------- the fly ----------
+let round_x = 0.35 + 1.1 * cos(180 * T) // round and round, over the table
+let round_y = 5.6 + 0.35 * sin(360 * T)
+let in_x = BX - 0.75
+let in_y = RIM + 0.1
+let landed = ease(T, 0.7, 1.4)
+let fly_x = mix(round_x, in_x, landed)
+let fly_y = mix(round_y, in_y, landed) + 0.05 * sin(T * 360 * 3) * landed
+let mouth_x = FX - 0.05
+let mouth_y = FY + 0.5 * frog_now
+if works > 0 and T > 3.92 {
+  let tug = clamp((T - 3.92) / 0.18, 0, 1)
+  fly_x = mix(in_x, mouth_x, tug)
+  fly_y = mix(in_y, mouth_y, tug)
+}
+if T > 6.65 {
+  let out = ease(T, 6.65, 7.3)
+  let fx0 = in_x
+  let fy0 = in_y
+  if works > 0 {
+    fx0 = mouth_x - 0.3
+    fy0 = mouth_y
+  }
+  fly_x = mix(fx0, round_x, out)
+  fly_y = mix(fy0, round_y, out)
+}
+let eaten = 0
+if works > 0 and T > 4.1 and T < 6.65 {
+  eaten = 1
+}
+// the frog's tongue
+if zap > 0.02 {
+  zz = 0.3
+  w = 0.16
+  let reach = zap
+  line2(mouth_x, mouth_y, mix(mouth_x, in_x, reach), mix(mouth_y, in_y, reach))
+  spot(mix(mouth_x, in_x, reach), mix(mouth_y, in_y, reach), 0.3, 0.3)
+  w = 0.13
+}
+if eaten < 1 {
+  zz = 0.35
+  let flap = 22 * sin(T * 360 * 7)
+  w = 0.08
+  repeat 2 as k {
+    let a = 62 + 62 * k + flap * (1 - 2 * k)
+    stroke {
+      pt(fly_x, fly_y + 0.05)
+      pt(fly_x + 0.3 * cos(a - 22), fly_y + 0.05 + 0.3 * sin(a - 22))
+      pt(fly_x + 0.5 * cos(a), fly_y + 0.05 + 0.5 * sin(a))
+      pt(fly_x + 0.3 * cos(a + 22), fly_y + 0.05 + 0.3 * sin(a + 22))
+      pt(fly_x, fly_y + 0.05)
+    }
+  }
+  spot(fly_x, fly_y, 0.46, 0.27)
+  spot(fly_x - 0.27, fly_y + 0.03, 0.25, 0.25)
+  // where it has just been: a dotted line
+  if T < 1.4 or T > 7.6 {
+    repeat 7 as k {
+      let t = T - 0.09 * (k + 3)
+      let l = ease(t, 0.7, 1.4)
+      if T > 7.6 {
+        l = 0
+      }
+      spot(mix(0.35 + 1.1 * cos(180 * t), in_x, l), mix(5.6 + 0.35 * sin(360 * t), in_y, l), 0.09 - 0.008 * k, 0.09 - 0.008 * k)
+    }
+  }
+  // rings in the soup
+  if landed > 0.95 and T < 4 {
+    let u = frac(T * 1.5)
+    w = 0.06 * (1 - u)
+    oval(in_x, RIM + 0.02, 0.25 + 0.35 * u, 0.06 + 0.08 * u)
+  }
+  w = 0.13
+}
+zz = 0
 
-let snip = pulse(T, 0.4, 0.5, 2.2, 2.4)
-let oops = pulse(T, 2.45, 2.55, 3.5, 3.7)
-let idea = pulse(T, 3.7, 3.85, 4.4, 4.7)
+// ---------- Gene, at the table, a spoon in its antenna ----------
 gene_reset
-g_size = 0.5
-g_x = px + 0.12 * snip * sin(T * 360 * 2)
-g_y = 2.0
-g_z = 0.6
-g_lookx = 0.28 - 0.5 * oops
-g_looky = 0.15 * snip + 0.2 * oops
-g_wide = 1 + 0.6 * oops
-g_open = 1 - 0.9 * max(0, 1 - abs(T - 3.2) / 0.08) - 0.9 * max(0, 1 - abs(T - 3.45) / 0.08)
-g_su = idea
-g_curl = 0.12
-g_alen = 0.8 + 0.25 * pulse(T, 0.2, 0.5, 2.3, 2.6)
-g_bend = 72 - 60 * oops - 50 * idea + 6 * snip * sin(T * 360 * 3) - 20 * pulse(T, 4.6, 5.0, 10.4, 11.6)
-g_sh = 0.12 * snip
-g_hop = 0.35 * abs(sin((T - 5.7) / 0.9 * 180)) * pulse(T, 5.7, 5.75, 6.55, 6.6)
-if T > 7.2 and T < 10.4 {
+g_size = 0.72
+g_legs = 0
+g_sit = 1
+g_x = -1.55
+g_y = TABLE + 0.05
+g_z = 0.1
+let glad = pulse(T, 4.3, 4.4, 5.0, 5.1)
+let stunned = pulse(T, 5.2, 5.3, 10.0, 10.6)
+g_lookx = 0.2 + 0.08 * cos(180 * T) * pulse(T, 7.2, 7.4, 9.6, 9.8)
+g_looky = 0.2 * (1 - landed) - 0.15 * pulse(T, 1.3, 1.5, 2.4, 2.6) + 0.22 * pulse(T, 7.0, 7.2, 8.4, 8.6) + 0.2 * ease(T, 11.5, 11.95)
+g_wide = 1 + 0.6 * pulse(T, 1.45, 1.55, 2.0, 2.3) + 0.45 * pulse(T, 5.2, 5.4, 7.6, 8.0)
+g_open = 1 - 0.55 * pulse(T, 2.2, 2.4, 3.2, 3.4) - 0.45 * pulse(T, 8.4, 8.6, 10.0, 10.4) - 0.5 * max(0, 1 - abs(T - 9.2) / 0.1)
+if (glad > 0.5) or T < 0.5 or T > 11.6 {
   g_happy = 1
 }
+g_sq = 0.05 * sin(T * 360 * 2) * glad - 0.08 * pulse(T, 1.45, 1.55, 1.7, 1.9)
+g_curl = 0.15
+g_alen = 0.85
+g_bend = 45 - 45 * pulse(T, 1.45, 1.55, 3.2, 3.5) + 20 * glad * sin(T * 360 * 2) + 70 * pulse(T, 6.0, 6.8, 10.4, 11.2)
 draw_gene
-// its moustache
-zz = 0.62
-w = 0.1
-stroke {
-  gp(0.05, 2.0)
-  gp(-0.4, 1.75)
-  gp(-0.75, 2.02)
-}
-stroke {
-  gp(-0.05, 2.0)
-  gp(0.4, 1.75)
-  gp(0.75, 2.02)
-}
-// the scissors
+// the spoon
+zz = 0.13
 let tip = g_ant[length(g_ant) - 1]
-let aim = 5 + 40 * oops
-let gap = 9 + 20 * snip * abs(sin(T * 360 * 2.5))
-repeat 2 as i {
-  let a = aim + (2 * i - 1) * gap
-  line2(tip.x, tip.y, tip.x + 0.75 * cos(a), tip.y + 0.75 * sin(a))
-  circleline(tip.x - 0.36 * cos(a), tip.y - 0.36 * sin(a), 0.15)
-  line2(tip.x, tip.y, tip.x - 0.22 * cos(a), tip.y - 0.22 * sin(a))
+let aim = 50 - g_bend
+w = 0.1
+line2(tip.x - 0.25 * cos(aim), tip.y - 0.25 * sin(aim), tip.x + 0.5 * cos(aim), tip.y + 0.5 * sin(aim))
+branch {
+  move (tip.x + 0.68 * cos(aim), tip.y + 0.68 * sin(aim), 0.15)
+  roll aim
+  lay { grow (0.5, 0.32, 0.02) }
 }
 w = 0.13
 zz = 0
