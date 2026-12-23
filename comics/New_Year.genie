@@ -1,15 +1,27 @@
 creature New_Year
 
-// Gene, episode 14: "New year, new me". A silent 12 s comic, driven by `time`, that loops.
-// At midnight Gene becomes a hero and lifts the weights. At one minute past, the willpower is gone.
-// The gene to play with is `willpower`: how much of it the new year brings.
+// A comic about Gene: "New year, new me". Drag the gene `willpower` up: midnight strikes, and Gene
+// becomes a hero and lifts the weights. Drag it back down to see how long that lasts. Nothing
+// moves until you change the gene.
 
-gene willpower = 1 in 0..1.5 // how much willpower midnight brings: 0 is none, 1 makes a hero
+gene willpower = 0 in 0..1.5 // how much willpower Gene has: 0 is none, 1 makes a hero
 
 background {
   fill hsv(312, 0.62, 0.42) // plum
 }
 let paper = hsv(312, 0.62, 0.42)
+
+// 0 → 1 as v goes from a to b
+function piece(v, a, b) {
+  return clamp((v - a) / (b - a), 0, 1)
+}
+
+// how far the story has got, in seconds of the comic's video: the gene decides
+let T = 1.0 +
+  1.1 * piece(willpower, 0, 0.1) +
+  1.0 * piece(willpower, 0.1, 0.5) +
+  0.9 * piece(willpower, 0.5, 0.9) +
+  0.1 * piece(willpower, 0.9, 1.5)
 
 // ===== Gene kit: shared by every episode =====
 // Gene is drawn as white lines. Set Gene's pose in the g_ globals, call `draw_gene`, and reset with
@@ -179,9 +191,9 @@ part draw_gene {
   alen = mix(alen, 3.1, g_sd)
   stem = mix(stem, 0, g_sd)
   curl = mix(curl, 110, g_sd)
-  bend = mix(bend, 125, g_sd) + 10 * g_sd * sin(time * 360 * 0.6)
-  stem = stem - 70 * g_drag + 35 * g_spring * sin(time * 360 * 2.2) + 12 * g_su * sin(time * 360 * 9)
-  alen = alen * (1 + 0.12 * g_spring * cos(time * 360 * 2.2)) * g_alen
+  bend = mix(bend, 125, g_sd) + 10 * g_sd * sin(T * 360 * 0.6)
+  stem = stem - 70 * g_drag + 35 * g_spring * sin(T * 360 * 2.2) + 12 * g_su * sin(T * 360 * 9)
+  alen = alen * (1 + 0.12 * g_spring * cos(T * 360 * 2.2)) * g_alen
   curl = curl * g_curl
   bend = bend + g_bend
 
@@ -227,7 +239,7 @@ part draw_gene {
       // angry: a tight spring of four loops, shaking
       let r = 0.24 * min(1, q * 5)
       let th = q * 4 * 360
-      let ax = r * sin(th) + 0.07 * sin(time * 360 * 13) * q
+      let ax = r * sin(th) + 0.07 * sin(T * 360 * 13) * q
       let ay = mix(bodyy + ry, 0.83, m) + q * 1.9 + r * (1 - cos(th))
       let fx = mix(x, ax, g_ag)
       let fy = mix(y, ay, g_ag)
@@ -321,8 +333,7 @@ part gene_speed(vx) {
 }
 // ===== end of the Gene kit =====
 
-let T = time % 12
-let will = mix(0, willpower, pulse(T, 2.0, 3.0, 6.0, 6.5))
+let will = willpower
 let hero = clamp(will, 0, 1.5)
 
 floorline(0.15)

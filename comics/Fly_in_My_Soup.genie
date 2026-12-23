@@ -1,15 +1,29 @@
 creature Fly_in_My_Soup
 
-// Gene, episode 12: "Waiter, there's a fly in my soup". A silent 12 s comic, driven by `time`, that
-// loops. A fly lands in Gene's soup, so Gene grows a frog to eat it. The frog eats the fly, drinks
-// all the soup too, and burps the fly back out. The gene to play with is `frog`: how big a frog.
+// A comic about Gene: "Waiter, there's a fly in my soup". Drag the gene `frog` up: a frog grows in the
+// soup and eats the fly. Drag it further, and see what else a big frog does. Nothing moves until
+// you change the gene.
 
-gene frog = 1 in 0..1.5 // how big a frog Gene puts in the soup: 0 is no frog
+gene frog = 0 in 0..1.5 // how big the frog in the soup is: at 0.8 it has eaten the fly, and bigger frogs want more
 
 background {
   fill hsv(172, 0.75, 0.5) // turquoise
 }
 let paper = hsv(172, 0.75, 0.5)
+
+// 0 → 1 as v goes from a to b
+function piece(v, a, b) {
+  return clamp((v - a) / (b - a), 0, 1)
+}
+
+// how far the story has got, in seconds of the comic's video: the gene decides
+let T = 1.9 +
+  1.75 * piece(frog, 0, 0.6) +
+  0.75 * piece(frog, 0.6, 0.8) +
+  0.5 * piece(frog, 0.8, 0.9) +
+  1.4 * piece(frog, 0.9, 1.15) +
+  0.4 * piece(frog, 1.15, 1.3) +
+  1.3 * piece(frog, 1.3, 1.5)
 
 // ===== Gene kit: shared by every episode =====
 // Gene is drawn as white lines. Set Gene's pose in the g_ globals, call `draw_gene`, and reset with
@@ -179,9 +193,9 @@ part draw_gene {
   alen = mix(alen, 3.1, g_sd)
   stem = mix(stem, 0, g_sd)
   curl = mix(curl, 110, g_sd)
-  bend = mix(bend, 125, g_sd) + 10 * g_sd * sin(time * 360 * 0.6)
-  stem = stem - 70 * g_drag + 35 * g_spring * sin(time * 360 * 2.2) + 12 * g_su * sin(time * 360 * 9)
-  alen = alen * (1 + 0.12 * g_spring * cos(time * 360 * 2.2)) * g_alen
+  bend = mix(bend, 125, g_sd) + 10 * g_sd * sin(T * 360 * 0.6)
+  stem = stem - 70 * g_drag + 35 * g_spring * sin(T * 360 * 2.2) + 12 * g_su * sin(T * 360 * 9)
+  alen = alen * (1 + 0.12 * g_spring * cos(T * 360 * 2.2)) * g_alen
   curl = curl * g_curl
   bend = bend + g_bend
 
@@ -227,7 +241,7 @@ part draw_gene {
       // angry: a tight spring of four loops, shaking
       let r = 0.24 * min(1, q * 5)
       let th = q * 4 * 360
-      let ax = r * sin(th) + 0.07 * sin(time * 360 * 13) * q
+      let ax = r * sin(th) + 0.07 * sin(T * 360 * 13) * q
       let ay = mix(bodyy + ry, 0.83, m) + q * 1.9 + r * (1 - cos(th))
       let fx = mix(x, ax, g_ag)
       let fy = mix(y, ay, g_ag)
@@ -321,10 +335,9 @@ part gene_speed(vx) {
 }
 // ===== end of the Gene kit =====
 
-let T = time % 12
 
 // the frog grows, and is gone again once it has hopped off
-let frog_now = mix(0, frog, pulse(T, 2.4, 3.2, 10.7, 10.75))
+let frog_now = frog
 let works = 0 // is the frog big enough to do anything?
 if frog > 0.2 {
   works = 1

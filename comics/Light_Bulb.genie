@@ -1,18 +1,38 @@
 creature Light_Bulb
 
-// Gene, episode 13: "How many Genes does it take to change a light bulb?". A silent 12 s comic,
-// driven by `time`, that loops. One: Gene holds the bulb still, and screws the whole room round it,
-// with the cat in it. The gene to play with is `room_turn`: how far Gene turns the room.
+// A comic about Gene: "How many Genes does it take to change a light bulb?". One: Gene holds the bulb
+// still. Drag the gene `room_turn` up to screw the whole room round it, with the cat in it. After
+// two whole turns the light comes on. Nothing moves until you change the gene.
 
-gene room_turn = 720 in 0..1440 // how far Gene turns the room, in degrees: 360 is once round
+gene room_turn = 0 in 0..720 // how far the room is turned, in degrees: 720 is twice round, and the light comes on
 
 background {
-  // dark blue, and mustard while the light is on (5.1 s to 10.6 s, with a flicker at the end)
-  fill mix(hsv(232, 0.62, 0.24), hsv(44, 0.86, 0.74), clamp((time % 12 - 5.1) * 12, 0, 1) * clamp((10.6 - time % 12) * 30, 0, 1) * (1 - 0.7 * clamp(1 - abs(time % 12 - 10.15) * 14, 0, 1)))
+  fill hsv(232, 0.62, 0.24) // dark blue
 }
-let T = time % 12
-let lit = clamp((T - 5.1) * 12, 0, 1) * clamp((10.6 - T) * 30, 0, 1) * (1 - 0.7 * clamp(1 - abs(T - 10.15) * 14, 0, 1))
+let lit = 0 // is the light on?
+if room_turn >= 700 {
+  lit = 1
+}
 let paper = mix(hsv(232, 0.62, 0.24), hsv(44, 0.86, 0.74), lit)
+
+// the light on the wall behind: mustard
+if lit > 0 {
+  branch {
+    move (0, 4, -3)
+    colour paper
+    lay { grow (90, 90, 0.01) }
+  }
+}
+
+// 0 → 1 as v goes from a to b
+function piece(v, a, b) {
+  return clamp((v - a) / (b - a), 0, 1)
+}
+
+// how far the story has got, in seconds of the comic's video: the gene decides
+let T = 1.45 +
+  3.55 * piece(room_turn, 0, 690) +
+  1.2 * piece(room_turn, 690, 720)
 
 // ===== Gene kit: shared by every episode =====
 // Gene is drawn as white lines. Set Gene's pose in the g_ globals, call `draw_gene`, and reset with
@@ -182,9 +202,9 @@ part draw_gene {
   alen = mix(alen, 3.1, g_sd)
   stem = mix(stem, 0, g_sd)
   curl = mix(curl, 110, g_sd)
-  bend = mix(bend, 125, g_sd) + 10 * g_sd * sin(time * 360 * 0.6)
-  stem = stem - 70 * g_drag + 35 * g_spring * sin(time * 360 * 2.2) + 12 * g_su * sin(time * 360 * 9)
-  alen = alen * (1 + 0.12 * g_spring * cos(time * 360 * 2.2)) * g_alen
+  bend = mix(bend, 125, g_sd) + 10 * g_sd * sin(T * 360 * 0.6)
+  stem = stem - 70 * g_drag + 35 * g_spring * sin(T * 360 * 2.2) + 12 * g_su * sin(T * 360 * 9)
+  alen = alen * (1 + 0.12 * g_spring * cos(T * 360 * 2.2)) * g_alen
   curl = curl * g_curl
   bend = bend + g_bend
 
@@ -230,7 +250,7 @@ part draw_gene {
       // angry: a tight spring of four loops, shaking
       let r = 0.24 * min(1, q * 5)
       let th = q * 4 * 360
-      let ax = r * sin(th) + 0.07 * sin(time * 360 * 13) * q
+      let ax = r * sin(th) + 0.07 * sin(T * 360 * 13) * q
       let ay = mix(bodyy + ry, 0.83, m) + q * 1.9 + r * (1 - cos(th))
       let fx = mix(x, ax, g_ag)
       let fy = mix(y, ay, g_ag)
@@ -325,7 +345,7 @@ part gene_speed(vx) {
 // ===== end of the Gene kit =====
 
 // the room's turn; it goes back in the dark, when the bulb has popped
-let turn_now = mix(0, room_turn, pulse(T, 1.6, 5.0, 11.0, 11.02))
+let turn_now = room_turn
 
 // The room is a box that turns round its middle, where the lamp hangs, like a carousel: things swing
 // to the front, across, and round the back. Near things are bigger, as in a real room.

@@ -1,16 +1,27 @@
 creature Cross_the_Road
 
-// Gene, episode 11: "Why did Gene cross the road?". A silent 12 s comic, driven by `time`, that
-// loops. Gene and a chicken wait at a huge, busy road. Gene shrinks the road to a crack and steps
-// over it. The chicken sets off too, and the road springs back. The gene to play with is
-// `road_width`: it's what Gene sets the road to.
+// A comic about Gene: "Why did Gene cross the road?". Drag the gene `road_width` down to 0.01: Gene
+// squeezes the road to a crack and steps over it, and the chicken sets off too. Drag it back up,
+// and they're on the wrong side of a busy road again. Nothing moves until you change the gene.
 
-gene road_width = 0.01 in 0..1.2 // how wide Gene makes the road: 0.01 is a crack, 0 is no road at all, 1 leaves it as it was
+gene road_width = 1 in 0..1.2 // how wide the road is: 0.01 is a crack that Gene can step over, 0 is no road at all
 
 background {
   fill hsv(352, 0.7, 0.72) // crimson
 }
 let paper = hsv(352, 0.7, 0.72)
+
+// 0 → 1 as v goes from a to b
+function piece(v, a, b) {
+  return clamp((v - a) / (b - a), 0, 1)
+}
+
+// how far the story has got, in seconds of the comic's video: the gene decides
+let T = 1.5 +
+  1.1 * piece(road_width, 1, 0.95) +
+  1.3 * piece(road_width, 0.95, 0.25) +
+  1.05 * piece(road_width, 0.25, 0.05) +
+  1.0 * piece(road_width, 0.05, 0.01)
 
 // ===== Gene kit: shared by every episode =====
 // Gene is drawn as white lines. Set Gene's pose in the g_ globals, call `draw_gene`, and reset with
@@ -180,9 +191,9 @@ part draw_gene {
   alen = mix(alen, 3.1, g_sd)
   stem = mix(stem, 0, g_sd)
   curl = mix(curl, 110, g_sd)
-  bend = mix(bend, 125, g_sd) + 10 * g_sd * sin(time * 360 * 0.6)
-  stem = stem - 70 * g_drag + 35 * g_spring * sin(time * 360 * 2.2) + 12 * g_su * sin(time * 360 * 9)
-  alen = alen * (1 + 0.12 * g_spring * cos(time * 360 * 2.2)) * g_alen
+  bend = mix(bend, 125, g_sd) + 10 * g_sd * sin(T * 360 * 0.6)
+  stem = stem - 70 * g_drag + 35 * g_spring * sin(T * 360 * 2.2) + 12 * g_su * sin(T * 360 * 9)
+  alen = alen * (1 + 0.12 * g_spring * cos(T * 360 * 2.2)) * g_alen
   curl = curl * g_curl
   bend = bend + g_bend
 
@@ -228,7 +239,7 @@ part draw_gene {
       // angry: a tight spring of four loops, shaking
       let r = 0.24 * min(1, q * 5)
       let th = q * 4 * 360
-      let ax = r * sin(th) + 0.07 * sin(time * 360 * 13) * q
+      let ax = r * sin(th) + 0.07 * sin(T * 360 * 13) * q
       let ay = mix(bodyy + ry, 0.83, m) + q * 1.9 + r * (1 - cos(th))
       let fx = mix(x, ax, g_ag)
       let fy = mix(y, ay, g_ag)
@@ -322,11 +333,10 @@ part gene_speed(vx) {
 }
 // ===== end of the Gene kit =====
 
-let T = time % 12
 
 // ---------- the road ----------
 // 1 is the full road; Gene changes it to road_width, and later it springs back
-let road = mix(1, road_width, pulse(T, 2.6, 3.8, 6.1, 6.4))
+let road = road_width
 let near = 1.2 // the kerb on this side
 let there = clamp(road / 0.01, 0, 1) // 0 when there's no road
 let far = near + 0.2 * there + 4.5 * road // the kerb on the other side
