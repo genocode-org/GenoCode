@@ -140,7 +140,10 @@ breed off
 Keeps another set of gene values alongside the creature's own.
 
 ```text
-variant Name { gene = value; … }
+variant Name {
+  gene = value
+  …
+}
 ```
 
 | Parameter | Type      | Description                                                                                            |
@@ -153,7 +156,7 @@ variant Name { gene = value; … }
 
 **Remarks**
 
-- Each setting is on its own line, or separated by `;`. A gene can be set at most once in a variant.
+- Each setting is on its own line. A gene can be set at most once in a variant.
 - A variant only lists the genes it changes. Every other gene keeps the value on its own `gene`
   line, and follows that line if you change it later. In the example below, `Wide` doesn't mention
   `stem`, so its stem is 2, like the creature's own.
@@ -179,7 +182,10 @@ lay { grow (0.6, 0.6, stem) } // the stem
 forward stem / 2
 lay { grow (cap, cap, 0.7) } // the cap
 
-variant Tall { stem = 3.5; cap = 1 }
+variant Tall {
+  stem = 3.5
+  cap = 1
+}
 
 variant Wide {
   cap = 2.6

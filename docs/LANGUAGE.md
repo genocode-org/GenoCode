@@ -492,7 +492,10 @@ forward stem / 2
 colour skin
 lay { grow (cap, cap, 0.7) } // the cap
 
-variant Tall { stem = 3.5; cap = 1 }
+variant Tall {
+  stem = 3.5
+  cap = 1
+}
 
 variant Toadstool {
   cap = 2.6
@@ -502,8 +505,8 @@ variant Toadstool {
 
 ![Seen from the front, three mushrooms on patches of grass: the creature itself (a brown cap on a white stem), Tall (a longer stem and a smaller cap) and Toadstool (a wide bright red cap)](images/variants.png)
 
-- `variant Name { … }` sets genes by their **full names** ([6.3](#63-full-names)), one per line
-  (or separated by `;`): `petals = 9`, `whorl.petals = 9`, `background.hue = 200`, `seed = 42`.
+- `variant Name { … }` sets genes by their **full names** ([6.3](#63-full-names)), one per line:
+  `petals = 9`, `whorl.petals = 9`, `background.hue = 200`, `seed = 42`.
   A variant only lists the genes it changes. Every other gene keeps the value on its own `gene`
   line, and follows that line if it's changed later.
 - Variants can only be at the top level of a creature file. Their names must be different from one

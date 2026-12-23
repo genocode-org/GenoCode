@@ -52,7 +52,9 @@ background {
   fill pattern(Ripples, 200, 3)
 }
 
-variant Many { Ripples.rings = 18 }
+variant Many {
+  Ripples.rings = 18
+}
 `;
 
 const canvas = (size = 32) => new Canvas(size);
@@ -135,7 +137,7 @@ describe("pattern blocks in creatures", () => {
     if ("error" in result) throw new Error(result.error);
     expect(result.warning).toMatch(/Ripples\.rings/);
     const renamed = applyEdits(SHELL, result.edits);
-    expect(renamed).toContain("variant Many { Waves.rings = 18 }");
+    expect(renamed).toContain("variant Many {\n  Waves.rings = 18\n}");
     expect(renamed).not.toContain("Ripples");
     expect(check(renamed).diagnostics).toEqual([]);
   });

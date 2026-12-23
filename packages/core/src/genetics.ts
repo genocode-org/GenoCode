@@ -483,8 +483,9 @@ export function addVariant(
 /**
  * The edits that write gene values into a variant (section 6.6), in order, without laying anything
  * else out. A gene the variant already sets gets its new value; one it doesn't gets a line of its
- * own, unless the value is the gene's own. Each gene in `unset` loses its line, so the variant
- * goes back to the gene's own value.
+ * own, unless the value is the gene's own. That opens up a variant written on one line, so each of
+ * its genes has a line. Each gene in `unset` loses its line, so the variant goes back to the gene's
+ * own value.
  */
 export function variantEdits(
   program: CheckResult,
@@ -546,12 +547,26 @@ export function variantEdits(
       const at = lineStart(close);
       edits.push({ start: at, end: at, text: added.map(line).join("") });
     }
-  } else if (kept.length === 0) {
-    // On one line, and nothing left of it but what's added.
-    if (removed.size > 0 || added.length > 0) {
-      const all = added.map(([name, value]) => `${name} = ${value}`).join("; ");
-      edits.push({ start: body.span.start, end: body.span.end, text: all ? `{ ${all} }` : "{}" });
+  } else if (added.length > 0) {
+    // On one line: it's opened up, so every gene has a line of its own.
+    const outer = /^\s*/.exec(text.slice(lineStart(found.decl.span.start)))![0];
+    const line = `\n${outer}  `;
+    let at = body.span.start + 1;
+    for (const s of kept) {
+      // A gap that already holds a line break, and maybe a comment, stays as it is.
+      const removes = settings.some(
+        (r) => removed.has(r) && r.span.start >= at && r.span.end <= s.span.start,
+      );
+      if (removes || !text.slice(at, s.span.start).includes("\n")) {
+        edits.push({ start: at, end: s.span.start, text: line });
+      }
+      at = s.span.end;
     }
+    const lines = added.map(([name, value]) => `${line}${name} = ${value}`).join("");
+    edits.push({ start: at, end: close, text: `${lines}\n${outer}` });
+  } else if (kept.length === 0) {
+    // On one line, and nothing left of it.
+    if (removed.size > 0) edits.push({ start: body.span.start, end: body.span.end, text: "{}" });
   } else {
     // On one line, separated by `;`: each removed setting goes with the `;` before it, or with the
     // one after it while nothing before it is kept.
@@ -562,14 +577,6 @@ export function variantEdits(
         edits.push({ start: body.items[i - 1]!.span.end, end: s.span.end, text: "" });
       else edits.push({ start: s.span.start, end: body.items[i + 1]!.span.start, text: "" });
     });
-    const last = kept[kept.length - 1]!;
-    if (added.length > 0) {
-      edits.push({
-        start: last.span.end,
-        end: last.span.end,
-        text: added.map(([name, value]) => `; ${name} = ${value}`).join(""),
-      });
-    }
   }
   return edits.sort((p, q) => p.start - q.start);
 }

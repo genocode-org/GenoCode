@@ -90,7 +90,7 @@ describe("variants", () => {
     const text =
       CREATURE + "variant  Big {size=2;n=6}\nvariant Odd {\n leg.reach = 3 // longer\n  n = 2\n}\n";
     expect(formatText(text).text).toContain(
-      "\nvariant Big { size = 2; n = 6 }\n\nvariant Odd {\n  leg.reach = 3 // longer\n  n = 2\n}\n",
+      "\nvariant Big {\n  size = 2\n  n = 6\n}\n\nvariant Odd {\n  leg.reach = 3 // longer\n  n = 2\n}\n",
     );
   });
 
@@ -126,7 +126,7 @@ describe("variantEdits", () => {
 
   it("adds a line for a gene it doesn't set, unless the value is the gene's own", () => {
     expect(edited("\nvariant V { size = 2 }\n", { "leg.reach": 3, n: 3 })).toBe(
-      "\nvariant V { size = 2; leg.reach = 3 }\n",
+      "\nvariant V {\n  size = 2\n  leg.reach = 3\n}\n",
     );
     expect(
       edited("\nvariant V {\n    size = 2\n}\n", {
@@ -137,8 +137,27 @@ describe("variantEdits", () => {
     expect(edited("\nvariant V {\n  plump  = false\n  n      = 2\n}\n", { size: 2 })).toBe(
       "\nvariant V {\n  plump  = false\n  n      = 2\n  size = 2\n}\n",
     );
-    expect(edited("\nvariant V {}\n", { n: 2 })).toBe("\nvariant V { n = 2 }\n");
+    expect(edited("\nvariant V {}\n", { n: 2 })).toBe("\nvariant V {\n  n = 2\n}\n");
     expect(edited("\nvariant V {\n}\n", { n: 2 })).toBe("\nvariant V {\n  n = 2\n}\n");
+  });
+
+  it("opens up a variant on one line when it adds a gene, changing and removing others", () => {
+    const one = "\nvariant V { size = 2; n = 6; plump = false } // mine\n";
+    expect(edited(one, { n: 4, "leg.reach": 3 })).toBe(
+      "\nvariant V {\n  size = 2\n  n = 4\n  plump = false\n  leg.reach = 3\n} // mine\n",
+    );
+    expect(edited(one, { "leg.reach": 3 }, ["size"])).toBe(
+      "\nvariant V {\n  n = 6\n  plump = false\n  leg.reach = 3\n} // mine\n",
+    );
+    expect(edited(one, { "leg.reach": 3 }, ["n", "plump"])).toBe(
+      "\nvariant V {\n  size = 2\n  leg.reach = 3\n} // mine\n",
+    );
+    expect(edited("\nvariant V { size = 2 }\n", { n: 4 }, ["size"])).toBe(
+      "\nvariant V {\n  n = 4\n}\n",
+    );
+    expect(edited("\nvariant V { size = 2 // big\n  n = 6 }\n", { "leg.reach": 3 })).toBe(
+      "\nvariant V {\n  size = 2 // big\n  n = 6\n  leg.reach = 3\n}\n",
+    );
   });
 
   it("removes the lines of genes to unset", () => {
