@@ -84,8 +84,8 @@ repeat count as i {
   let thickness = thickness_of(i) * squeeze
   let spot = spots[i]
   branch {
-    yaw atan2(spot.x, spot.z)
-    pitch -asin(spot.y)
+    turn left atan2(spot.x, spot.z)
+    turn up asin(spot.y)
     hole(thickness)
     tentacle((1 - spot.y) / 2, shortest + (count - 1 - i) * round(extra), thickness, frac(life * lives + birth), timing, phase)
   }
@@ -205,8 +205,8 @@ part tentacle(out, segments, thickness, own_age, timing, phase) {
     let swing = sway_waves * along - writhes * own_age + phase
     let bendy = mix(0.5, 1.5, along)
     let coiling = coil * mix(0.4, 1, out) * along * along * (0.4 + youth + oldness)
-    pitch (curl * out + nod * writhing * bendy * wave(swing + 0.25) + coiling) * showing
-    yaw sway * mix(0.3, 1, out) * writhing * bendy * wave(swing) * showing
+    turn down (curl * out + nod * writhing * bendy * wave(swing + 0.25) + coiling) * showing
+    turn left sway * mix(0.3, 1, out) * writhing * bendy * wave(swing) * showing
     grow taper
   }
   // The tip comes out of the base first, growing to full size as the first segment appears.
@@ -226,12 +226,22 @@ dance {
 }
 
 // The rest of the life, a sixth of the way round at a time.
-variant member_2 { age = (0.5, 0.866, 0) }
+variant member_2 {
+  age = (0.5, 0.866, 0)
+}
 
-variant member_3 { age = (-0.5, 0.866, 0) }
+variant member_3 {
+  age = (-0.5, 0.866, 0)
+}
 
-variant member_4 { age = (-1, 0, 0) }
+variant member_4 {
+  age = (-1, 0, 0)
+}
 
-variant member_5 { age = (-0.5, -0.866, 0) }
+variant member_5 {
+  age = (-0.5, -0.866, 0)
+}
 
-variant member_6 { age = (0.5, -0.866, 0) }
+variant member_6 {
+  age = (0.5, -0.866, 0)
+}

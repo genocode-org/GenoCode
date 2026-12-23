@@ -67,7 +67,7 @@ let leaves = spectrum(leaf_1, leaf_2 at leaf_gap_1, leaf_3 at leaf_gap_1 + leaf_
 shape ball
 shine 1
 sharpness 1
-pitch tilt
+turn down tilt
 // Each segment is bigger than the last, so a frond whose segments grow fast ends up many times the
 // size of one whose segments grow slowly. Shrinking the whole frond by how much its segments grow
 // keeps every frond about the same size, so the camera frames them all while it dances.
@@ -79,30 +79,30 @@ grow frond_size / (growth.x * growth.y * growth.z) ^ (segments / 3)
 repeat 51 as k {
   let along = min(k, segments) / segments
   branch {
-    pitch lean
+    turn down lean
     branch {
       branch {
-        pitch leaf_angle
+        turn down leaf_angle
         colour leaves(along)
         lay { grow leaf_shape }
         forward stalk
         colour buds(along)
         lay
       }
-      roll leaf_twist
-      roll leaf_turn
+      roll right leaf_twist
+      roll right leaf_turn
       colour leaves(along)
       lay { grow (1, 1, second_leaf) }
     }
     move (1, 1, offset)
     branch {
-      pitch bud_tilt
+      turn down bud_tilt
       branch {
         colour buds(along)
         lay
-        roll bud_turn
+        roll right bud_turn
         branch {
-          pitch far_angle
+          turn down far_angle
           colour leaves(along)
           lay { grow (1, 1, bud_stretch * far_leaf) }
           forward far_stalk
@@ -118,7 +118,7 @@ repeat 51 as k {
   // How far the next segment has come out from behind this one.
   let out = clamp(segments - k, 0, 1)
   grow (1, 1, 1) + (growth - (1, 1, 1)) * out
-  roll twist * out
+  roll right twist * out
 }
 
 variant member_2 {

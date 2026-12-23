@@ -33,10 +33,10 @@ shine gloss
 sharpness focus
 rings
 forward lift * open
-pitch 90
+turn down 90
 repeat 5 {
   petal
-  yaw 72
+  turn left 72
 }
 
 // Rings of beads round the middle: flat in a disc, or rounded into a ball, as the creature opens.
@@ -65,17 +65,17 @@ part petal {
     texture pattern(marble, 56, 23, split)
     wear marbling
     forward 2.5
-    pitch -36
-    yaw -45
-    roll -30
+    turn up 36
+    turn right 45
+    roll left 30
     shape ball
     repeat 29 as k {
       let swell = bump((k + 1) / 30)
       colour petals(swell)
-      yaw 6
+      turn left 6
       branch {
         forward 0.1
-        pitch 90 * swell * curl
+        turn down 90 * swell * curl
         lay { grow (open, open, open * 6 * (swell + 1)) }
       }
       move (0.4 * open, 0, 0)
@@ -346,4 +346,6 @@ variant member_15 {
   petal_gaps = (0.7855, 0.1621, 0.7832)
 }
 
-variant Marbled { marbling = 1 }
+variant Marbled {
+  marbling = 1
+}

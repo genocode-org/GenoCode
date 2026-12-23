@@ -62,7 +62,7 @@ part chain {
     branch {
       move p
       if role == 6 {
-        pitch 90 * wt
+        turn down 90 * wt
       } else if role >= 4 {
         turn_flipper(role)
       }
@@ -194,12 +194,12 @@ function on_turtle(role, v) {
 part turn_flipper(role) {
   let a = flipper_angle(role)
   if role < 6 {
-    yaw -90 * wt
+    turn right 90 * wt
     a = 180 - a
   } else {
-    yaw 90 * wt
+    turn left 90 * wt
   }
-  pitch -a * wt
+  turn up a * wt
 }
 
 // Which way a flipper or the tail points, in degrees round from the right.
@@ -269,7 +269,7 @@ part rung(k, p, thick) {
   }
   shape tube
   move (p.x, 0, 0)
-  pitch atan2(p.z, p.y) - 90
+  turn up 90 - atan2(p.z, p.y)
   branch {
     colour near
     forward reach / 2
@@ -302,6 +302,15 @@ dance {
   flat on music.mid_hit drops by 0.7 on 16 off 48
 }
 
-variant Turtle { logo = 0; sea_turtle = 1; start = hsv(170, 0.7, 0.95); turn = 120 }
+variant Turtle {
+  logo = 0
+  sea_turtle = 1
+  start = hsv(170, 0.7, 0.95)
+  turn = 120
+}
 
-variant Helix { logo = 0; helix = 1; big = 0.9 }
+variant Helix {
+  logo = 0
+  helix = 1
+  big = 0.9
+}
