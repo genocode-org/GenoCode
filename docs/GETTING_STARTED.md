@@ -191,6 +191,12 @@ watch the code grow, or change it by hand and carry on building.
 - **Move the turtle:** the pad has Forward and Back, Turn left, right, up and down, Roll left
   and right, and Bigger and Smaller. The arrow keys do the same (with Shift, they turn up and
   down, and roll). Pressing a button again makes the same step longer; it doesn't add another.
+- **See where you're going:** the three arrows in the corner are the turtle's own directions, as
+  you see them now: **x** to its side, **y** up and **z** forward, the way its yellow arrow points.
+  They are the x, y and z of `move (x, y, z)` and `grow (x, y, z)`. A full disc points towards you,
+  a hollow one away.
+- **See how big things are:** the floor is made of squares, and the line under the arrows says how
+  many of them `forward 1` crosses. A turtle twice the size goes twice as far.
 - **Reshape a shape:** click it, then drag its handles. **Stretch**, **Turn** and **Slide** in the
   bar choose what the handles do. Only that shape changes: the turtle stays where it is. A shape
   slid off the turtle becomes a side branch, to build on from there.

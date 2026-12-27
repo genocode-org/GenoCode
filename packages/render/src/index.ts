@@ -2,6 +2,7 @@
 // a browser (rasterize), with the same shapes, camera and lights, and the textures and pattern
 // backgrounds made from patterns.
 
+export { squareSize } from "./floor.js";
 export { creatureBounds, shapeGeometry, type Bounds, type Detail } from "./geometry.js";
 export {
   backgroundRamp,

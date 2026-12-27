@@ -56,6 +56,7 @@ import {
 } from "./look.js";
 import { PathOverlay } from "./path.js";
 import { ShapeHandles, type HandleMode } from "./handles.js";
+import { Floor } from "./floor.js";
 import { TurtleMark } from "./turtlemark.js";
 import { strokeRings, type TubeRings } from "./stroke.js";
 import { GpuTubes } from "./tubes.js";
@@ -344,12 +345,14 @@ class CreatureScene {
   readonly path = new PathOverlay();
   /** The turtle, drawn over the creature while one is built by hand. */
   readonly turtle = new TurtleMark();
+  /** The squares under a creature while it's built by hand. */
+  readonly floor = new Floor();
   /** The shapes are drawn faded, so the path shows through them. */
   faded = false;
 
   constructor() {
     this.scene.add(this.creature);
-    this.scene.add(this.path.group, this.turtle.group);
+    this.scene.add(this.path.group, this.turtle.group, this.floor.lines);
     this.scene.add(new AmbientLight(0xffffff, LIGHTS.ambient * LIGHT_SCALE));
     for (const l of [LIGHTS.key, LIGHTS.fill]) {
       const light = new DirectionalLight(0xffffff, l.strength * LIGHT_SCALE);
@@ -682,6 +685,7 @@ class CreatureScene {
     this.pool.clear();
     this.path.dispose();
     this.turtle.dispose();
+    this.floor.dispose();
     const background = this.scene.background;
     if (background && "dispose" in background) background.dispose();
     this.opaque.dispose();
@@ -728,6 +732,8 @@ export class CreatureView {
   /** Called as a handle reshapes the shape it's on, and once more (`done`) when it's let go. */
   onHandle: ((placement: Placement, done: boolean) => void) | undefined;
   private readonly handles: ShapeHandles;
+  /** Called each time the view is drawn, as when the camera has moved. */
+  onDraw: (() => void) | undefined;
   /** Called when a step of the path is clicked. */
   onPathClick: ((step: PathStep) => void) | undefined;
 
@@ -826,6 +832,25 @@ export class CreatureView {
     const { radius } = creatureBounds(this.look.shapes, this.look.focus);
     this.look.turtle.set(turtle, radius > 0 ? radius : 1);
     this.requestFrame();
+  }
+
+  /**
+   * Lays a floor of squares under the creature, or takes it away, and gives how wide a square is.
+   * Call it after `setCreature`.
+   */
+  setFloor(on: boolean): number | undefined {
+    const square = this.look.floor.set(
+      on ? creatureBounds(this.look.shapes, this.look.focus) : undefined,
+    );
+    this.requestFrame();
+    return square;
+  }
+
+  /** A direction as it looks from the camera: how far right, up and towards the viewer it goes. */
+  onScreen(direction: readonly [number, number, number]): [number, number, number] {
+    return new Vector3(...direction)
+      .applyQuaternion(this.camera.quaternion.clone().invert())
+      .toArray();
   }
 
   /** Lights up the steps of the path for which `which` is true; undefined lights none up. */
@@ -1078,6 +1103,7 @@ export class CreatureView {
   private draw(): void {
     this.look.turnLights(this.camera.quaternion.clone().multiply(this.frontTurn.clone().invert()));
     this.renderer.render(this.look.scene, this.camera);
+    this.onDraw?.();
   }
 
   /** The view as it is now, as a PNG picture `scale` times as big as it's shown. */

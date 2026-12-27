@@ -3,9 +3,19 @@
 // handles change is the shape alone, not the turtle.
 
 import type { Placement, TurtleAt } from "@genocode/core";
-import { type Camera, Group, Matrix4, Object3D, Vector3 } from "three";
+import {
+  type BufferGeometry,
+  type Camera,
+  Group,
+  Matrix4,
+  type Mesh,
+  type MeshBasicMaterial,
+  Object3D,
+  Vector3,
+} from "three";
 import type { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { TransformControls } from "three/examples/jsm/controls/TransformControls.js";
+import { AXIS_COLOURS } from "./turtlemark.js";
 
 /** What the handles do: stretch the shape, turn it, or slide it. */
 export type HandleMode = "stretch" | "turn" | "slide";
@@ -14,6 +24,22 @@ const MODES = { stretch: "scale", turn: "rotate", slide: "translate" } as const;
 
 /** The smallest a shape can be squeezed along an axis. */
 const SMALLEST = 0.02;
+
+/** The handles' plain red, green and blue, and what they're drawn in: the turtle's own colours. */
+const RECOLOURED = new Map<number, number>([
+  [0xff0000, AXIS_COLOURS.x],
+  [0x00ff00, AXIS_COLOURS.y],
+  [0x0000ff, AXIS_COLOURS.z],
+]);
+
+function recolour(handles: Object3D): void {
+  handles.traverse((o) => {
+    // The materials are shared by several handles: one that's done isn't in the map any more.
+    const colour = (o as Mesh<BufferGeometry, MeshBasicMaterial>).material?.color;
+    const to = colour && RECOLOURED.get(colour.getHex());
+    if (to !== undefined) colour!.setHex(to);
+  });
+}
 
 export class ShapeHandles {
   /** Add this to the scene. */
@@ -33,6 +59,7 @@ export class ShapeHandles {
     this.controls = new TransformControls(camera, canvas);
     this.controls.setSpace("local");
     this.controls.setSize(0.9);
+    recolour(this.controls);
     this.controls.addEventListener("change", redraw);
     this.controls.addEventListener("objectChange", () => this.onChange?.(this.placement(), false));
     this.controls.addEventListener("dragging-changed", (e) => {

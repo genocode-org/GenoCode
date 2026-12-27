@@ -1,5 +1,5 @@
 // Draws the turtle over a creature, for building one by hand: a yellow arrow along its heading
-// and a short blue stalk along its up axis, at the spot where it would lay the next shape.
+// and a short green stalk along its up axis, at the spot where it would lay the next shape.
 
 import type { TurtleAt } from "@genocode/core";
 import {
@@ -12,8 +12,11 @@ import {
   SphereGeometry,
 } from "three";
 
-const HEADING = 0xffc23d;
-const UP = 0x40cfff;
+/** The turtle's axes: side (x), up (y) and heading (z). Its handles have the same colours. */
+export const AXIS_COLOURS = { x: 0xff6161, y: 0x5fd38a, z: 0xffc23d } as const;
+
+const HEADING = AXIS_COLOURS.z;
+const UP = AXIS_COLOURS.y;
 
 /** The arrow's length as a share of the creature's size. */
 const LENGTH = 0.22;

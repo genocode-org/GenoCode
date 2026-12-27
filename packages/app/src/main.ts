@@ -32,6 +32,7 @@ import {
   type Diagnostic,
   type NewerItem,
   type Pattern,
+  type TurtleAt,
   type Value,
 } from "@genocode/core";
 import { hooks } from "@genocode/blocks";
@@ -58,6 +59,7 @@ import {
 import { BlocksView } from "./blocksview.js";
 import { Breeder } from "./breed.js";
 import { BuildView } from "./buildview.js";
+import { Gizmo } from "./gizmo.js";
 import { RecentSongs, songLabel } from "./recent.js";
 import { SongWordsFinder, type WordsState } from "./songwords.js";
 import { ask, askText, choose, tell, type Choice } from "./dialog.js";
@@ -235,6 +237,27 @@ view.onShapeClick = (shape) => {
 view.onHandle = (placement, done) => {
   if (mode === "build") building.reshape(placement, done);
 };
+/** Which way the turtle's x, y and z go, and how big things are. */
+const gizmo = new Gizmo($("build-gizmo"));
+let turtleShown: TurtleAt | undefined;
+let floorSquare: number | undefined;
+view.onDraw = () => {
+  if (turtleShown)
+    gizmo.show(
+      turtleShown,
+      turtleShown.axes.map((a) => view.onScreen(a)),
+      floorSquare,
+    );
+};
+
+/** Build's turtle on the creature, with the floor and the gizmo; without one, takes them away. */
+function showTurtle(turtle: TurtleAt | undefined): void {
+  view.setTurtle(turtle);
+  turtleShown = turtle;
+  floorSquare = view.setFloor(turtle !== undefined);
+  if (!turtle) gizmo.show(undefined, [], undefined);
+}
+
 /** The next creature shown in Build is fitted in the picture, with the turtle: it just changed. */
 let fitBuild = false;
 /** The creature is on show by itself, to look at (View) or to build (Build). */
@@ -1045,7 +1068,7 @@ function showCurrent(keepView: boolean, panel = true): void {
   cancelAnimationFrame(liveFrame);
   if (!shown) {
     view.setCreature([]);
-    view.setTurtle(building.show(undefined, undefined));
+    showTurtle(building.show(undefined, undefined));
     view.setHandles(undefined, undefined);
     view.setBackground(undefined);
     showProblems(program!, program!.diagnostics);
@@ -1076,7 +1099,7 @@ function showCurrent(keepView: boolean, panel = true): void {
       // Built on only while the code is the creature on show, and has no mistakes in it.
       const ready = c.program === program && program.ok && program.file.kind === "creature";
       const turtle = building.show(ready ? program : undefined, built);
-      view.setTurtle(turtle);
+      showTurtle(turtle);
       const held = building.held;
       view.setHandles(held?.turtle, held?.shape, held?.mode);
       if (fitBuild) view.fitView(turtle?.position);
@@ -1341,7 +1364,7 @@ function setMode(next: Mode): void {
     mode === "build" ? "Steps" : "Blocks";
   fitBuild = mode === "build";
   if (mode !== "build") {
-    view.setTurtle(undefined);
+    showTurtle(undefined);
     view.setHandles(undefined, undefined);
     editor.markLine(undefined);
   }

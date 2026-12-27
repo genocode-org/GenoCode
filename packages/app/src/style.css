@@ -835,6 +835,57 @@ input[type="range"] {
   font-weight: 400;
 }
 
+/* Which way the turtle's x, y and z go, in Build, under the creature's name. The colours are the
+   turtle's and its handles' (AXIS_COLOURS in @genocode/render). */
+.gizmo {
+  --axis-x: #ff6161;
+  --axis-y: #5fd38a;
+  --axis-z: #ffc23d;
+  position: absolute;
+  top: 78px;
+  left: 20px;
+  display: flex;
+  flex-direction: column;
+  color: var(--muted);
+  font-size: 0.82em;
+  pointer-events: none;
+}
+
+.gizmo[hidden] {
+  display: none;
+}
+
+.gizmo svg {
+  width: 96px;
+  height: 96px;
+}
+
+.gizmo line {
+  stroke: var(--axis);
+  stroke-width: 3;
+}
+
+.gizmo circle {
+  fill: var(--axis);
+  stroke: var(--axis);
+  stroke-width: 2;
+}
+
+.gizmo .away circle {
+  fill: #121527;
+}
+
+.gizmo text {
+  fill: #121527;
+  font-size: 13px;
+  font-weight: 700;
+  text-anchor: middle;
+}
+
+.gizmo .away text {
+  fill: var(--axis);
+}
+
 /* Turning the camera, and full screen, in the stage's top right corner. */
 .corner {
   position: absolute;
@@ -1028,6 +1079,7 @@ input[type="range"] {
 }
 
 .stage.recording .stage-title,
+.stage.recording .gizmo,
 .stage.recording .corner {
   display: none;
 }
@@ -2209,6 +2261,16 @@ select.gene-control {
   .corner {
     top: 6px;
     right: 10px;
+  }
+
+  .gizmo {
+    top: 44px;
+    left: 16px;
+  }
+
+  .gizmo svg {
+    width: 72px;
+    height: 72px;
   }
 
   .ibtn,

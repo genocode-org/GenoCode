@@ -1,6 +1,7 @@
 import { build, buildBackground, check, SHAPES, type LaidShape } from "@genocode/core";
 import { Box3 } from "three";
 import { describe, expect, it } from "vitest";
+import { Floor, squareSize } from "./floor.js";
 import { creatureBounds, shapeGeometry } from "./geometry.js";
 import { backgroundRamp, DEFAULT_BACKGROUND, frameCamera } from "./look.js";
 import { rasterize } from "./software.js";
@@ -402,5 +403,25 @@ describe("textures in the software renderer", () => {
       if (new Set(row).size > 1) mixedRows++;
     }
     expect(mixedRows).toBeGreaterThan(5);
+  });
+});
+
+describe("the floor in Build", () => {
+  it("has squares 1 wide for most creatures, and others for very big and small ones", () => {
+    expect([0.87, 1, 3, 10].map(squareSize)).toEqual([1, 1, 1, 1]);
+    expect([11, 45, 90, 900].map(squareSize)).toEqual([2, 5, 10, 100]);
+    expect([0.4, 0.2, 0.06].map(squareSize)).toEqual([0.5, 0.2, 0.1]);
+  });
+
+  it("lies under the creature, on whole squares", () => {
+    const floor = new Floor();
+    expect(floor.set(creatureBounds(shapes("lay { grow 3 }")))).toBe(1);
+    const box = new Box3().setFromBufferAttribute(
+      floor.lines.geometry.getAttribute("position") as never,
+    );
+    expect([box.min.y, box.max.y]).toEqual([-2, -2]);
+    expect(box.max.x).toBeGreaterThan(1.5);
+    floor.set(undefined);
+    expect(floor.lines.visible).toBe(false);
   });
 });
