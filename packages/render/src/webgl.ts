@@ -723,6 +723,11 @@ export class CreatureView {
    * the camera themselves or `fitView` does; `resetView` and `viewFrom` start following again.
    */
   private following = true;
+  /**
+   * How near and far the camera saw when the creature was last framed, and how far away it stood.
+   * `draw` moves both with the camera, so nothing is cut off however far or near it goes.
+   */
+  private sight = { near: 0.1, far: 1000, distance: 1 };
   /** Where the pointer went down, to tell a click from a drag of the camera. */
   private downAt: { x: number; y: number } | undefined;
   /** Called when the pointer moves onto a step of the path, or off the path (undefined). */
@@ -800,6 +805,7 @@ export class CreatureView {
     this.frontTurn.copy(this.camera.quaternion);
     const placement = this.look.frame(this.camera, aspect, undefined, this.around());
     this.controls.target.set(...placement.target);
+    this.see(placement);
     this.controls.update();
   }
 
@@ -1011,6 +1017,7 @@ export class CreatureView {
     this.frontTurn.copy(this.camera.quaternion);
     const placement = this.look.frame(this.camera, aspect, side, shown, this.upright);
     this.controls.target.set(...placement.target);
+    this.see(placement);
     this.controls.minDistance = 0;
     this.controls.maxDistance =
       new Vector3(...placement.position).distanceTo(this.controls.target) * 8;
@@ -1036,9 +1043,7 @@ export class CreatureView {
     this.following = false;
     this.controls.target.copy(centre);
     this.camera.position.copy(centre).addScaledVector(back.normalize(), distance);
-    this.camera.near = placement.near;
-    this.camera.far = placement.far;
-    this.camera.updateProjectionMatrix();
+    this.see(placement);
     this.controls.minDistance = 0;
     this.controls.maxDistance = distance * 8;
     this.controls.update();
@@ -1100,7 +1105,21 @@ export class CreatureView {
     });
   }
 
+  /** Notes how near and far a camera placed this way sees, with room to spare. */
+  private see(placement: CameraPlacement): void {
+    const distance = new Vector3(...placement.position).distanceTo(
+      new Vector3(...placement.target),
+    );
+    this.sight = { near: placement.near / 4, far: placement.far * 4, distance };
+  }
+
   private draw(): void {
+    // Zoomed out it sees further, and zoomed in it sees nearer things.
+    const distance = this.camera.position.distanceTo(this.controls.target);
+    this.camera.near =
+      this.sight.near * Math.min(1, Math.max(1e-3, distance / this.sight.distance));
+    this.camera.far = this.sight.far + distance;
+    this.camera.updateProjectionMatrix();
     this.look.turnLights(this.camera.quaternion.clone().multiply(this.frontTurn.clone().invert()));
     this.renderer.render(this.look.scene, this.camera);
     this.onDraw?.();
