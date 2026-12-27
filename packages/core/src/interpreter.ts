@@ -169,7 +169,10 @@ export interface LaidShape {
   mirrored: boolean;
   /** A stroke's points, in the order they were laid: at least two. */
   points?: StrokePoint[];
-  /** The `lay` (or `stroke`) statement that laid it: only when built with `trace`. */
+  /**
+   * The `lay` (or `stroke`) statement that laid it, or the creature's call of a kit's part, for a
+   * shape a kit laid: only when built with `trace`.
+   */
   span?: Span;
 }
 
@@ -584,6 +587,8 @@ class Run {
   private prefix = "";
   /** In a kit from another file: the call in the creature that led there, for the path view. */
   private away: Span | undefined;
+  /** In any kit, one in the creature's own file too: the creature's call that led there. */
+  private kitCall: Span | undefined;
   /** The value written for each gene of the creature, its kits' included, by full name. */
   private readonly written = new Map<string, Value>();
   /** Each kit the build has gone into, by the kit and the prefix it's used under. */
@@ -783,7 +788,8 @@ class Run {
 
   /** Notes where the turtle stands after a statement, the first time the statement runs. */
   private reached(s: Stmt): void {
-    if (this.shapeMode > 0 || this.turtles.has(s.span.start)) return;
+    // A kit's statements aren't the creature's: only the call that uses the kit is.
+    if (this.kitCall || this.shapeMode > 0 || this.turtles.has(s.span.start)) return;
     if (this.turtles.size >= this.limits.shapes) return;
     const t = cloneFrame(this.state.turtle);
     this.turtles.set(s.span.start, {
@@ -1409,7 +1415,7 @@ class Run {
       texture: st.texture,
       wear: st.wear,
       mirrored: st.turtle.mirrored !== st.shapeFrame.mirrored,
-      ...(this.options.trace ? { span } : {}),
+      ...(this.options.trace ? { span: this.kitCall ?? span } : {}),
     });
   }
 
@@ -1473,6 +1479,7 @@ class Run {
       genesByOwner: this.genesByOwner,
       prefix: this.prefix,
       away: this.away,
+      kitCall: this.kitCall,
     };
     // A kit from another file: its code's places mean nothing in this one.
     const elsewhere = unit.program.text !== this.program.text;
@@ -1481,6 +1488,7 @@ class Run {
     this.genesByOwner = unit.genesByOwner;
     this.prefix = unit.prefix;
     if (unit.program.text !== this.root.text) this.away ??= span;
+    this.kitCall ??= span;
     try {
       return f();
     } catch (e) {

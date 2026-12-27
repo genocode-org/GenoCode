@@ -131,7 +131,7 @@ const PAD: (readonly [Press, string, string, string] | null)[] = [
     "Roll the turtle over to its left, like a plane banking",
     "M3 12a9 9 0 1 0 3-6.7M3 4v5h5",
   ],
-  ["up", "Tip up", "Tip the turtle's nose up", "M5 18c0-7 5-12 13-12M13 3l5 3-3 5"],
+  ["up", "Turn up", "Turn the turtle's nose up", "M5 18c0-7 5-12 13-12M13 3l5 3-3 5"],
   [
     "roll-right",
     "Roll right",
@@ -152,7 +152,7 @@ const PAD: (readonly [Press, string, string, string] | null)[] = [
     "Make the turtle smaller: its next steps are shorter and its next shapes smaller",
     "M5 12h14",
   ],
-  ["down", "Tip down", "Tip the turtle's nose down", "M5 6c0 7 5 12 13 12M13 21l5-3-3-5"],
+  ["down", "Turn down", "Turn the turtle's nose down", "M5 6c0 7 5 12 13 12M13 21l5-3-3-5"],
   [
     "bigger",
     "Bigger",
@@ -163,7 +163,7 @@ const PAD: (readonly [Press, string, string, string] | null)[] = [
   ["back", "Back", "Walk the turtle backward", "M12 4v15M6 13l6 6 6-6"],
 ];
 
-/** The pad's keys: the arrows, with Shift to tip and roll, and + and - for size. */
+/** The pad's keys: the arrows, with Shift to turn up and down and to roll, and + and - for size. */
 function pressOf(e: KeyboardEvent): Press | undefined {
   switch (e.key) {
     case "ArrowUp":

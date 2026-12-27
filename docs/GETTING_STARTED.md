@@ -188,9 +188,9 @@ watch the code grow, or change it by hand and carry on building.
 - **Lay a shape:** click **Ball**, **Cube**, **Cone**, **Tube**, **Ring** or **Donut** in the bar
   under the creature. Or drag one onto the creature and let go where you want it: it is laid
   there, in a side branch.
-- **Move the turtle:** the pad has Forward and Back, Turn left and right, Tip up and down, Roll,
-  and Bigger and Smaller. The arrow keys do the same (with Shift, they tip and roll). Pressing a
-  button again makes the same step longer; it doesn't add another.
+- **Move the turtle:** the pad has Forward and Back, Turn left, right, up and down, Roll left
+  and right, and Bigger and Smaller. The arrow keys do the same (with Shift, they turn up and
+  down, and roll). Pressing a button again makes the same step longer; it doesn't add another.
 - **Reshape a shape:** click it, then drag its handles. **Stretch**, **Turn** and **Slide** in the
   bar choose what the handles do. Only that shape changes: the turtle stays where it is. A shape
   slid off the turtle becomes a side branch, to build on from there.
@@ -212,7 +212,7 @@ This is what Build writes for a body, a head and two ears:
 creature Critter
 
 lay { grow 3 }
-pitch -45
+turn up 45
 forward 2
 colour #ffb347
 lay { grow 1.6 }
@@ -229,7 +229,7 @@ part ear {
 ```
 
 - The first `lay` is a ball stretched to three times its size with the **Stretch** handles.
-- `pitch -45` and `forward 2` are three presses of **Tip up** and four of **Forward**.
+- `turn up 45` and `forward 2` are three presses of **Turn up** and four of **Forward**.
 - `colour #ffb347` is the head's colour, picked under **Chosen step**. It stays for the shapes laid
   after it, here the ears, until one sets its own.
 - `symmetric x` is **Mirror it**, and `part ear` is **Make a part** with the name `ear`.

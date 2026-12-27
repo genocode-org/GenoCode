@@ -2,7 +2,20 @@
 // shape where the turtle stands, steering the turtle, taking a step out. Each change is a small
 // edit to the text, so the code and the editor stay two views of one creature.
 
-import type { Block, CommandName, Expr, GeneDecl, Lay, Material, PartDecl, Stmt } from "./ast.js";
+import {
+  commandWords,
+  turnSign,
+  type Block,
+  type Command,
+  type CommandName,
+  type Expr,
+  type GeneDecl,
+  type Lay,
+  type Material,
+  type PartDecl,
+  type Stmt,
+  type TurnWay,
+} from "./ast.js";
 import { NAMED_COLOURS } from "./colour.js";
 import type { GeneInfo } from "./genes.js";
 import { check, type CheckResult } from "./checker.js";
@@ -31,7 +44,7 @@ export interface Step {
   /** The text the step stands for: the statement, and a `shape` line just above a `lay`. */
   span: Span;
   kind: StepKind;
-  /** In plain words: "Forward", "Tip up", "Ball". */
+  /** In plain words: "Forward", "Turn up", "Ball". */
   label: string;
   /** What goes with it: "2", "50°", "left and right". */
   detail: string;
@@ -94,6 +107,9 @@ const DECLARATIONS: ReadonlySet<Stmt["kind"]> = new Set([
   "Breed",
   "GeneSetting",
   "Pattern",
+  "Shuffle",
+  "Use",
+  "Kit",
   "ErrorStmt",
 ]);
 
@@ -103,6 +119,7 @@ const KEEPS_TURTLE: ReadonlySet<Stmt["kind"]> = new Set([
   "Symmetric",
   "Lay",
   "FocusPoint",
+  "Camera",
   "Print",
 ]);
 
@@ -120,6 +137,48 @@ function plainNumber(e: Expr): number | undefined {
 /** A number as the engine writes it: at most three decimals. */
 export function numberText(n: number): string {
   return String(Math.round(n * 1000) / 1000);
+}
+
+// ---------- turns ----------
+
+/** A turn's words: `turn up`, `roll left`, or `pitch`, `yaw` and `roll`, which have no `way`. */
+type TurnWords = { command: "pitch" | "yaw" | "roll"; way: TurnWay | undefined };
+
+/** The words Build writes for a turn that has none yet, for a number that isn't negative. */
+const NEW_TURNS = {
+  yaw: { command: "yaw", way: "left" },
+  pitch: { command: "pitch", way: "up" },
+  roll: { command: "roll", way: "right" },
+} as const satisfies Record<TurnWords["command"], TurnWords>;
+
+const OPPOSITE: Record<TurnWay, TurnWay> = { up: "down", down: "up", left: "right", right: "left" };
+
+function turnWords(s: Command): TurnWords | undefined {
+  if (s.command !== "pitch" && s.command !== "yaw" && s.command !== "roll") return undefined;
+  return { command: s.command, way: s.way };
+}
+
+const wordsOf = (t: TurnWords): string =>
+  commandWords(t.way ? { command: t.command, way: t.way } : { command: t.command });
+
+const signOf = (t: TurnWords): number =>
+  turnSign(t.way ? { command: t.command, way: t.way } : { command: t.command });
+
+/**
+ * A turn by `n` in these words. With a direction word, a negative number turns into the opposite
+ * word: `turn up -10` is written `turn down 10`.
+ */
+function turnBy(t: TurnWords, n: number): { turn: TurnWords; n: number } {
+  return t.way && n < 0 ? { turn: { ...t, way: OPPOSITE[t.way] }, n: -n } : { turn: t, n };
+}
+
+/**
+ * Which way a turn by `n` goes, in the everyday words: `pitch 30` turns down, and so does
+ * `turn up -30`. Without `n` (a formula), the way it goes when the formula isn't negative.
+ */
+function everyday(t: TurnWords, n = 1): string {
+  const own = NEW_TURNS[t.command];
+  return wordsOf(turnBy(own, (n < 0 ? -1 : 1) * signOf(t) * signOf(own)).turn);
 }
 
 // ---------- the list ----------
@@ -204,13 +263,8 @@ function stepOf(s: Stmt, text: string, tracking: Tracking): Step {
         case "pitch":
         case "yaw":
         case "roll": {
-          const words = {
-            pitch: ["Tip down", "Tip up", "Tip"],
-            yaw: ["Turn left", "Turn right", "Turn"],
-            roll: ["Roll right", "Roll left", "Roll"],
-          }[s.command];
-          if (n === undefined) return step("turn", words[2]!, written(s.value));
-          return numbered(step("turn", words[n < 0 ? 1 : 0]!, `${amount}°`));
+          const words = capital(everyday(turnWords(s)!, n));
+          return numbered(step("turn", words, n === undefined ? amount : `${amount}°`));
         }
         case "grow":
           if (n === undefined) return step("grow", "Stretch", written(s.value));
@@ -245,6 +299,8 @@ function stepOf(s: Stmt, text: string, tracking: Tracking): Step {
     }
     case "FocusPoint":
       return step("look", "Look here", "the camera looks at this spot");
+    case "Camera":
+      return step("look", "Camera", "the camera stands at this spot");
     case "If": {
       const children = [
         ...s.branches.flatMap((b) => inside(b.block, false)),
@@ -362,7 +418,10 @@ function insert(
     if (!first) {
       // Nothing runs yet: the first steps go below the creature's line and its description.
       const last = file.description[file.description.length - 1];
-      let end = text.indexOf("\n", last?.span.end ?? file.nameSpan.end);
+      // Below the kits it uses, too.
+      const uses = file.items.filter((s) => s.kind === "Use");
+      const above = uses.length > 0 ? endOf(uses[uses.length - 1]!) : undefined;
+      let end = text.indexOf("\n", above ?? last?.span.end ?? file.nameSpan.end);
       if (end < 0) end = text.length;
       const code = `\n\n${lines.join("\n")}`;
       return { edits: [{ span: { start: end, end }, text: code }], at: end + 2 + offsetOf("") };
@@ -534,6 +593,18 @@ function turnOf(press: Press, sizes: PressSizes): Turn {
   }
 }
 
+/** Writes a number into a command, at `span`: a turn's direction word follows its sign. */
+function numberEdit(s: Command, span: Span, value: number): TextEdit {
+  const words = turnWords(s);
+  if (!words) return { span, text: numberText(value) };
+  const { turn, n } = turnBy(words, value);
+  if (turn.way === words.way) return { span, text: numberText(n) };
+  return {
+    span: { start: s.span.start, end: span.end },
+    text: `${wordsOf(turn)} ${numberText(n)}`,
+  };
+}
+
 /**
  * A press on the turtle pad. When the turtle stands at a step of the same kind with a plain
  * number, the press changes that number (and takes the step out when nothing is left of it);
@@ -547,20 +618,27 @@ export function press(
   placing: Placing = "aside",
 ): StepChange | undefined {
   const t = turnOf(what, sizes);
+  const turned = t.command === "pitch" || t.command === "yaw" || t.command === "roll";
   const found = at === undefined ? undefined : find(program.file.items, at);
   const s = found?.items[found.index];
   if (found && s?.kind === "Command") {
     const n = plainNumber(s.value);
     const same = s.command === t.command || (s.command === "back" && t.command === "forward");
     if (same && n !== undefined) {
-      const by = s.command === "back" ? -t.by : t.by;
+      const by = s.command === "back" ? -t.by : t.by * turnSign(s);
       const value = t.times ? n * by : n + by;
       const nothing = Math.abs(value - (t.times ? 1 : 0)) < 1e-6;
       if (nothing) return { edits: [removal(program.text, s.span)], at: before(found) };
-      return { edits: [{ span: s.value.span, text: numberText(value) }], at };
+      return { edits: [numberEdit(s, s.value.span, value)], at };
     }
   }
-  return insert(program, at, [`${t.command} ${numberText(t.by)}`], 0, placing);
+  let line = `${t.command} ${numberText(t.by)}`;
+  if (turned) {
+    const own = NEW_TURNS[t.command as TurnWords["command"]];
+    const { turn, n } = turnBy(own, t.by * signOf(own));
+    line = `${wordsOf(turn)} ${numberText(n)}`;
+  }
+  return insert(program, at, [line], 0, placing);
 }
 
 /** Takes the step at `at` out. `span` is the step's (`Step.span`), which may take in a `shape` line. */
@@ -634,7 +712,7 @@ function plainPlacement(program: CheckResult, at: number): Placement | undefined
       case "yaw":
       case "roll":
         if (n === undefined) return undefined;
-        turn(f, { pitch: 0, yaw: 1, roll: 2 }[s.command] as 0 | 1 | 2, n);
+        turn(f, { pitch: 0, yaw: 1, roll: 2 }[s.command] as 0 | 1 | 2, n * turnSign(s));
         break;
       case "grow":
         if (n !== undefined) grow(f, [n, n, n]);
@@ -854,8 +932,8 @@ interface Slot {
   /** Where it's written, when it is. */
   span: Span | undefined;
   whole?: boolean;
-  /** A turn, in degrees. */
-  angle?: boolean;
+  /** A turn, in degrees: the words it's written with. The value is the number after them. */
+  turn?: TurnWords;
 }
 
 /** The number gene a name stands for, if it does. */
@@ -889,12 +967,22 @@ const unwritten = (key: string, label: string, n: number): Slot => ({
 });
 
 const LAY_ORDER = ["move", "yaw", "pitch", "roll", "grow"];
-const TURN_LABELS = { yaw: "Turned left", pitch: "Tipped down", roll: "Rolled right" } as const;
+
+/** "Turned up", "Rolled left": how a laid shape is turned. */
+const turnedLabel = (t: TurnWords): string => capital(everyday(t)).replace(/^(Turn|Roll)/, "$1ed");
+
+/** A slot of a lay with a new number in it. */
+function withNumber(s: Slot, value: number): Slot {
+  if (!s.turn) return { ...s, text: numberText(value) };
+  const { turn, n } = turnBy(s.turn, value);
+  return { ...s, turn, text: numberText(n) };
+}
 
 /**
  * A lay's nine numbers (where the shape sits on the turtle, its turns and its size), when its
  * block is written the way `placeShape` writes it, with numbers and number genes: `lay { move
- * (x, y, z); yaw a; pitch b; roll c; grow k }`, each at most once and in that order.
+ * (x, y, z); turn left a; turn up b; roll right c; grow k }`, each at most once and in that order.
+ * `yaw`, `pitch` and `roll` do as well, and the opposite words.
  */
 function laySlots(program: CheckResult, lay: Lay): Map<string, Slot> | undefined {
   const slots = new Map<string, Slot>();
@@ -907,7 +995,7 @@ function laySlots(program: CheckResult, lay: Lay): Map<string, Slot> | undefined
     put(unwritten(key, label, 0));
   }
   for (const key of ["yaw", "pitch", "roll"] as const) {
-    put({ ...unwritten(key, TURN_LABELS[key], 0), angle: true });
+    put({ ...unwritten(key, turnedLabel(NEW_TURNS[key]), 0), turn: NEW_TURNS[key] });
   }
   for (const [key, label] of [
     ["w", "Wide"],
@@ -934,22 +1022,24 @@ function laySlots(program: CheckResult, lay: Lay): Map<string, Slot> | undefined
       put(slot(program, "h", "High", parts[1]!));
       put(slot(program, "l", "Long", parts[2]!));
     } else {
-      const key = s.command as "yaw" | "pitch" | "roll";
-      put({ ...slot(program, key, TURN_LABELS[key], v), angle: true });
+      const words = turnWords(s)!;
+      put({ ...slot(program, words.command, turnedLabel(words), v), turn: words });
     }
   }
   for (const s of slots.values()) if (s.value === undefined) return undefined;
   return slots;
 }
 
-/** A lay written from its nine numbers' texts, leaving out whatever does nothing. */
-function layCode(texts: ReadonlyMap<string, string>, indent: string): string {
-  const t = (key: string) => texts.get(key)!;
+/** A lay written from its nine numbers, leaving out whatever does nothing. */
+function layCode(slots: ReadonlyMap<string, Slot>, indent: string): string {
+  const t = (key: string) => slots.get(key)!.text;
   const lines: string[] = [];
   if (!["x", "y", "z"].every((k) => t(k) === "0")) {
     lines.push(`move (${t("x")}, ${t("y")}, ${t("z")})`);
   }
-  for (const key of ["yaw", "pitch", "roll"]) if (t(key) !== "0") lines.push(`${key} ${t(key)}`);
+  for (const key of ["yaw", "pitch", "roll"]) {
+    if (t(key) !== "0") lines.push(`${wordsOf(slots.get(key)!.turn!)} ${t(key)}`);
+  }
   if (t("w") === t("h") && t("h") === t("l")) {
     if (t("w") !== "1") lines.push(`grow ${t("w")}`);
   } else lines.push(`grow (${t("w")}, ${t("h")}, ${t("l")})`);
@@ -957,6 +1047,12 @@ function layCode(texts: ReadonlyMap<string, string>, indent: string): string {
   const one = `lay { ${lines.join("; ")} }`;
   if (indent.length + one.length <= 100) return one;
   return `lay {\n${lines.map((l) => `${indent}  ${l}`).join("\n")}\n${indent}}`;
+}
+
+/** A lay's slot for a number that isn't written. */
+function unplaced(key: string): Slot {
+  if (key !== "yaw" && key !== "pitch" && key !== "roll") return unwritten(key, "", 0);
+  return { ...unwritten(key, "", 0), turn: NEW_TURNS[key] };
 }
 
 /** Where `at` is once the edits are made: edits before it move it along. */
@@ -994,7 +1090,10 @@ export function shapePlacement(program: CheckResult, at: number): Placement | un
   if (!lay) return undefined;
   const slots = laySlots(program, lay);
   if (!slots) return plainPlacement(program, at);
-  const n = (key: string) => slots.get(key)!.value!;
+  const n = (key: string) => {
+    const s = slots.get(key)!;
+    return s.value! * (s.turn ? signOf(s.turn) : 1);
+  };
   if (n("w") <= 0 || n("h") <= 0 || n("l") <= 0) return undefined;
   const f = newFrame();
   move(f, [n("x"), n("y"), n("z")]);
@@ -1006,9 +1105,10 @@ export function shapePlacement(program: CheckResult, at: number): Placement | un
 }
 
 /**
- * Writes the `lay` at `at` so its shape is placed this way: `lay { move …; yaw …; pitch …; roll …;
- * grow … }`, leaving out whatever does nothing, down to a plain `lay`. Numbers that are genes stay
- * genes: one that changed gets the new value written into its gene.
+ * Writes the `lay` at `at` so its shape is placed this way: `lay { move …; turn left …; turn up …;
+ * roll right …; grow … }`, leaving out whatever does nothing, down to a plain `lay`. Turns keep the
+ * words they were written with. Numbers that are genes stay genes: one that changed gets the new
+ * value written into its gene.
  */
 export function placeShape(
   program: CheckResult,
@@ -1031,12 +1131,15 @@ export function placeShape(
     ["l", placement.size[2]],
   ]);
   const slots = laySlots(program, lay);
-  const texts = new Map<string, string>();
+  const placed = new Map<string, Slot>();
   const edits: TextEdit[] = [];
-  for (const [key, n] of now) {
-    const was = slots?.get(key);
-    const same = was !== undefined && Math.abs(n - was.value!) <= (was.angle ? 0.05 : 0.0005);
-    texts.set(key, same ? was.text : numberText(n));
+  for (const [key, own] of now) {
+    const was = slots?.get(key) ?? unplaced(key);
+    // The number after the slot's own words: 20 for `turn up 20`, which is a pitch of -20.
+    const n = was.turn ? own * signOf(was.turn) : own;
+    now.set(key, n);
+    const same = slots !== undefined && Math.abs(n - was.value!) <= (was.turn ? 0.05 : 0.0005);
+    placed.set(key, same ? was : withNumber(was, n));
   }
   // A gene that changed keeps its name, and takes the new value, when every number it stands for
   // here changed to the same one. Otherwise the numbers that changed are written out.
@@ -1046,10 +1149,10 @@ export function placeShape(
     const first = now.get(uses[0]!.key)!;
     const together = uses.every((s) => Math.abs(now.get(s.key)! - first) <= 0.0005);
     if (!together || Math.abs(first - uses[0]!.value!) <= 0.0005) continue;
-    for (const s of uses) texts.set(s.key, s.text);
+    for (const s of uses) placed.set(s.key, s);
     edits.push(...geneValueEdits(g!, first));
   }
-  edits.push({ span: lay.span, text: layCode(texts, indentAt(program.text, lay.span.start)) });
+  edits.push({ span: lay.span, text: layCode(placed, indentAt(program.text, lay.span.start)) });
   return { edits, at: shifted(at, edits) };
 }
 
@@ -1081,7 +1184,9 @@ function slotsAt(program: CheckResult, at: number): { s: Stmt; slots: Slot[] } |
   }
   if (s.kind === "PartCall") {
     // The values a part is used with, under the names the part gives them.
-    const params = program.parts.get(s.name)?.params ?? [];
+    const part =
+      program.parts.get(s.name) ?? program.imports.get(s.name)?.program.parts.get(s.name);
+    const params = part?.params ?? [];
     return {
       s,
       slots: s.args.map((a, i) => slot(program, `a${i}`, params[i]?.name ?? `Value ${i + 1}`, a)),
@@ -1096,7 +1201,7 @@ function slotsAt(program: CheckResult, at: number): { s: Stmt; slots: Slot[] } |
     case "pitch":
     case "yaw":
     case "roll":
-      return { s, slots: [{ ...slot(program, "n", "Degrees", v), angle: true }] };
+      return { s, slots: [{ ...slot(program, "n", "Degrees", v), turn: turnWords(s)! }] };
     case "move":
       if (v.kind !== "Vector") return { s, slots: [slot(program, "n", "Move", v)] };
       return {
@@ -1135,20 +1240,26 @@ export function stepValues(program: CheckResult, at: number): StepValue[] {
   }));
 }
 
-/** Writes `text` in place of one of a step's numbers. */
+/** Writes a number, or a gene's name, in place of one of a step's numbers. */
 function writeValue(
   program: CheckResult,
   s: Stmt,
-  key: string,
-  text: string,
-  span: Span | undefined,
+  which: Slot,
+  to: number | string,
 ): TextEdit | undefined {
-  if (s.kind !== "Lay") return span && { span, text };
+  if (s.kind !== "Lay") {
+    if (!which.span) return undefined;
+    if (typeof to === "string") return { span: which.span, text: to };
+    if (s.kind === "Command") return numberEdit(s, which.span, to);
+    return { span: which.span, text: numberText(to) };
+  }
   const all = laySlots(program, s);
   if (!all) return undefined;
-  const texts = new Map([...all].map(([k, v]) => [k, v.text]));
-  for (const k of key === "size" ? ["w", "h", "l"] : [key]) texts.set(k, text);
-  return { span: s.span, text: layCode(texts, indentAt(program.text, s.span.start)) };
+  for (const k of which.key === "size" ? ["w", "h", "l"] : [which.key]) {
+    const was = all.get(k)!;
+    all.set(k, typeof to === "string" ? { ...was, text: to } : withNumber(was, to));
+  }
+  return { span: s.span, text: layCode(all, indentAt(program.text, s.span.start)) };
 }
 
 /** Gives one of a step's numbers a new value. A gene gets the value written into it. */
@@ -1166,7 +1277,7 @@ export function setStepValue(
     const edits = geneValueEdits(which.gene, n);
     return { edits, at: shifted(at, edits) };
   }
-  const edit = writeValue(program, it.s, key, numberText(n), which.span);
+  const edit = writeValue(program, it.s, which, n);
   return edit && { edits: [edit], at };
 }
 
@@ -1178,9 +1289,12 @@ const GENE_NAMES: Record<string, string> = {
   Across: "across",
   Up: "up",
   Along: "along",
-  "Turned left": "turn",
-  "Tipped down": "tip",
-  "Rolled right": "roll_by",
+  "Turned left": "facing",
+  "Turned right": "facing",
+  "Turned up": "tilt",
+  "Turned down": "tilt",
+  "Rolled left": "lean",
+  "Rolled right": "lean",
   Wide: "wide",
   High: "high",
   Long: "long",
@@ -1210,7 +1324,7 @@ export function geneNameFor(program: CheckResult, at: number, key: string): stri
 /** A range to start a new gene with: room either side of the value it has. */
 function rangeFor(which: Slot, v: number): string {
   if (which.whole) return `${Math.max(1, Math.floor(v / 2))}..${Math.max(v * 2, v + 1)} step 1`;
-  if (which.angle) return `${numberText(v - 45)}..${numberText(v + 45)}`;
+  if (which.turn) return `${numberText(v - 45)}..${numberText(v + 45)}`;
   if (v > 0) return `${numberText(v / 2)}..${numberText(v * 2)}`;
   if (v < 0) return `${numberText(v * 2)}..${numberText(v / 2)}`;
   return "-1..1";
@@ -1235,7 +1349,7 @@ export function makeGene(
   if (!it || !which || which.value === undefined || which.gene) {
     return { error: "Only a plain number can be made a gene." };
   }
-  const use = writeValue(program, it.s, key, name, which.span);
+  const use = writeValue(program, it.s, which, name);
   if (!use) return { error: "Only a plain number can be made a gene." };
   const { text, file } = program;
   const line = `gene ${name} = ${numberText(which.value)} in ${rangeFor(which, which.value)}`;
@@ -1285,7 +1399,7 @@ export function dropGene(program: CheckResult, at: number, key: string): StepCha
   const which = it?.slots.find((x) => x.key === key);
   const decl = which?.gene?.decl;
   if (!it || !which?.gene || !decl || which.value === undefined) return undefined;
-  const plain = writeValue(program, it.s, key, numberText(which.value), which.span);
+  const plain = writeValue(program, it.s, which, which.value);
   if (!plain) return undefined;
   const gone = removal(program.text, { start: decl.span.start, end: endOf(decl) });
   // A blank line above and below the gene's line: one of them goes with it.
@@ -1344,8 +1458,8 @@ export function branchSlid(program: CheckResult, at: number): StepChange | undef
   const xyz = ["x", "y", "z"].map((k) => slots.get(k)!);
   if (xyz.every((x) => x.text === "0")) return undefined;
   const { text } = program;
-  const texts = new Map([...slots].map(([k, v]) => [k, v.text]));
-  for (const k of ["x", "y", "z"]) texts.set(k, "0");
+  const turned = new Map(slots);
+  for (const s of xyz) turned.set(s.key, { ...s, text: "0" });
   const indent = indentAt(text, lay.span.start);
 
   // Already slid: the branch holds just its move and this lay.
@@ -1363,14 +1477,14 @@ export function branchSlid(program: CheckResult, at: number): StepChange | undef
       const sum = was.map((n, i) => numberText(n + xyz[i]!.value!));
       const edits: TextEdit[] = [
         { span: first.value.span, text: `(${sum.join(", ")})` },
-        { span: lay.span, text: layCode(texts, indent) },
+        { span: lay.span, text: layCode(turned, indent) },
       ];
       return { edits, at: shifted(at, edits) };
     }
   }
 
   const head = `branch {\n${indent}  move (${xyz.map((x) => x.text).join(", ")})\n${indent}  `;
-  const code = `${head}${layCode(texts, `${indent}  `)}\n${indent}}`;
+  const code = `${head}${layCode(turned, `${indent}  `)}\n${indent}}`;
   return { edits: [{ span: lay.span, text: code }], at: lay.span.start + head.length };
 }
 

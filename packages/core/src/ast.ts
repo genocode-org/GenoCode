@@ -489,7 +489,7 @@ export interface Command extends StmtBase {
 }
 
 /** The words a command is written with: `pitch`, `turn up`, `roll left`. */
-export function commandWords(s: Command): string {
+export function commandWords(s: Pick<Command, "command" | "way">): string {
   if (!s.way) return s.command;
   return `${s.command === "roll" ? "roll" : "turn"} ${s.way}`;
 }
@@ -498,7 +498,7 @@ export function commandWords(s: Command): string {
  * The sign that turns a direction word's angle into the command's own: `turn up 30` is
  * `pitch -30`, `turn right 30` is `yaw -30` and `roll left 30` is `roll -30`.
  */
-export function turnSign(s: Command): number {
+export function turnSign(s: Pick<Command, "command" | "way">): number {
   if (!s.way) return 1;
   return s.command === "roll" ? ROLL_SIGNS[s.way as "left" | "right"] : TURN_SIGNS[s.way];
 }

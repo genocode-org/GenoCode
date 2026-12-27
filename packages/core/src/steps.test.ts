@@ -63,7 +63,7 @@ describe("stepsOf", () => {
     const steps = stepsOf(p);
     expect(steps.main.map((s) => [s.label, s.detail])).toEqual([
       ["Ball", "reshaped"],
-      ["Tip up", "50°"],
+      ["Turn up", "50°"],
       ["Forward", "reach"],
       ["Shape", "cone from here on"],
       ["Mirror", "left and right"],
@@ -150,13 +150,16 @@ describe("press", () => {
     expect(a.line).toBe("lay");
   });
 
-  it("turns, tips, rolls and grows", () => {
+  it("turns, rolls and grows, in the everyday words", () => {
     const text = "creature C\nlay\n";
     const line = (what: Parameters<typeof press>[2]) =>
       after(text, press(check(text), atLine(text, "lay"), what, SIZES)).line;
-    expect(line("up")).toBe("pitch -10");
-    expect(line("left")).toBe("yaw 10");
-    expect(line("roll-left")).toBe("roll -10");
+    expect(line("up")).toBe("turn up 10");
+    expect(line("left")).toBe("turn left 10");
+    expect(line("roll-left")).toBe("roll left 10");
+    expect(line("down")).toBe("turn down 10");
+    expect(line("right")).toBe("turn right 10");
+    expect(line("roll-right")).toBe("roll right 10");
     expect(line("bigger")).toBe("grow 1.25");
     expect(line("smaller")).toBe("grow 0.8");
   });
@@ -565,5 +568,121 @@ describe("dropping a shape away from the turtle", () => {
     const text = "creature C\nlay\n\npart ear {\n  lay\n}\n";
     const a = after(text, usePart(check(text), atLine(text, "lay"), "ear", "aside", [0, 2, 0]));
     expect(a.text).toContain("branch {\n  move (0, 2, 0)\n  ear\n}");
+  });
+});
+
+describe("the everyday turning words", () => {
+  const WAYS = ["turn up", "turn down", "turn left", "turn right", "roll left", "roll right"];
+
+  it("are listed by the way they turn, however they're written", () => {
+    const label = (line: string) => {
+      const s = stepsOf(check(`creature C\ngene a = 5 in 1..9\n${line}\nlay\n`)).main[0]!;
+      return `${s.label} ${s.detail}`;
+    };
+    expect(label("turn up 30")).toBe("Turn up 30°");
+    expect(label("turn up -30")).toBe("Turn down 30°");
+    expect(label("turn up a")).toBe("Turn up a");
+    expect(label("roll left a")).toBe("Roll left a");
+    expect(label("pitch 30")).toBe("Turn down 30°");
+    expect(label("pitch a")).toBe("Turn down a");
+    expect(label("yaw -30")).toBe("Turn right 30°");
+    expect(label("roll -30")).toBe("Roll left 30°");
+  });
+
+  it("grow with a press the same way, and swap for the opposite word past nothing", () => {
+    const pressed = (line: string, what: Parameters<typeof press>[2]) => {
+      const text = `creature C\nlay\n${line}\n`;
+      return after(text, press(check(text), atLine(text, line), what, SIZES)).line;
+    };
+    expect(pressed("turn up 30", "up")).toBe("turn up 40");
+    expect(pressed("turn up 30", "down")).toBe("turn up 20");
+    expect(pressed("turn up 5", "down")).toBe("turn down 5");
+    expect(pressed("turn right 5", "left")).toBe("turn left 5");
+    expect(pressed("roll left 5", "roll-right")).toBe("roll right 5");
+    expect(pressed("turn up 10", "down")).toBe("lay");
+    // Written with `pitch`, it stays that way.
+    expect(pressed("pitch -30", "up")).toBe("pitch -40");
+  });
+
+  it("place a laid shape as the creature shows it, and are written back the same", () => {
+    for (const words of WAYS) {
+      const text = `creature C\nlay { ${words} 30; grow (1, 0.5, 2) }\n`;
+      const p = check(text);
+      const at = atLine(text, "lay");
+      const placed = shapePlacement(p, at)!;
+      const matrix = build(p).shapes[0]!.matrix;
+      for (let axis = 0; axis < 3; axis++) {
+        for (let i = 0; i < 3; i++) {
+          expect(placed.axes[axis]![i]! * placed.size[axis]!).toBeCloseTo(matrix[axis * 4 + i]!);
+        }
+      }
+      expect(after(text, placeShape(p, at, placed)).text).toBe(text);
+    }
+  });
+
+  it("are what a handle writes, and a gene keeps the word it's used with", () => {
+    const plain = "creature C\nlay\n";
+    const turned = shapePlacement(check("creature C\nlay { pitch -20 }\n"), 11)!;
+    expect(after(plain, placeShape(check(plain), 11, turned)).text).toBe(
+      "creature C\nlay { turn up 20 }\n",
+    );
+    const text = "creature C\ngene a = 30 in 0..45\nlay { turn up a }\n";
+    const a = after(text, placeShape(check(text), atLine(text, "lay"), turned));
+    expect(a.text).toBe("creature C\ngene a = 20 in 0..45\nlay { turn up a }\n");
+  });
+
+  it("follow a number typed in below nothing", () => {
+    const text = "creature C\nturn up 30\nlay { roll left 10 }\n";
+    const p = check(text);
+    expect(after(text, setStepValue(p, atLine(text, "turn"), "n", -15)).line).toBe("turn down 15");
+    expect(after(text, setStepValue(p, atLine(text, "lay"), "roll", -15)).line).toBe(
+      "lay { roll right 15 }",
+    );
+    expect(stepValues(p, atLine(text, "lay")).map((v) => v.label)).toContain("Rolled left");
+    expect(geneNameFor(p, atLine(text, "turn"), "n")).toBe("angle");
+  });
+});
+
+describe("kits and cameras", () => {
+  const kits = (name: string) =>
+    name === "Sea"
+      ? "kit Sea\n\npart tentacle(reach) {\n  forward reach\n  lay\n  forward reach\n  lay\n}\n"
+      : undefined;
+
+  it("keep the turtle at the creature's own steps", () => {
+    const text = "creature C\nuse Sea\n\nlay\ntentacle(2)\nforward 1\nlay\n";
+    const inFile = `${text}\n${kits("Sea")!.replace("kit Sea\n\n", "kit Sea {\n")}}\n`;
+    for (const p of [check(text, { kits }), check(inFile)]) {
+      expect(p.ok).toBe(true);
+      expect(stepsOf(p).main.map((s) => s.label)).toEqual([
+        "Ball",
+        "Part tentacle",
+        "Forward",
+        "Shape",
+      ]);
+      const built = build(p, { trace: true });
+      const call = atLine(text, "tentacle");
+      const ats = ["lay", "tentacle", "forward"].map((l) => atLine(text, l));
+      expect(ats.map((at) => built.turtles!.get(at)!.position[2])).toEqual([0, 4, 5]);
+      // None of the kit's own statements are in it.
+      const own = p.file.items.map((s) => s.span.start);
+      expect([...built.turtles!.keys()].filter((at) => !own.includes(at))).toEqual([]);
+      // A kit's shapes belong to the call that used it.
+      expect(built.shapes.map((s) => s.span!.start).slice(1, 3)).toEqual([call, call]);
+      expect(stepValues(p, call).map((v) => v.label)).toEqual(["reach"]);
+    }
+  });
+
+  it("have the first steps go below the kits a creature uses", () => {
+    const text = "creature C\nuse Sea\n";
+    const change = layShape(check(text, { kits }), undefined, "ball", "ball")!;
+    expect(applyEdits(text, change.edits)).toBe("creature C\nuse Sea\n\nlay\n");
+  });
+
+  it("list a camera, and leave out lines that aren't steps", () => {
+    const text = "creature C\nshuffle variants\nlay\nbranch {\n  forward 5\n  camera\n}\n";
+    const steps = stepsOf(check(text)).main;
+    expect(steps.map((s) => s.label)).toEqual(["Ball", "Side branch"]);
+    expect(steps[1]!.children.map((s) => s.label)).toEqual(["Forward", "Camera"]);
   });
 });
