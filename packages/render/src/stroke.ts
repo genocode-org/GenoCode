@@ -54,6 +54,16 @@ function unit(a: V3, fallback: V3): V3 {
 }
 /** `a` with its part along unit vector `n` taken away. */
 const flatten = (a: V3, n: V3): V3 => sub(a, scale(n, dot(a, n)));
+/**
+ * A unit vector square to unit vector `along`: `hint` made square to it if it can be, else the
+ * world's x or y. A turtle stepping sideways has its side axis along the tube, so its up is tried
+ * before the world's axes.
+ */
+const across = (along: V3, hint: V3): V3 =>
+  unit(
+    flatten(hint, along),
+    unit(flatten([1, 0, 0], along), unit(flatten([0, 1, 0], along), [0, 0, 1])),
+  );
 
 /** What the tube is like at one point: where, which way it runs, its section and its look. */
 interface Section {
@@ -149,11 +159,11 @@ function ringBetween(a: Section, b: Section, t: number, previous: Ring | undefin
   const along = unit(slope, unit(sub(b.at, a.at), a.along));
   // The section's axes, blended and kept square to the curve. If the blend cancels out (a half
   // turn of roll between two points), the last ring's side carries on.
+  // When the side lies along the tube (a turtle stepping sideways), the section's up is used
+  // instead, or failing that any way square to the tube, so the tube never loses its width.
   const side = unit(
     flatten(lerp3(unit(a.side, [1, 0, 0]), unit(b.side, [1, 0, 0]), t), along),
-    previous
-      ? unit(flatten(previous.side, along), [1, 0, 0])
-      : unit(flatten(a.side, along), [1, 0, 0]),
+    previous ? across(along, previous.side) : unit(flatten(a.side, along), across(along, a.up)),
   );
   // Up is square to both. Which way it points doesn't change the ellipse; this way, side, up and
   // along are right-handed, which the winding below relies on.

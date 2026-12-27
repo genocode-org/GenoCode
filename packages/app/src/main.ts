@@ -9,43 +9,75 @@
 
 import {
   addVariant,
+  applyTextEdits,
   check,
   format,
   geneEdits,
   KEYWORDS,
   MUSIC_FIELDS,
+  musicRange,
+  kitsFromBlocks,
+  kitVersions,
+  moveToKit,
+  newerItems,
   patternsOf,
+  removeVersionEdits,
+  staleSettingEdits,
+  updateEdits,
   valuesEqual,
   valuesOf,
   variantEdits,
+  withKitBlocks,
   type CheckResult,
   type Diagnostic,
+  type NewerItem,
   type Pattern,
   type Value,
 } from "@genocode/core";
 import { hooks } from "@genocode/blocks";
 import { InputControls, type GeneEditing } from "@genocode/controls";
-import { MusicPlayer } from "@genocode/music";
+import { MusicPlayer, SongList, isMusic } from "@genocode/music";
 import { CreatureView, type Side } from "@genocode/render";
-import { BlocksView } from "./blocksview.js";
-import { BuildView } from "./buildview.js";
-import { Breeder } from "./breed.js";
 import {
   breedable,
   buildCreature,
+  canRecord,
   checkText,
+  DanceFloor,
+  drawFieldsInWorkers,
   familyOf,
   fromProgram,
+  LONGEST,
+  Morpher,
+  VideoRecorder,
   type Creature,
-} from "./creature.js";
-import { DanceFloor, type DanceFrame } from "./dance.js";
+  type DanceFrame,
+  type Video,
+  type VideoShape,
+} from "@genocode/stage";
+import { BlocksView } from "./blocksview.js";
+import { Breeder } from "./breed.js";
+import { BuildView } from "./buildview.js";
 import { RecentSongs, songLabel } from "./recent.js";
+import { SongWordsFinder, type WordsState } from "./songwords.js";
 import { ask, askText, choose, tell, type Choice } from "./dialog.js";
+import { pictureOf } from "./pictures.js";
+import { NEW_CREATURE, NEW_KIT } from "./templates.js";
 import { CodeEditor } from "./editor.js";
-import { drawFieldsInWorkers } from "./fields.js";
 import { kindOf, LibraryView, type LibraryEntry } from "./libraryview.js";
-import { deleteCreature, saveCreature, savedNames, savedText } from "./library.js";
-import { Morpher } from "./morph.js";
+import {
+  deleteCreature,
+  findKitsHere,
+  kitUsers,
+  prepareSave,
+  renameKitUses,
+  saveCreature,
+  savedKits,
+  versionUsers,
+  savedNames,
+  savedText,
+  type Saving,
+} from "./library.js";
 import {
   definitionLines,
   PatternDesigner,
@@ -63,10 +95,12 @@ import {
   type VariantGenes,
 } from "./panel.js";
 import { CreaturePicker, type PickerEntry } from "./picker.js";
-import { canRecord, LONGEST, VideoRecorder, type Video, type VideoShape } from "./recorder.js";
 import { dropdown, Shell, type Mode } from "./shell.js";
 import { canShare, shareWithCommunity } from "./sharing.js";
 import { readCredit } from "@genocode/community";
+
+// Creatures that say `use Sea` find the kits kept in this browser.
+findKitsHere();
 
 // The starter creatures in the repository's creatures/ folder.
 const examples = import.meta.glob("../../../creatures/*.genie", {
@@ -95,16 +129,6 @@ const danceFiles = import.meta.glob("../../../dances/*.genie", {
   import: "default",
   eager: true,
 }) as Record<string, string>;
-
-const NEW_CREATURE = `creature New_Creature
-// What it is, in a line or two.
-
-gene size = 1 in 0.5..2  // how big it is
-
-shape ball
-grow size
-lay
-`;
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -267,6 +291,417 @@ const inputs = new InputControls($("inputs-section"), (resumed) => {
   if (viewing() && (resumed || !inputs.running)) showCurrent(true, false);
 });
 
+// ---------- kits ----------
+
+/**
+ * The kits the file uses, from those kept in this browser: each opens the kit, with the versions
+ * its `use` line names, and a way to compare and update when the kit has newer ones.
+ */
+function showKits(p: CheckResult): void {
+  const uses = p.kits;
+  const parts = ownParts(p);
+  $("put-in-kit").hidden = parts.length === 0;
+  $("kits-section").hidden = uses.length === 0 && parts.length === 0;
+  const newer = newerItems(p);
+  $("kits").replaceChildren(
+    ...uses.map((kit) => {
+      const li = document.createElement("li");
+      const open = document.createElement("button");
+      open.type = "button";
+      open.className = "kit-name";
+      open.textContent = kit.name;
+      open.title = `Open the kit ${kit.name}`;
+      open.addEventListener("click", () => void openPicked("mine", kit.name));
+      const pins = document.createElement("span");
+      pins.className = "kit-pins";
+      pins.textContent = kit.use.pins.map((pin) => `${pin.name} ${pin.version}`).join(" · ");
+      pins.title = "The version of each part, function or gene it uses from the kit";
+      li.append(open, pins);
+      if (kit.from === "block") {
+        // Carried in the file, as shared files are: it can join the kits kept here.
+        open.disabled = true;
+        open.title = `The kit ${kit.name} comes in this file`;
+        const note = document.createElement("div");
+        note.className = "kit-newer";
+        note.textContent = "It comes in this file.";
+        const add = document.createElement("button");
+        add.type = "button";
+        add.className = "ibtn";
+        add.textContent = "Add to your kits";
+        add.title = `Keep ${kit.name} with your kits, so your other creatures can use it too`;
+        add.addEventListener("click", () => void addCarriedKits(p));
+        note.append(" ", add);
+        li.append(note);
+      }
+      const mine = newer.filter((n) => n.kit === kit);
+      if (mine.length > 0) {
+        const note = document.createElement("div");
+        note.className = "kit-newer";
+        note.textContent = `The kit has a newer ${listOf(mine.map((n) => n.name))}.`;
+        const compare = document.createElement("button");
+        compare.type = "button";
+        compare.className = "ibtn";
+        compare.textContent = "Compare…";
+        compare.title = "See it with the newer version beside it, and update it if you like";
+        compare.addEventListener("click", () => void compareNewer(p, mine));
+        note.append(" ", compare);
+        li.append(note);
+      }
+      return li;
+    }),
+  );
+  if (parts.length > 0) {
+    const put = document.createElement("button");
+    put.type = "button";
+    put.className = "ibtn";
+    put.textContent = "Put a part in a kit…";
+    put.title = "Move one of its parts into a kit, so your other creatures can use it too";
+    put.addEventListener("click", () => void putInKit());
+    const li = document.createElement("li");
+    li.append(put);
+    $("kits").append(li);
+  }
+}
+
+/**
+ * Keeps the kits a file carries with the kits kept here, merged into any of the same name, and
+ * takes their blocks out of the file, which then uses the kept ones.
+ */
+async function addCarriedKits(p: CheckResult): Promise<void> {
+  if (p.text !== editor.text) return;
+  const kept = savedKits();
+  const result = kitsFromBlocks(p.text, kept);
+  const taken = result.kits
+    .map((k) => k.name)
+    .filter((name) => kept(name) === undefined && savedText(name) !== undefined);
+  if (taken.length > 0) {
+    await tell(
+      `You already have something called ${listOf(taken)} that isn't a kit, so the kit can't be kept under that name. Save yours under another name and delete the old one, then add the kits.`,
+    );
+    return;
+  }
+  if (result.clashes.length > 0) {
+    const c = result.clashes[0]!;
+    await tell(
+      `Your kit ${c.kit} already has a ${c.item} version ${c.version}, with other code than the one in this file. Adding it would change your creatures, so nothing was added.`,
+    );
+    return;
+  }
+  try {
+    for (const kit of result.kits) saveCreature(kit.name, kit.text);
+  } catch {
+    await tell("This browser won't keep them (its storage is full or turned off).");
+    return;
+  }
+  editor.setText(result.text);
+  show(result.text, true);
+  const names = p.kits.filter((k) => k.from === "block").map((k) => k.name);
+  await tell(
+    `${listOf(names)} ${names.length === 1 ? "is" : "are"} now in your kits, and ${p.file.name || "this file"} uses ${names.length === 1 ? "it" : "them"} from there. Your other creatures can use ${names.length === 1 ? "it" : "them"} too.`,
+  );
+}
+
+/**
+ * A kit's items that have more than one version: who uses each version, and a way to take out an
+ * old one nothing uses.
+ */
+function showVersions(p: CheckResult): void {
+  const all = p.file.kind === "kit" ? kitVersions(p.text) : [];
+  const names = [...new Set(all.map((v) => v.name))].filter(
+    (n) => all.filter((v) => v.name === n).length > 1,
+  );
+  $("versions-section").hidden = names.length === 0;
+  if (names.length === 0) return;
+  const users = source.kind === "mine" ? versionUsers(source.name) : new Map<string, string[]>();
+  $("versions").replaceChildren(
+    ...names.map((name) => {
+      const li = document.createElement("li");
+      const title = document.createElement("strong");
+      title.textContent = name;
+      li.append(title);
+      for (const v of all.filter((v) => v.name === name)) {
+        const row = document.createElement("div");
+        row.className = "kit-version";
+        const who = users.get(`${name} ${v.version}`) ?? [];
+        const parts = [`Version ${v.version}`];
+        if (v.newest) parts.push("the newest");
+        parts.push(who.length > 0 ? `used by ${listOf(who)}` : "not used by anything");
+        row.textContent = parts.join(", ");
+        if (!v.newest && who.length === 0) {
+          const remove = document.createElement("button");
+          remove.type = "button";
+          remove.className = "ibtn";
+          remove.textContent = "Remove";
+          remove.title = `Take version ${v.version} of ${name} out of the kit. Nothing uses it.`;
+          remove.addEventListener("click", () => {
+            if (p.text !== editor.text) return;
+            editor.applyEdits(removeVersionEdits(p.text, name, v.version));
+          });
+          row.append(" ", remove);
+        }
+        li.append(row);
+      }
+      return li;
+    }),
+  );
+}
+
+/** The parts, functions and patterns a creature writes itself, which can be put in a kit. */
+function ownParts(p: CheckResult): string[] {
+  if (p.file.kind !== "creature" || !p.ok) return [];
+  return p.file.items.flatMap((s) =>
+    s.kind === "Part" || s.kind === "Function" || s.kind === "Pattern" ? [s.name] : [],
+  );
+}
+
+/**
+ * Moves one of the creature's parts (with its own functions it calls) into a kit kept here, new
+ * or not, and makes the creature use it from there: it looks just the same.
+ */
+async function putInKit(): Promise<void> {
+  const p = checkText(editor.text);
+  const parts = ownParts(p);
+  if (parts.length === 0) return;
+  const kits = savedNames().filter((n) => savedKits()(n) !== undefined);
+  const form = document.createElement("div");
+  form.className = "put-in-kit";
+  const partLabel = document.createElement("label");
+  partLabel.textContent = "Part";
+  const part = document.createElement("select");
+  for (const name of parts) part.append(new Option(name, name));
+  partLabel.append(part);
+  const kitLabel = document.createElement("label");
+  kitLabel.textContent = "Kit";
+  const kit = document.createElement("input");
+  kit.type = "text";
+  kit.spellcheck = false;
+  kit.placeholder = "A name for a new kit, or one of yours";
+  kit.value = kits[0] ?? "";
+  const list = document.createElement("datalist");
+  list.id = "kit-names";
+  for (const name of kits) list.append(new Option(name));
+  kit.setAttribute("list", list.id);
+  kitLabel.append(kit, list);
+  form.append(partLabel, kitLabel);
+  const choice = await choose(
+    `Moves the part into a kit, so your other creatures can use it too. ${p.file.name} then uses it from the kit and looks just the same.`,
+    [{ label: "Cancel" }, { label: "Put it in", main: true }],
+    undefined,
+    form,
+  );
+  if (choice !== 1 || editor.text !== p.text) return;
+  const name = kit.value.trim();
+  if (!isName(name)) {
+    await tell(
+      "A kit's name uses letters, digits and _ only, doesn't start with a digit, and isn't one of GenoCode's own words.",
+    );
+    return;
+  }
+  const kept = savedKits();
+  if (kept(name) === undefined && savedText(name) !== undefined) {
+    await tell(`You already have something called ${name} that isn't a kit. Pick another name.`);
+    return;
+  }
+  const moved = moveToKit(p, part.value, name, kept(name), kept);
+  if ("problem" in moved) {
+    await tell(moved.problem);
+    return;
+  }
+  try {
+    saveCreature(name, moved.kit);
+  } catch {
+    await tell("This browser won't keep the kit (its storage is full or turned off).");
+    return;
+  }
+  editor.setText(moved.text);
+  show(moved.text, true);
+  const others = moved.moved.slice(1);
+  await tell(
+    `${moved.moved[0]} is now in the kit ${name}${others.length > 0 ? `, with ${listOf(others)}, which it uses` : ""}. ${p.file.name} uses it from there and looks just the same: save it to keep the change.`,
+  );
+}
+
+// ---------- kit tabs ----------
+
+/**
+ * The kits the open creature uses, each in a tab of the dock with its own editor, so a kit can be
+ * read and changed with the creature still open. A kit's changes are kept by Save kit: the
+ * creature then goes on using the version it names until it's updated, as every creature does.
+ */
+const kitTabs = new Map<string, { editor: CodeEditor; section: HTMLElement; saved: string }>();
+const kitCode = $("kit-code");
+let kitTabsShown = "";
+
+/** Whether the kit's tab has changes that aren't saved. */
+const kitChanged = (name: string) => {
+  const tab = kitTabs.get(name);
+  return tab !== undefined && tab.editor.text !== tab.saved;
+};
+
+/** The kits kept here that the creature uses: those carried in its file aren't kept anywhere. */
+function editableKits(p: CheckResult): string[] {
+  const names = p.kits.flatMap((k) =>
+    k.from === "library" && savedText(k.name) !== undefined ? [k.name] : [],
+  );
+  return [...new Set(names)];
+}
+
+/** Puts a tab in the dock for each kit the creature uses, marking those with changes. */
+function showKitTabs(p: CheckResult): void {
+  // A kit still being changed keeps its tab, even while the creature's `use` line is being typed.
+  const names = [
+    ...new Set([...editableKits(p), ...[...kitTabs.keys()].filter((n) => kitChanged(n))]),
+  ];
+  const key = names.map((n) => `${n}${kitChanged(n) ? "*" : ""}`).join(" ");
+  if (key === kitTabsShown) return;
+  kitTabsShown = key;
+  shell.setKitTabs(names.map((name) => ({ name, changed: kitChanged(name) })));
+}
+
+/** The kit's editor, made the first time its tab is shown, and brought up to date if it can be. */
+function kitTab(name: string) {
+  let tab = kitTabs.get(name);
+  const text = savedText(name) ?? "";
+  if (!tab) {
+    const section = document.createElement("div");
+    section.className = "kit-editor";
+    kitCode.append(section);
+    const kitEditor = new CodeEditor(section, () => {
+      if (program) showKitTabs(program);
+      showKitSave();
+    });
+    tab = { editor: kitEditor, section, saved: "" };
+    kitTabs.set(name, tab);
+  }
+  // Saved somewhere else since, such as by Put a part in a kit: shown afresh unless it has changes.
+  if (tab.saved !== text && tab.editor.text === tab.saved) {
+    tab.editor.setText(text);
+    tab.editor.fold(kitVersions(text).flatMap((v) => (!v.newest && v.inside ? [v.inside] : [])));
+    tab.saved = text;
+  }
+  return tab;
+}
+
+/** Shows the kit whose tab is chosen, if one is, in place of the creature's code. */
+function showKitPane(): void {
+  const name = shell.kitShown;
+  kitCode.hidden = name === undefined;
+  $("dock-status").hidden = name !== undefined;
+  const shown = name === undefined ? undefined : kitTab(name);
+  for (const tab of kitTabs.values()) tab.section.hidden = tab !== shown;
+  showKitSave();
+}
+
+function showKitSave(): void {
+  const name = shell.kitShown;
+  const save = $<HTMLButtonElement>("save-kit");
+  save.hidden = name === undefined;
+  save.disabled = name === undefined || !kitChanged(name);
+}
+
+/** The kits with changes that aren't saved. */
+const changedKits = () => [...kitTabs.keys()].filter((n) => kitChanged(n));
+
+/** Forgets the kit tabs, as when another creature is opened. */
+function closeKitTabs(): void {
+  for (const tab of kitTabs.values()) tab.section.remove();
+  kitTabs.clear();
+  kitTabsShown = "";
+}
+
+/**
+ * Keeps the changes to the kit on show. Like saving it on its own, the old versions that creatures
+ * use stay in it, the open creature included, and the creature shows the newer ones to compare.
+ */
+async function saveKit(): Promise<void> {
+  const name = shell.kitShown;
+  const tab = name === undefined ? undefined : kitTabs.get(name);
+  if (name === undefined || !tab) return;
+  const text = tab.editor.text;
+  const file = checkText(text).file;
+  if (file.kind !== "kit" || file.name !== name) {
+    await tell(
+      `This tab keeps the kit ${name}, so its first line has to stay \`kit ${name}\`. To rename the kit, open it from the Kits shelf and save it under the new name.`,
+    );
+    return;
+  }
+  const creature = creatureName();
+  let saving: Saving;
+  try {
+    saving = prepareSave(name, text, { name: creature, text: editor.text });
+    saveCreature(name, saving.text);
+  } catch {
+    await tell("This browser won't keep the kit (its storage is full or turned off).");
+    return;
+  }
+  tab.saved = saving.text;
+  if (saving.text !== text) {
+    tab.editor.setText(saving.text);
+    tab.editor.fold(
+      kitVersions(saving.text).flatMap((v) => (!v.newest && v.inside ? [v.inside] : [])),
+    );
+  }
+  // The open creature now names the versions it used, so it stays as it was.
+  if (saving.openText !== undefined) editor.setText(saving.openText);
+  show(editor.text, true);
+  showKitSave();
+  const newer = newerItems(checkText(editor.text)).filter((n) => n.kit.name === name);
+  const notes: string[] = [];
+  if (newer.length > 0) {
+    notes.push(
+      `${creature} still uses the old ${listOf(newer.map((n) => n.name))}. To see the new one, choose Compare… in its Kits section, where Update puts it in.`,
+    );
+  }
+  const others = saving.users.filter((u) => u !== creature);
+  if (others.length > 0) notes.push(keptMessage({ ...saving, users: others }));
+  if (notes.length > 0) await tell(notes.join(" "));
+}
+
+$("save-kit").addEventListener("click", () => void saveKit());
+
+/** The creature now, and with the newer versions, side by side; Update puts them in its code. */
+async function compareNewer(p: CheckResult, items: NewerItem[]): Promise<void> {
+  if (p.text !== editor.text) return;
+  let updated = applyTextEdits(p.text, updateEdits(items));
+  // Settings for genes the newer version doesn't have go.
+  updated = applyTextEdits(updated, staleSettingEdits(checkText(updated)));
+  const now = pictureOf(p.text, 240, 180);
+  const then = pictureOf(updated, 240, 180);
+  const pair = document.createElement("div");
+  pair.className = "compare-pair";
+  for (const [label, src] of [
+    ["Now", now],
+    ["Updated", then],
+  ] as const) {
+    const figure = document.createElement("figure");
+    if (src) {
+      const img = document.createElement("img");
+      img.src = src;
+      img.alt = `${p.file.name}: ${label.toLowerCase()}`;
+      figure.append(img);
+    } else {
+      const none = document.createElement("div");
+      none.className = "compare-none";
+      none.textContent = "It has problems with this version.";
+      figure.append(none);
+    }
+    const caption = document.createElement("figcaption");
+    caption.textContent = label;
+    figure.append(caption);
+    pair.append(figure);
+  }
+  const what = listOf(items.map((n) => `${n.name} ${n.used} → ${n.newest}`));
+  const choice = await choose(
+    `The kit ${items[0]!.kit.name} has newer versions of what ${p.file.name} uses (${what}). Update changes only the use line; you can still save or undo.`,
+    [{ label: "Keep it as it is" }, { label: "Update", main: true }],
+    undefined,
+    pair,
+  );
+  if (choice !== 1 || editor.text !== p.text) return;
+  editor.setText(updated);
+  show(updated, true);
+}
+
 // ---------- view ----------
 
 /** Shows new text. Keeps showing the last good version while the text has errors. */
@@ -278,12 +713,16 @@ function show(text: string, keepView: boolean, carried?: ReadonlyMap<string, Val
     // Genes without a line in the code, such as `seed`, keep the values they came with.
     for (const g of program.genes) {
       const v = carried?.get(g.fullName);
-      if (g.decl === undefined && v !== undefined) current.values.set(g.fullName, v);
+      if (g.decl === undefined && g.kit === undefined && v !== undefined)
+        current.values.set(g.fullName, v);
     }
   } else if (!keepView) current = undefined;
   pickShown();
   fillVariantMenu();
   showInfo(program, shown?.variant);
+  showKits(program);
+  showKitTabs(program);
+  showVersions(program);
   enableTools();
   showSaved();
   // A creature that says `breed off` can't be bred: it's shown instead.
@@ -631,7 +1070,7 @@ function showCurrent(keepView: boolean, panel = true): void {
   const frame = (keep: boolean | "unless-inside") => {
     const tracing = showingPath && mode === "view";
     const { built, background } = buildCreature(c, inputs.now(), tracing || mode === "build");
-    view.setCreature(built.shapes, keep, built.focus);
+    view.setCreature(built.shapes, keep, built.focus, built.camera);
     view.setPath(tracing ? (built.path ?? []) : undefined);
     if (mode === "build") {
       // Built on only while the code is the creature on show, and has no mistakes in it.
@@ -673,8 +1112,13 @@ const dirty = () => editor.text !== savedAs;
 
 /** Asks before losing changes. */
 async function mayDiscard(): Promise<boolean> {
-  if (!dirty()) return true;
-  return ask("Your changes to this creature aren't saved.", "Lose them", {
+  const kits = changedKits();
+  if (!dirty() && kits.length === 0) return true;
+  const what = [
+    ...(dirty() ? ["this creature"] : []),
+    ...(kits.length > 0 ? [`the kit${kits.length === 1 ? "" : "s"} ${listOf(kits)}`] : []),
+  ];
+  return ask(`Your changes to ${listOf(what)} aren't saved.`, "Lose them", {
     no: "Keep editing",
     danger: true,
   });
@@ -686,7 +1130,10 @@ function load(text: string, from: Source): void {
   variant = undefined;
   source = from;
   savedAs = text;
+  closeKitTabs();
   editor.setText(text);
+  // A kit's old versions are folded away: the newest of each item is the one to work on.
+  editor.fold(kitVersions(text).flatMap((v) => (!v.newest && v.inside ? [v.inside] : [])));
   inputs.restart();
   building.reset();
   show(text, false);
@@ -805,9 +1252,20 @@ function showSaved(): void {
     : "Kept in this browser";
 }
 
+$("put-in-kit").addEventListener("click", () => void putInKit());
+
 $("new").addEventListener("click", async () => {
   if (await mayDiscard()) load(NEW_CREATURE, { kind: "other" });
 });
+
+/** Starts a new kit, with one part to show how. */
+async function newKit(): Promise<void> {
+  if (!(await mayDiscard())) return;
+  load(NEW_KIT, { kind: "other" });
+  setMode("view");
+}
+
+$("new-kit").addEventListener("click", () => void newKit());
 
 // ---------- modes ----------
 
@@ -836,13 +1294,12 @@ const morpher = new Morpher(view, (f) => {
   if (performance.now() - lastPanel < 200) return;
   lastPanel = performance.now();
   showGenes(f.creature.program.genes, f.creature.values);
-  const next = (f.index + 1) % morpher.count;
   const label = (i: number) => {
     const c = morpher.member(i);
     return c.variant ?? (c === current ? (c.program.file.name ?? "") : `Creature ${i + 1}`);
   };
   $("morph-hint").textContent =
-    `${label(f.index)} → ${label(next)} · ${f.index + 1} of ${morpher.count}`;
+    `${label(f.index)} → ${label(f.next)} · ${f.index + 1} of ${morpher.count}`;
   showProblems(f.creature.program, f.problems);
 });
 
@@ -857,6 +1314,7 @@ function showPanes(): void {
   const wasHidden = blocksSection.hidden;
   blocksSection.hidden = !shell.blocksShown;
   if (!blocksSection.hidden && wasHidden) blocks.revealed();
+  showKitPane();
 }
 
 function setMode(next: Mode): void {
@@ -1131,6 +1589,14 @@ const library = new LibraryView(librarySection, {
     if (putIn(entry.text)) setMode(entry.kind === "dance" ? "dance" : "view");
   },
   async remove(entry) {
+    // A kit that creatures use stays: without it they wouldn't build (LANGUAGE.md section 3.1).
+    const users = entry.kind === "kit" ? kitUsers(entry.name) : [];
+    if (users.length > 0) {
+      await tell(
+        `${users.join(", ")} ${users.length === 1 ? "uses" : "use"} the kit ${entry.name}, so it can't be deleted yet. Take the line use ${entry.name} out of ${users.length === 1 ? "it" : "them"} first.`,
+      );
+      return;
+    }
     if (!(await ask(`Delete ${entry.name} from this browser?`, "Delete", { danger: true }))) return;
     deleteCreature(entry.name);
     if (source.kind === "mine" && source.name === entry.name) {
@@ -1144,6 +1610,8 @@ const library = new LibraryView(librarySection, {
     const file = current?.program.file;
     return file?.kind === "creature" ? file.name : undefined;
   },
+  users: kitUsers,
+  newKit: () => void newKit(),
 });
 
 /** Everything the library shows: what's kept in this browser, then what comes with GenoCode. */
@@ -1185,6 +1653,8 @@ function libraryEntries(): LibraryEntry[] {
 // ---------- dancing ----------
 
 const player = new MusicPlayer();
+// The song's timed words, looked up when a song starts, so creatures can follow the singing.
+const songWords = new SongWordsFinder(player, () => showDanceHint());
 const styleSelect = $<HTMLSelectElement>("dance-style");
 const OWN_STYLE = "own";
 
@@ -1241,8 +1711,9 @@ function fillStyleMenu(keep = false): void {
   });
   styleSelect.replaceChildren(...options);
   const remembered = rememberedStyle();
-  const wanted = wantedStyle ?? before;
+  const wanted = ownStyleFirst && own ? OWN_STYLE : (wantedStyle ?? before);
   wantedStyle = undefined;
+  ownStyleFirst = false;
   styleSelect.value = wanted
     ? wanted
     : own
@@ -1251,6 +1722,12 @@ function fillStyleMenu(keep = false): void {
         ? remembered
         : (styleNames.find((n) => n === "Groove") ?? styleNames[0] ?? "");
 }
+
+/**
+ * Set when the next song brings a new creature: it dances in its own style if it has one, and
+ * otherwise in the style that was chosen.
+ */
+let ownStyleFirst = false;
 
 function chosenStyle(): CheckResult | undefined {
   return styleSelect.value === OWN_STYLE ? current?.program : libraryStyle(styleSelect.value);
@@ -1306,11 +1783,29 @@ styleSelect.addEventListener("change", () => {
   floor.setStyle(chosenStyle());
 });
 
+/** The class that gives a meter its group's colour. */
+function meterKind(name: string): string {
+  if (name.endsWith("hit")) return " hit";
+  if (MOOD_METERS.has(name)) return " mood";
+  if (NOTE_METERS.has(name)) return " notes";
+  if (SHAPE_METERS.has(name)) return " shape";
+  return SINGING_METERS.has(name) ? " singing" : "";
+}
+
 // A small bar for each music input, and the beat.
 const meterNames = [...MUSIC_FIELDS, "beat"] as const;
+/** The meters for the music's mood, shown in their own colour, a little apart from the rest. */
+const MOOD_METERS: ReadonlySet<string> = new Set(["tempo", "energy", "bright", "rough", "balance"]);
+/** The meters for the music's notes, a little apart again; the ones that are hues. */
+const NOTE_METERS: ReadonlySet<string> = new Set(["note", "clear", "key", "major", "pitch"]);
+/** The meters for where the song is going. */
+const SHAPE_METERS: ReadonlySet<string> = new Set(["quiet", "build", "drop", "change"]);
+/** The meters for the singing. */
+const SINGING_METERS: ReadonlySet<string> = new Set(["words", "chorus"]);
+const HUE_METERS: ReadonlySet<string> = new Set(["note", "key"]);
 const meterBars = meterNames.map((name) => {
   const meter = document.createElement("div");
-  meter.className = `meter${name.endsWith("hit") ? " hit" : ""}`;
+  meter.className = `meter${meterKind(name)}`;
   meter.title = name === "beat" ? "beat" : `music.${name}`;
   const bar = document.createElement("div");
   meter.append(bar);
@@ -1321,8 +1816,19 @@ const meterBars = meterNames.map((name) => {
 let lastDancePanel = 0;
 const floor = new DanceFloor(view, player, (f: DanceFrame) => {
   meterNames.forEach((name, i) => {
+    const [min, max] = name === "beat" ? [0, 1] : musicRange(name);
     const v = name === "beat" ? f.beat : f.music[name];
-    meterBars[i]!.style.height = `${Math.round(v * 100)}%`;
+    const bar = meterBars[i]!;
+    // A note's bar is drawn in the note's own colour.
+    if (HUE_METERS.has(name)) bar.style.background = `hsl(${Math.round(v)} 90% 60%)`;
+    if (min < 0) {
+      // A value that goes both ways grows up or down from the middle of its bar.
+      const half = Math.round((Math.abs(v) / Math.max(max, -min)) * 50);
+      bar.style.height = `${half}%`;
+      bar.style.bottom = `${v < 0 ? 50 - half : 50}%`;
+    } else {
+      bar.style.height = `${Math.round(((v - min) / (max - min)) * 100)}%`;
+    }
   });
   if (performance.now() - lastDancePanel < 200) return;
   lastDancePanel = performance.now();
@@ -1361,8 +1867,10 @@ function showDanceHint(styleOk = true): void {
   const music = player.active
     ? [
         `${player.name}${player.paused ? " (paused)" : ""}`,
+        ...(songList ? [`song ${songList.place} of ${songList.length}`] : []),
         ...(at ? [`${minutes(at.at)} of ${minutes(at.length)}`] : []),
         ...(tempo ? [`${Math.round(tempo)} beats a minute`] : []),
+        ...(player.live || songWords.state === undefined ? [] : [WORDS_HINT[songWords.state]]),
       ].join(" · ")
     : "Pick some music to dance to";
   $("dance-hint").textContent = styleOk ? music : `${music} · the style has a problem`;
@@ -1375,6 +1883,16 @@ function showDanceHint(styleOk = true): void {
   label.textContent = player.active ? player.name : "Music";
 }
 
+/** What the dance hint says about the song's words. */
+const WORDS_HINT: Record<WordsState, string> = {
+  off: "not following the singing",
+  looking: "looking for the words…",
+  found: "following the singing",
+  none: "no timed words found for this song",
+  failed: "couldn't look up the words",
+  unnamed: "no artist and title to look up the words",
+};
+
 /** Starts some music, reporting what went wrong if it can't. */
 async function playMusic(start: () => Promise<void>): Promise<void> {
   try {
@@ -1386,21 +1904,198 @@ async function playMusic(start: () => Promise<void>): Promise<void> {
   showDanceHint();
 }
 
-/** Plays a music file, and puts it at the top of the recent songs. */
+/** Plays a music file on its own, starting again when it ends. */
 function playFile(file: File): Promise<void> {
+  endSongList();
+  return playSong(file);
+}
+
+/** Plays a music file, and puts it at the top of the recent songs. */
+function playSong(file: File): Promise<void> {
   return playMusic(async () => {
     await player.playFile(file);
+    void songWords.lookUp(file);
     await recent.played(file);
   });
 }
 
 /** Plays music from a web address, and puts it at the top of the recent songs. */
 function playUrl(url: string): Promise<void> {
+  endSongList();
   return playMusic(async () => {
     await player.playUrl(url);
+    void songWords.lookUp(url);
     await recent.played(url);
   });
 }
+
+// ---------- song lists ----------
+
+// A folder, or several songs picked or dropped at once, play one after another, and the list
+// starts again after the last. The same creature dances to them all, unless "A new creature for
+// each song" is on.
+
+let songList: SongList<File> | undefined;
+let newCreatureEachSong = (() => {
+  try {
+    return localStorage.getItem("genocode.newCreatureEachSong") === "on";
+  } catch {
+    return false;
+  }
+})();
+
+/** Plays the music among `files` one after another; `path` is where each is, to sort them by. */
+async function playFiles(files: File[], path?: (f: File) => string): Promise<void> {
+  const list = new SongList(files, path);
+  if (list.length === 0) return tell("There's no music there to dance to.");
+  if (current && mode !== "dance") setMode("dance");
+  if (list.length === 1) return playFile(list.current!);
+  songList = list;
+  player.loop = false;
+  await playListSong(0);
+}
+
+/** Back to one song that starts again when it ends. */
+function endSongList(): void {
+  songList = undefined;
+  player.loop = true;
+  showSongList();
+}
+
+/**
+ * Plays the list's song. `by` says which way the list moved, to bring the next (or the one
+ * before) creature too, if that's wanted.
+ */
+async function playListSong(by: number): Promise<void> {
+  const song = songList?.current;
+  if (!song) return;
+  // A creature with changes that aren't kept stays, rather than asking in the middle of a dance.
+  if (by !== 0 && newCreatureEachSong && mode === "dance" && !dirty()) {
+    ownStyleFirst = true;
+    stepCreature(by);
+  }
+  showSongList();
+  await playSong(song);
+}
+
+/** The next song in the list, or the one before. */
+function stepSong(by: 1 | -1): void {
+  if (!songList) return;
+  if (by > 0) songList.next();
+  else songList.previous();
+  void playListSong(by);
+}
+
+// A song that ends brings the next, except while the whole song is being filmed: the video ends
+// with it.
+player.onSongEnd = () => {
+  if (songList && !recorder.recording) stepSong(1);
+};
+
+/** Shows the list's songs in the Music menu, and the buttons for the next song and the one before. */
+function showSongList(): void {
+  $("music-list").hidden = songList === undefined;
+  $("music-previous").hidden = songList === undefined;
+  $("music-next").hidden = songList === undefined;
+  if (!songList) return;
+  const list = songList;
+  $("music-list-head").textContent = `Playing song ${list.place} of ${list.length}`;
+  $("music-shuffle").setAttribute("aria-checked", String(list.shuffle));
+  $("music-new-creature").setAttribute("aria-checked", String(newCreatureEachSong));
+  $("music-list-songs").replaceChildren(
+    ...list.songs.map((song, i) => {
+      const row = document.createElement("div");
+      row.className = `recent-row${i === list.index ? " on" : ""}`;
+      const play = document.createElement("button");
+      play.type = "button";
+      play.setAttribute("role", "menuitem");
+      play.title = `Dance to ${song.name}`;
+      play.innerHTML = `<svg class="ico sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l11-2v13" /><circle cx="6" cy="18" r="3" /><circle cx="17" cy="16" r="3" /></svg>`;
+      play.append(songLabel({ kind: "file", name: song.name }));
+      play.addEventListener("click", () => {
+        if (i === list.index) return;
+        list.goTo(i);
+        void playListSong(1);
+      });
+      row.append(play);
+      return row;
+    }),
+  );
+}
+
+$("music-shuffle").addEventListener("click", () => {
+  songList?.setShuffle(!songList.shuffle);
+  showSongList();
+  showDanceHint();
+});
+$("music-new-creature").addEventListener("click", () => {
+  newCreatureEachSong = !newCreatureEachSong;
+  try {
+    localStorage.setItem("genocode.newCreatureEachSong", newCreatureEachSong ? "on" : "off");
+  } catch {
+    // Not remembered, then.
+  }
+  showSongList();
+});
+$("music-previous").addEventListener("click", () => stepSong(-1));
+$("music-next").addEventListener("click", () => stepSong(1));
+
+/** A folder the browser lets the page read, with what's in it. */
+interface FolderHandle {
+  kind: "directory";
+  name: string;
+  values(): AsyncIterable<FolderHandle | (FileHandleLike & { kind: "file" })>;
+}
+
+/** The most songs taken from one folder, so a whole music collection doesn't stall the page. */
+const MOST_SONGS = 2000;
+
+/** The music files in a folder and the folders inside it, each with where it is. */
+async function folderSongs(
+  folder: FolderHandle,
+  path = folder.name,
+  out: { file: File; path: string }[] = [],
+): Promise<{ file: File; path: string }[]> {
+  for await (const entry of folder.values()) {
+    if (out.length >= MOST_SONGS) break;
+    if (entry.kind === "directory") await folderSongs(entry, `${path}/${entry.name}`, out);
+    else if (isMusic({ name: entry.name })) {
+      out.push({ file: await entry.getFile(), path: `${path}/${entry.name}` });
+    }
+  }
+  return out;
+}
+
+/** Plays the songs found in folders and files, sorted by where they are. */
+function playFound(found: { file: File; path: string }[]): Promise<void> {
+  const paths = new Map(found.map((f) => [f.file, f.path]));
+  return playFiles(
+    found.map((f) => f.file),
+    (f) => paths.get(f) ?? f.name,
+  );
+}
+
+$("music-folder").addEventListener("click", async () => {
+  const pick = (window as { showDirectoryPicker?: (o: object) => Promise<FolderHandle> })
+    .showDirectoryPicker;
+  if (!pick) {
+    $("music-folder-input").click();
+    return;
+  }
+  let folder: FolderHandle;
+  try {
+    folder = await pick({ id: "music", startIn: "music" });
+  } catch {
+    return; // The picker was closed.
+  }
+  await playFound(await folderSongs(folder));
+});
+$<HTMLInputElement>("music-folder-input").addEventListener("change", (e) => {
+  const input = e.target as HTMLInputElement;
+  const files = [...(input.files ?? [])];
+  input.value = "";
+  void playFound(files.map((file) => ({ file, path: file.webkitRelativePath || file.name })));
+});
 
 // The recent songs, at the bottom of the Music menu, nearest the button: each plays at a click,
 // and the cross beside it takes it off the list.
@@ -1445,9 +2140,10 @@ const musicInput = $<HTMLInputElement>("music-input");
 dropdown($("music-button"), $("music-menu"), showRecent);
 $("music-file").addEventListener("click", () => musicInput.click());
 musicInput.addEventListener("change", () => {
-  const file = musicInput.files?.[0];
-  if (file) void playFile(file);
+  const files = [...(musicInput.files ?? [])];
   musicInput.value = "";
+  if (files.length === 1) void playFile(files[0]!);
+  else if (files.length > 1) void playFiles(files);
 });
 $("music-url").addEventListener("click", async () => {
   const url = await askText(
@@ -1457,7 +2153,11 @@ $("music-url").addEventListener("click", async () => {
   );
   if (url) void playUrl(url);
 });
-$("music-mic").addEventListener("click", () => void playMusic(() => player.listen()));
+$("music-mic").addEventListener("click", () => {
+  endSongList();
+  songWords.clear();
+  void playMusic(() => player.listen());
+});
 // Phone browsers can't share another tab, so they don't get the button.
 $("music-tab").hidden = typeof navigator.mediaDevices?.getDisplayMedia !== "function";
 $("music-tab").addEventListener(
@@ -1465,6 +2165,8 @@ $("music-tab").addEventListener(
   () =>
     void playMusic(async () => {
       try {
+        endSongList();
+        songWords.clear();
         await player.listenToTab();
       } catch (e) {
         // Closing the browser's tab picker isn't a problem worth an alert.
@@ -1472,14 +2174,19 @@ $("music-tab").addEventListener(
       }
     }),
 );
+// Whether songs' words are looked up online, for the creatures that follow the singing.
+const wordsSwitch = $("music-words");
+const showWordsSwitch = (): void => wordsSwitch.setAttribute("aria-checked", String(songWords.on));
+showWordsSwitch();
+wordsSwitch.addEventListener("click", () => {
+  songWords.on = !songWords.on;
+  showWordsSwitch();
+});
 player.onEnd = () => {
   floor.setSong(songName());
   showDanceHint();
 };
 $("music-play").addEventListener("click", () => void playMusic(() => player.togglePause()));
-
-const isMusic = (f: File) =>
-  f.type.startsWith("audio/") || /\.(mp3|wav|ogg|oga|opus|flac|m4a|aac|webm)$/i.test(f.name);
 
 // ---------- videos ----------
 
@@ -1631,16 +2338,42 @@ function askSaveName(): Promise<string | undefined> {
 $("save").addEventListener("click", async () => {
   const name = await askSaveName();
   if (name === undefined) return;
-  // A new name goes into the code's header too, so the file says what it's called.
+  // A kit that creatures use, saved under a new name: renamed everywhere, or copied.
   const { file } = checkText(editor.text);
+  const from = source.kind === "mine" ? source.name : undefined;
+  let renaming: string | undefined;
+  if (file.kind === "kit" && from !== undefined && from !== name) {
+    const users = kitUsers(from);
+    if (users.length > 0) {
+      const choice = await choose(
+        `${listOf(users)} ${users.length === 1 ? "uses" : "use"} the kit ${from}. Rename it to ${name} everywhere, or save a copy called ${name} and leave ${from} as it is?`,
+        [{ label: "Save a copy" }, { label: "Rename", main: true }],
+      );
+      if (choice === -1) return;
+      if (choice === 1) renaming = from;
+    }
+  }
+  // A new name goes into the code's header too, so the file says what it's called.
   if (file.name !== "" && file.name !== name) {
     const { start, end } = file.nameSpan;
     const text = editor.text.slice(0, start) + name + editor.text.slice(end);
     editor.setText(text);
     show(text, true);
   }
+  let saving: Saving;
   try {
+    // Versions go on its `use` lines, and a kit keeps the old versions creatures use.
+    // A renamed kit is compared with itself under its old name, so its users keep what they use.
+    saving = prepareSave(renaming ?? name, editor.text);
+    if (saving.text !== editor.text) {
+      editor.setText(saving.text);
+      show(saving.text, true);
+    }
     saveCreature(name, editor.text);
+    if (renaming !== undefined) {
+      renameKitUses(renaming, name);
+      deleteCreature(renaming);
+    }
   } catch {
     await tell(
       "This browser won't keep it (its storage is full or turned off). Use Download instead.",
@@ -1650,7 +2383,25 @@ $("save").addEventListener("click", async () => {
   source = { kind: "mine", name };
   savedAs = editor.text;
   showSource();
+  if (saving.kept.length > 0) await tell(keptMessage(saving));
 });
+
+/** Says which items a kit kept as they were, and why: plain words for someone new to kits. */
+function keptMessage(saving: Saving): string {
+  const who = saving.users.length === 1 ? saving.users[0]! : saving.users.join(", ");
+  const changes = saving.kept.map((k) =>
+    k.becomes === undefined
+      ? `${k.name} stays in the kit`
+      : `your new ${k.name} is saved as version ${k.becomes}`,
+  );
+  return `${who} ${saving.users.length === 1 ? "uses" : "use"} the old ${listOf(saving.kept.map((k) => k.name))}, so ${saving.users.length === 1 ? "it keeps" : "they keep"} it as it was: ${listOf(changes)}. New creatures get the newest.`;
+}
+
+function listOf(words: string[]): string {
+  return words.length <= 1
+    ? words.join("")
+    : `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`;
+}
 
 // Sharing needs the share relay, which only the website's build is given.
 $("share").hidden = !canShare();
@@ -1666,7 +2417,8 @@ $("share").addEventListener("click", async () => {
     await tell("This creature has problems in its code. Fix them first, then share it.");
     return;
   }
-  await shareWithCommunity(program.file.name, editor.text);
+  // The kits it uses go with it, so it builds for everyone.
+  await shareWithCommunity(program.file.name, withKitBlocks(program));
 });
 
 $("delete").addEventListener("click", async () => {
@@ -1685,7 +2437,9 @@ type SaveWindow = Window & {
 };
 
 $("download").addEventListener("click", async () => {
-  const text = editor.text;
+  // The kits it uses go into the file, so it opens anywhere.
+  const program = checkText(editor.text);
+  const text = program.ok ? withKitBlocks(program) : editor.text;
   const name = `${creatureName()}.genie`;
   const picker = (window as SaveWindow).showSaveFilePicker;
   if (picker) {
@@ -1760,7 +2514,9 @@ async function openFile(file: File): Promise<void> {
 async function offerDefinition(text: string): Promise<boolean> {
   const file = checkText(text).file;
   const creature = current?.program.file;
-  if (file.kind === "creature" || creature?.kind !== "creature") return false;
+  // A kit is used by name (`use Sea`), not put into a creature, so it opens on its own.
+  if (file.kind === "creature" || file.kind === "kit" || creature?.kind !== "creature")
+    return false;
   const question =
     file.kind === "background"
       ? `Put the background ${file.name} behind ${creature.name}?`
@@ -1780,7 +2536,7 @@ async function offerDefinition(text: string): Promise<boolean> {
 function putIn(text: string): boolean {
   const { kind, name } = checkText(text).file;
   const lines = definitionLines(text);
-  if (kind === "creature" || !lines) return false;
+  if (kind === "creature" || kind === "kit" || !lines) return false;
   const out = withDefinition(editor.text, kind, lines, name);
   if (out === undefined) return false;
   editor.setText(out);
@@ -1825,17 +2581,54 @@ window.addEventListener("dragleave", (e) => {
 window.addEventListener("drop", async (e) => {
   e.preventDefault();
   drop.hidden = true;
-  const item = e.dataTransfer?.items[0] as
+  // What was dropped is only readable until the first await, so it's all taken first.
+  const items = [...(e.dataTransfer?.items ?? [])].filter((i) => i.kind === "file");
+  const entries = items.map((i) => i.webkitGetAsEntry());
+  const files = [...(e.dataTransfer?.files ?? [])];
+  const item = items[0] as
     (DataTransferItem & { getAsFileSystemHandle?: () => Promise<unknown> }) | undefined;
-  const handle = await item?.getAsFileSystemHandle?.();
-  if (handle && (handle as { kind?: string }).kind === "file")
-    return openHandle(handle as FileHandleLike);
-  const file = e.dataTransfer?.files[0];
+  const handle = item?.getAsFileSystemHandle?.().catch(() => undefined);
+  // Folders, or several songs, play one after another.
+  if (entries.some((en) => en?.isDirectory) || files.filter(isMusic).length > 1) {
+    const found: { file: File; path: string }[] = [];
+    for (const entry of entries) if (entry) await entrySongs(entry, found);
+    await playFound(found);
+    return;
+  }
+  const file = files[0];
   if (file && isMusic(file)) {
     if (current && mode !== "dance") setMode("dance");
     await playFile(file);
-  } else if (file) await openFile(file);
+    return;
+  }
+  const opened = await handle;
+  if (opened && (opened as { kind?: string }).kind === "file")
+    return openHandle(opened as FileHandleLike);
+  if (file) await openFile(file);
 });
+
+/** The music files in something dropped: a file, or a folder and the folders inside it. */
+async function entrySongs(
+  entry: FileSystemEntry,
+  out: { file: File; path: string }[],
+): Promise<void> {
+  if (out.length >= MOST_SONGS) return;
+  if (entry.isFile) {
+    if (!isMusic({ name: entry.name })) return;
+    const file = await new Promise<File>((ok, fail) =>
+      (entry as FileSystemFileEntry).file(ok, fail),
+    );
+    out.push({ file, path: entry.fullPath });
+    return;
+  }
+  const reader = (entry as FileSystemDirectoryEntry).createReader();
+  // A folder's entries come a batch at a time, until an empty batch.
+  for (;;) {
+    const batch = await new Promise<FileSystemEntry[]>((ok, fail) => reader.readEntries(ok, fail));
+    if (batch.length === 0) break;
+    for (const child of batch) await entrySongs(child, out);
+  }
+}
 
 $("reset").addEventListener("click", () => view.resetView());
 
@@ -1855,6 +2648,7 @@ function showShortcuts(): void {
     [
       "F: full screen, in View, Morph and Dance (Esc or F again to leave)",
       "[ and ]: the previous or next creature, while dancing",
+      ", and .: the song before or the next song, while a folder or several songs play",
       "1 to 9: the dance styles in the Style menu, while dancing",
       "F12 or Ctrl+click (⌘+click on a Mac) on a name in the code: jump to where it's defined",
       "F2 on a name in the code: rename it everywhere it's used",
@@ -1984,6 +2778,8 @@ window.addEventListener("keydown", (e) => {
   if (e.key === "?") showShortcuts();
   // [ and ] switch creatures while dancing, so it can be done in full screen.
   if (mode === "dance" && (e.key === "[" || e.key === "]")) stepCreature(e.key === "]" ? 1 : -1);
+  // , and . switch songs while a list plays.
+  if (songList && (e.key === "," || e.key === ".")) stepSong(e.key === "." ? 1 : -1);
   // Number keys switch styles while dancing, as the original's function keys did.
   const n = Number(e.key);
   if (mode === "dance" && Number.isInteger(n) && n >= 1 && n <= styleSelect.options.length) {

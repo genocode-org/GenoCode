@@ -1,9 +1,24 @@
 {
   "name": "@genocode/music",
-  "version": "0.0.0",
-  "private": true,
-  "description": "Turns music into the music.* inputs that GenoCode creatures read.",
+  "version": "0.1.5",
+  "description": "Turns music into numbers you can use: loudness by band, hits, beat, tempo, mood, notes and where the song is going. Plays files, addresses, the microphone or a browser tab, or reads raw samples.",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/genocode-org/GenoCode.git",
+    "directory": "packages/music"
+  },
+  "homepage": "https://github.com/genocode-org/GenoCode/tree/main/packages/music#readme",
+  "bugs": "https://github.com/genocode-org/GenoCode/issues",
+  "keywords": [
+    "music",
+    "audio",
+    "beat",
+    "tempo",
+    "visualizer",
+    "web-audio",
+    "analysis"
+  ],
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -16,7 +31,10 @@
   "files": [
     "dist"
   ],
-  "dependencies": {
-    "@genocode/core": "^0.11.0"
+  "devDependencies": {
+    "@genocode/core": "^0.14.0"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

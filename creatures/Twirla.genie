@@ -68,7 +68,7 @@ let order = [0, 4, 2, 6, 1, 5, 3, 7]
 
 grow height
 move (0, hop_height * hop, 0) // bob up between beats
-roll sway * swing // swing the hips
+roll right sway * swing // swing the hips
 
 // The camera looks at the middle of the dancer, halfway between the hem of the skirt and the tips of
 // the antennae, and the dance turns the dancer round it. The hem hangs lower the longer the skirt
@@ -81,12 +81,12 @@ branch {
 }
 
 branch {
-  pitch 90 // facing down
+  turn down 90 // facing down
   skirt
 }
 
 branch {
-  pitch lean - 90 // facing up, leaning
+  turn up 90 - lean // facing up, leaning
   torso
   branch {
     back 0.45
@@ -129,9 +129,9 @@ part tier(t, amount) {
   let width = frill * 7 * waist / panels * grown
   repeat panels as i {
     branch {
-      roll 360 * (i + 0.5 * t) / panels + twirl * swing
+      roll right 360 * (i + 0.5 * t) / panels + twirl * swing
       move (0, waist * 0.45, 0)
-      pitch -(flare_now + 12 * t)
+      turn up flare_now + 12 * t
       stroke {
         repeat 8 as s {
           let along = s / 7
@@ -141,9 +141,9 @@ part tier(t, amount) {
           lay { grow (width * (0.6 + 2.4 * along), 0.06 * grown, 1) }
           if s < 7 {
             forward reach / 7
-            pitch -bell
-            yaw twirl * swing * 0.06 // the hem trails behind the swirl
-            roll ruffle * noise((i * 1.7 + t * 5, s * 0.5, time * 0.6))
+            turn up bell
+            turn left twirl * swing * 0.06 // the hem trails behind the swirl
+            roll right ruffle * noise((i * 1.7 + t * 5, s * 0.5, time * 0.6))
           }
         }
       }
@@ -167,7 +167,7 @@ part torso {
       lay { grow (mix(stem, max(hips.x, stem), hip_part), mix(stem, max(max(hips.x, hips.y), stem), hip_part), 1) }
       if i < 18 {
         forward 3 / 18
-        yaw sway * swing * 0.25 / 3
+        turn left sway * swing * 0.25 / 3
       }
     }
   }
@@ -182,7 +182,7 @@ part arm(side) {
   gene fan = 0.8 in 0..1.5 // how big the fans in the hands are
 
   let flow = groove(wave(own_beat + 0.25 * side), wave(beat + 0.25 * side) * (0.3 + 0.7 * music.mid))
-  yaw 90 - raise - ripple * flow * 0.5
+  turn left 90 - raise - ripple * flow * 0.5
   stroke {
     repeat 9 as i {
       let along = i / 8
@@ -191,8 +191,8 @@ part arm(side) {
       lay { grow waist * 0.32 * (1 - 0.45 * along) }
       if i < 8 {
         forward reach / 8
-        yaw -ripple * flow * 0.12
-        pitch 6 * flow
+        turn right ripple * flow * 0.12
+        turn down 6 * flow
       }
     }
   }
@@ -205,7 +205,7 @@ part hand_fan(amount) {
   reshape { grow (0.35, 0.06, 0.9) }
   repeat 5 as k {
     branch {
-      yaw (k - 2) * 18
+      turn left (k - 2) * 18
       forward 0.45
       colour hsv(skirt_hue + hem_shift + 6 * k, petal_sat, 1)
       shine 0.6
@@ -240,9 +240,9 @@ part headpiece {
   repeat 8 as k {
     let grown_in = shown(clamp(crown - k, 0, 1))
     branch {
-      roll 360 * order[k] / 8
+      roll right 360 * order[k] / 8
       forward head_size * 0.3
-      pitch 40
+      turn down 40
       forward head_size * 0.35 * grown_in
       colour hsv(skirt_hue - 20 + 5 * order[k], petal_sat, 1)
       shine 0.5
@@ -255,7 +255,7 @@ part headpiece {
   symmetric x {
     branch {
       forward head_size * 0.35
-      yaw 25
+      turn left 25
       stroke {
         repeat 7 as i {
           colour hsv(skirt_hue + hem_shift, petal_sat, 0.9)
@@ -263,8 +263,8 @@ part headpiece {
           lay { grow 0.07 * head_size * (1 - i / 9) }
           if i < 6 {
             forward max(antennae, 0.02) / 6
-            yaw 5 + flick * flicking / 6
-            pitch -2
+            turn left 5 + flick * flicking / 6
+            turn up 2
           }
         }
       }

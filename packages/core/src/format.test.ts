@@ -8,6 +8,18 @@ function fmt(text: string): string {
 }
 
 describe("formatter", () => {
+  it("writes the turning words as they were written", () => {
+    expect(fmt("creature T\nturn  up 30\nturn left 2*a\nroll right 5\npitch -90\n")).toBe(
+      "creature T\nturn up 30\nturn left 2 * a\nroll right 5\npitch -90\n",
+    );
+  });
+
+  it("puts a negative roll angle in brackets so `left` stays a word", () => {
+    expect(fmt("creature T\nroll left (-5)\nroll left (-a)\n")).toBe(
+      "creature T\nroll left (-5)\nroll left (-a)\n",
+    );
+  });
+
   it("lays out statements, blocks and spacing", () => {
     const input =
       "creature T\nlet  a=1+2*3\nif a>1{\nforward a;lay\n}else if a<0 {\nback 1\n}else{\nyaw 2\n}\n";
@@ -21,6 +33,18 @@ describe("formatter", () => {
       "dance D\nmorph   follows music.mid  speed 2\nreverse on music.bass drops  by 1  on 4 off 4\nspin follows music.hit from 45 to 170 smooth 0\n";
     expect(fmt(input)).toBe(
       "dance D\nmorph follows music.mid speed 2\nreverse on music.bass drops by 1 on 4 off 4\nspin follows music.hit from 45 to 170 smooth 0\n",
+    );
+  });
+
+  it("writes `camera` as it is", () => {
+    expect(fmt("creature T\nbranch {\n  forward 9\n  camera\n}\nlay\n")).toBe(
+      "creature T\nbranch {\n  forward 9\n  camera\n}\nlay\n",
+    );
+  });
+
+  it("writes `shuffle variants` with one space", () => {
+    expect(fmt("creature T\nshuffle   variants\nlay\n")).toBe(
+      "creature T\nshuffle variants\nlay\n",
     );
   });
 
@@ -42,6 +66,12 @@ describe("formatter", () => {
     for (const [input, output] of cases) {
       expect(fmt(`creature T\nlet v = ${input}\n`)).toBe(`creature T\nlet v = ${output}\n`);
     }
+  });
+
+  it("gives each gene in a variant a line of its own", () => {
+    expect(fmt("creature T\ngene a = 1 in 0..2\nvariant V { a = 2 }\nvariant W {}\nlay\n")).toBe(
+      "creature T\ngene a = 1 in 0..2\n\nvariant V {\n  a = 2\n}\n\nvariant W {}\n\nlay\n",
+    );
   });
 
   it("doesn't line up genes, variant settings or their comments", () => {

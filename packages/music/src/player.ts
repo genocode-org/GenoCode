@@ -2,7 +2,7 @@
 // another browser tab. The sound passes through a small audio worklet that hands every sample to a
 // MusicAnalyser.
 
-import { silence, type MusicInputs } from "@genocode/core";
+import { silence, type MusicInputs } from "./inputs.js";
 import { MusicAnalyser } from "./analyser.js";
 
 /** The rate DancerDNA analysed at, so the octaves land where they did. */
@@ -41,12 +41,35 @@ export class MusicPlayer {
   /** What's playing: the file's name, the address, "Microphone" or "Another tab". */
   name = "";
   source: MusicSource | undefined;
+  /**
+   * The song's timed words, once they're found, for music.words and music.chorus: anything that
+   * gives those two values at a place in the song, in seconds. Set by whoever looks them up;
+   * forgotten when the music stops or changes. Without it both stay 0.
+   */
+  words: { at(seconds: number): { words: number; chorus: number } } | undefined;
   /** Called when the music stops by itself, as when the user stops sharing a tab. */
   onEnd: (() => void) | undefined;
+  /** Called when a song file or address plays to its end, which it only does when not looping. */
+  onSongEnd: (() => void) | undefined;
+  private looping = true;
 
   constructor() {
     this.audio.crossOrigin = "anonymous";
     this.audio.loop = true;
+    this.audio.addEventListener("ended", () => this.onSongEnd?.());
+  }
+
+  /**
+   * Whether a song starts again when it ends: yes for one song on its own, no while a list of songs
+   * plays, so the next one can follow.
+   */
+  get loop(): boolean {
+    return this.looping;
+  }
+
+  set loop(on: boolean) {
+    this.looping = on;
+    this.audio.loop = on;
   }
 
   /** Plays a music file. */
@@ -122,6 +145,7 @@ export class MusicPlayer {
     this.analyser = undefined;
     this.source = undefined;
     this.name = "";
+    this.words = undefined;
   }
 
   /** Whether there's music to listen to. */
@@ -147,8 +171,16 @@ export class MusicPlayer {
 
   /** The inputs for building a frame now: silence when there's no music or it's paused. */
   inputs(): { beat: number; music: MusicInputs } {
-    if (this.analyser === undefined || this.paused) return { beat: 0, music: silence() };
-    return { beat: this.analyser.beat(), music: this.analyser.music };
+    if (this.analyser === undefined) return { beat: 0, music: silence() };
+    // A song file's place is where it has reached, so a creature that follows the song is at the
+    // same point whenever the song is: after a pause, a jump or a start from the beginning.
+    const at = this.live ? undefined : this.audio.currentTime;
+    // While paused everything is still but the place, so the story doesn't jump back.
+    if (this.paused) return { beat: 0, music: { ...silence(), position: at ?? 0 } };
+    const music = at === undefined ? this.analyser.music : { ...this.analyser.music, position: at };
+    // The singing comes from the song's timed words, at the place the song has reached.
+    if (this.words === undefined || at === undefined) return { beat: this.analyser.beat(), music };
+    return { beat: this.analyser.beat(), music: { ...music, ...this.words.at(at) } };
   }
 
   /**
@@ -161,11 +193,18 @@ export class MusicPlayer {
     // graph has been awaited. The graph is joined up just after.
     this.audio.src = src;
     const playing = this.audio.play();
-    const ctx = await this.connect();
-    this.element ??= ctx.createMediaElementSource(this.audio);
-    this.element.connect(this.node!);
-    this.sendTo(ctx.destination);
-    this.begin(name, source);
+    try {
+      const ctx = await this.connect();
+      this.element ??= ctx.createMediaElementSource(this.audio);
+      this.element.connect(this.node!);
+      this.sendTo(ctx.destination);
+      this.begin(name, source);
+    } catch (e) {
+      // Not left playing where nothing is listening.
+      playing.catch(() => {});
+      this.stop();
+      throw e;
+    }
     try {
       await playing;
     } catch (e) {
@@ -174,14 +213,22 @@ export class MusicPlayer {
   }
 
   private async listenTo(stream: MediaStream, name: string, source: MusicSource): Promise<void> {
-    const ctx = await this.connect();
-    this.stream = stream;
-    this.microphone = ctx.createMediaStreamSource(stream);
-    this.microphone.connect(this.node!);
-    // Live sound isn't played back: the microphone would howl, and the tab plays its own. The
-    // worklet still runs.
-    this.sendTo(silentOutput(ctx));
-    this.begin(name, source);
+    try {
+      const ctx = await this.connect();
+      this.stream = stream;
+      this.microphone = ctx.createMediaStreamSource(stream);
+      this.microphone.connect(this.node!);
+      // Live sound isn't played back: the microphone would howl, and the tab plays its own. The
+      // worklet still runs.
+      this.sendTo(silentOutput(ctx));
+      this.begin(name, source);
+    } catch (e) {
+      // The microphone or the tab isn't left shared, with the browser showing it, when nothing
+      // can listen to it.
+      stream.getTracks().forEach((t) => t.stop());
+      if (this.stream === stream) this.stop();
+      throw e;
+    }
     // Stopping the sharing (from the browser's own bar) ends the tracks.
     for (const t of stream.getAudioTracks()) {
       t.addEventListener("ended", () => {
@@ -228,9 +275,16 @@ export class MusicPlayer {
   private async connect(): Promise<AudioContext> {
     if (this.context === undefined) {
       const ctx = new AudioContext({ sampleRate: RATE });
+      // A page whose Content Security Policy doesn't allow blob: scripts refuses the worklet.
       const url = URL.createObjectURL(new Blob([WORKLET], { type: "text/javascript" }));
-      await ctx.audioWorklet.addModule(url);
-      URL.revokeObjectURL(url);
+      try {
+        await ctx.audioWorklet.addModule(url);
+      } catch (e) {
+        void ctx.close();
+        throw e;
+      } finally {
+        URL.revokeObjectURL(url);
+      }
       const node = new AudioWorkletNode(ctx, "genocode-listen", {
         numberOfInputs: 1,
         numberOfOutputs: 1,

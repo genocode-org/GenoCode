@@ -59,9 +59,9 @@ export const TOOLBOX = {
     category("Turtle", HUES.turtle, [
       command("forward", n("1")),
       command("back", n("1")),
-      command("pitch", n("30")),
-      command("yaw", n("30")),
-      command("roll", n("30")),
+      command("turn up", n("30")),
+      command("turn left", n("30")),
+      command("roll left", n("30")),
       command("move", vector("0", "1", "0")),
       command("grow", n("0.8")),
       block({ type: "g_rotate", inputs: { ANGLE: n("45"), AXIS: name("x_axis") } }),
@@ -69,6 +69,7 @@ export const TOOLBOX = {
       block({ type: "g_branch" }),
       block({ type: "g_symmetric", fields: { AXIS: "x" } }),
       block({ type: "g_focuspoint" }),
+      block({ type: "g_camera" }),
       block({ type: "g_turtle", fields: { FIELD: "position" } }),
     ]),
     category("Shapes and colour", HUES.look, [
@@ -149,6 +150,7 @@ export const TOOLBOX = {
       }),
       block({ type: "g_variant", fields: { NAME: "Big" } }),
       block({ type: "g_breed", fields: { ON: "off" } }),
+      block({ type: "g_shuffle" }),
       block({ type: "g_setting", fields: { GENE: "size" }, inputs: { VALUE: n("2") } }),
     ]),
     category("Patterns", HUES.look, [

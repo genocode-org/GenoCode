@@ -1,7 +1,13 @@
 // A small software renderer: draws a creature into an RGBA image without a browser, for
 // `genie render`, thumbnails and tests. It uses the same shapes, camera and lights as the WebGL view.
 
-import { toRgb, type LaidShape, type Pattern, type Value } from "@genocode/core";
+import {
+  toRgb,
+  type CreatureCamera,
+  type LaidShape,
+  type Pattern,
+  type Value,
+} from "@genocode/core";
 import { creatureBounds, shapeGeometry } from "./geometry.js";
 import { strokeMesh } from "./stroke.js";
 import {
@@ -30,6 +36,13 @@ export interface RasterOptions {
   view?: View | undefined;
   /** The creature's focus point (`BuildResult.focus`), where the camera looks; if left out, the middle of its shapes. */
   focus?: readonly [number, number, number] | undefined;
+  /** The creature's own camera (`BuildResult.camera`), where it's seen from unless `view` is set. */
+  camera?: CreatureCamera | undefined;
+  /**
+   * Frames the creature as one that only turns about its up axis, by its height and width
+   * separately, as the app does while it dances upright (`frameCamera`). Seen from the front only.
+   */
+  upright?: boolean | undefined;
 }
 
 export interface Image {
@@ -181,14 +194,15 @@ export function rasterize(shapes: readonly LaidShape[], options: RasterOptions):
 
   const bounds = creatureBounds(shapes, options.focus);
   const aspect = options.width / options.height;
-  const cam = frameCamera(bounds, aspect, options.view);
+  const cam = frameCamera(bounds, aspect, options.view, options.upright, options.camera);
   const eye = cam.position;
   const axes = cameraAxes(cam);
   const { right, up } = axes;
   const forward: V3 = [-axes.back[0], -axes.back[1], -axes.back[2]];
   const focal = H / 2 / Math.tan((FIELD_OF_VIEW * Math.PI) / 360);
   // The lights turn with the camera, as in the app, so every side is lit as the front is.
-  const front = options.view ? cameraAxes(frameCamera(bounds, aspect)) : undefined;
+  const turned = options.view !== undefined || options.camera !== undefined;
+  const front = turned ? cameraAxes(frameCamera(bounds, aspect)) : undefined;
   const lights = [LIGHTS.key, LIGHTS.fill].map((l) =>
     front ? { ...l, direction: turnWith(l.direction, front, axes) } : l,
   );
@@ -203,6 +217,8 @@ export function rasterize(shapes: readonly LaidShape[], options: RasterOptions):
     .sort((p, q) => q.d - p.d)
     .map((p) => p.s);
 
+  // The sign of a front face's area on screen.
+  const FRONT = -1;
   const IDENTITY = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
   for (const shape of [...opaque, ...seeThrough]) {
     // A stroke's tube is already in world space, with a colour and look at each corner.
@@ -223,6 +239,13 @@ export function rasterize(shapes: readonly LaidShape[], options: RasterOptions):
     const count = pos.length / 3;
     const base: Rgb = toRgb(shape.colour);
     const alpha = alphaOf(shape);
+    // A see-through shape shows only its front faces, as in the app: its back faces would show
+    // through it. A mirroring matrix turns the corners' order round.
+    const det =
+      m[0]! * (m[5]! * m[10]! - m[6]! * m[9]!) -
+      m[4]! * (m[1]! * m[10]! - m[2]! * m[9]!) +
+      m[8]! * (m[1]! * m[6]! - m[2]! * m[5]!);
+    const backSign = alpha < 0.999 ? (det < 0 ? -1 : 1) * FRONT : 0;
 
     // Per corner: screen x, screen y, 1/distance, how much light falls on it (which the colour
     // and texture multiply), and the light it gives off whatever its colour (highlights and sheen).
@@ -282,6 +305,7 @@ export function rasterize(shapes: readonly LaidShape[], options: RasterOptions):
       if (iz[a] === 0 || iz[b] === 0 || iz[c] === 0) continue; // behind the camera
       const area = (sx[b]! - sx[a]!) * (sy[c]! - sy[a]!) - (sy[b]! - sy[a]!) * (sx[c]! - sx[a]!);
       if (area === 0 || !Number.isFinite(area)) continue;
+      if (backSign !== 0 && Math.sign(area) === -backSign) continue;
       const x0 = Math.max(0, Math.floor(Math.min(sx[a]!, sx[b]!, sx[c]!)));
       const x1 = Math.min(W - 1, Math.ceil(Math.max(sx[a]!, sx[b]!, sx[c]!)));
       const y0 = Math.max(0, Math.floor(Math.min(sy[a]!, sy[b]!, sy[c]!)));

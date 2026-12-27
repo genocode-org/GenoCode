@@ -96,17 +96,17 @@ for k from 0 to rings - 1 {
   let lift = pop * groove(crest(along, own_breath), (0.3 + 0.7 * music.bass) * crest(along, beat))
   for i from 0 to petals - 1 {
     branch {
-      roll i * 360 / petals + spin
+      roll right i * 360 / petals + spin
       move (0, bases[k], -0.03 * k * petal_length)
-      pitch tilt
+      turn down tilt
       move (0, reach / 2, lift * min(wide, reach))
       petal(wide, reach, hue_from + hue_span * along + checker * (i % 2) + flow * time)
     }
     // A gem in the gap between each two neighbouring petals, near their tips.
     branch {
-      roll (i + 0.5) * 360 / petals + spin
+      roll right (i + 0.5) * 360 / petals + spin
       move (0, bases[k], -0.03 * k * petal_length)
-      pitch tilt
+      turn down tilt
       move (0, reach * 0.8, 0)
       shape ball
       colour gem
@@ -159,7 +159,7 @@ part petal(wide, reach, hue) {
   let thick = thickness * min(wide, reach)
   // Each petal is turned a little in its own plane; `fit` shrinks it to keep it off its neighbours.
   let fit = 1 / (cos(swirl) + 0.5 * sin(abs(swirl)))
-  reshape { roll swirl; grow (wide, reach, 1) }
+  reshape { roll right swirl; grow (wide, reach, 1) }
 
   // A block with rounded corners, `across` wide and `deep` thick: two crossed blocks and a tube at
   // each corner.

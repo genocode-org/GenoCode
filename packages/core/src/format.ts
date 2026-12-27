@@ -2,6 +2,7 @@
 // brackets, and keeps names, values, structure and comments. The block editor prints code with it.
 
 import {
+  commandWords,
   type Block,
   type Comment,
   type Effect,
@@ -9,8 +10,10 @@ import {
   type Expr,
   type GeneDecl,
   type GeneSetting,
+  type ItemVersion,
   type SourceFile,
   type Stmt,
+  type UseDecl,
 } from "./ast.js";
 import { lex } from "./lexer.js";
 import { parse } from "./parser.js";
@@ -79,7 +82,8 @@ function isDefinition(s: Stmt): boolean {
     s.kind === "Background" ||
     s.kind === "Dance" ||
     s.kind === "Pattern" ||
-    s.kind === "Variant"
+    s.kind === "Variant" ||
+    s.kind === "Kit"
   );
 }
 
@@ -140,14 +144,22 @@ function simpleText(s: Stmt): string | undefined {
       return s.value ? `return ${expr(s.value)}` : "return";
     case "Breed":
       return `breed ${s.on ? "on" : "off"}`;
+    case "Shuffle":
+      return "shuffle variants";
     case "Print":
       return `print(${s.args.map(expr).join(", ")})`;
     case "Lay":
       return s.block ? undefined : "lay";
     case "FocusPoint":
       return "focuspoint";
-    case "Command":
-      return `${s.command} ${expr(s.value)}`;
+    case "Camera":
+      return "camera";
+    case "Command": {
+      // `roll left -5` would read as `roll (left - 5)`, so a negative angle goes in brackets.
+      const value = expr(s.value);
+      const safe = s.way && s.command === "roll" && value.startsWith("-") ? `(${value})` : value;
+      return `${commandWords(s)} ${safe}`;
+    }
     case "Rotate":
       return `rotate ${expr(s.angle)} around ${expr(s.axis)}`;
     case "Mirror":
@@ -161,12 +173,22 @@ function simpleText(s: Stmt): string | undefined {
     case "Effect":
       return `${s.name} ${effectSettings(s)}`;
     case "Gene":
-      return `gene ${s.name} = ${expr(s.value)}${s.range ? ` ${geneRangeText(s)}` : ""}`;
+      return `gene ${s.name} = ${expr(s.value)}${s.range ? ` ${geneRangeText(s)}` : ""}${versionText(s.version)}`;
+    case "Use":
+      return s.body ? undefined : useHeader(s);
     case "GeneSetting":
       return `${s.gene} = ${expr(s.value)}`;
     default:
       return undefined;
   }
+}
+
+function versionText(v: ItemVersion | undefined): string {
+  return v ? ` version ${v.value}` : "";
+}
+
+function useHeader(s: UseDecl): string {
+  return [`use ${s.name}`, ...s.pins.map((p) => `${p.name} ${p.version}`)].join(" ");
 }
 
 function effectArg(a: EffectArg): string {
@@ -186,8 +208,8 @@ function printStmt(out: string[], s: Stmt, level: number): void {
       printBlock(
         out,
         s.params.length > 0
-          ? `part ${s.name}(${s.params.map((p) => p.name).join(", ")})`
-          : `part ${s.name}`,
+          ? `part ${s.name}(${s.params.map((p) => p.name).join(", ")})${versionText(s.version)}`
+          : `part ${s.name}${versionText(s.version)}`,
         s.body,
         level,
       );
@@ -195,7 +217,7 @@ function printStmt(out: string[], s: Stmt, level: number): void {
     case "Function":
       printBlock(
         out,
-        `function ${s.name}(${s.params.map((p) => p.name).join(", ")})`,
+        `function ${s.name}(${s.params.map((p) => p.name).join(", ")})${versionText(s.version)}`,
         s.body,
         level,
       );
@@ -207,13 +229,19 @@ function printStmt(out: string[], s: Stmt, level: number): void {
       printBlock(out, "dance", s.body, level);
       return;
     case "Pattern":
-      printBlock(out, `pattern ${s.name}`, s.body, level);
+      printBlock(out, `pattern ${s.name}${versionText(s.version)}`, s.body, level);
       return;
-    case "Variant": {
-      const header = `variant ${s.name}`;
-      if (!tryOneLine(out, header, s.body, level)) printBlock(out, header, s.body, level);
+    case "Kit":
+      printBlock(out, `kit ${s.name}`, s.body, level, false, true);
       return;
-    }
+    case "Use":
+      // One gene to a line, always: these are values the app writes.
+      printBlock(out, useHeader(s), s.body!, level);
+      return;
+    case "Variant":
+      // One gene to a line, however few there are.
+      printBlock(out, `variant ${s.name}`, s.body, level);
+      return;
     case "If":
       s.branches.forEach((b, k) => {
         const header = `${k === 0 ? "if" : "} else if"} ${expr(b.condition)}`;
@@ -272,8 +300,7 @@ function tryOneLine(out: string[], header: string, b: Block, level: number): boo
   if (b.items.length === 0 || hasComments(b)) return false;
   const parts: string[] = [];
   for (const s of b.items) {
-    if (!["Command", "Rotate", "Mirror", "Let", "Assign", "GeneSetting"].includes(s.kind))
-      return false;
+    if (!["Command", "Rotate", "Mirror", "Let", "Assign"].includes(s.kind)) return false;
     parts.push(simpleText(s)!);
   }
   const line = `${pad(level)}${header} { ${parts.join("; ")} }`;
@@ -286,14 +313,22 @@ function tryOneLine(out: string[], header: string, b: Block, level: number): boo
  * Prints `header {`, the block, and `}`. With `chained`, the closing brace is left for the next
  * part of an if/else chain, whose header starts with `}`.
  */
-function printBlock(out: string[], header: string, b: Block, level: number, chained = false): void {
+function printBlock(
+  out: string[],
+  header: string,
+  b: Block,
+  level: number,
+  chained = false,
+  /** The block holds a file's items, as a kit block does: definitions get blank lines round them. */
+  items = false,
+): void {
   const empty = b.items.length === 0 && !hasComments(b);
   if (empty && !chained) {
     out.push(`${pad(level)}${header} {}`);
     return;
   }
   out.push(`${pad(level)}${header} {${b.open ? ` ${b.open.text}` : ""}`);
-  printItems(out, b.items, level + 1, false);
+  printItems(out, b.items, level + 1, items);
   printComments(out, b.endComments, level + 1, b.items.length === 0);
   if (chained) {
     // A comment after `}` can't stay on the `} else {` line, so it moves inside the block.

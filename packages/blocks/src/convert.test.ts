@@ -33,8 +33,25 @@ describe("code to blocks and back", () => {
     expect(roundTrip(text)).toBe(text);
   });
 
+  it("keeps shuffle variants", () => {
+    const text = "creature Shuffled\nshuffle variants\n\nlay\n\nvariant Big {\n  seed = 1\n}\n";
+    expect(roundTrip(text)).toBe(formatText(text).text);
+    expect(roundTrip(text)).toContain("\nshuffle variants\n");
+  });
+
+  it("keeps the turning words", () => {
+    const text =
+      "creature Turns\n\nturn up 30\nturn down 1\nturn left 2\nturn right 3\nroll left (-4)\nroll right 5\npitch 6\nyaw 7\nroll 8\n";
+    expect(roundTrip(text)).toBe(text);
+  });
+
   it("keeps a focus point", () => {
     const text = "creature Focus\n\nlay\nbranch {\n  forward 3\n  focuspoint\n}\n";
+    expect(roundTrip(text)).toBe(text);
+  });
+
+  it("keeps a camera", () => {
+    const text = "creature Seen\n\nlay\nbranch {\n  turn up 20\n  forward 12\n  camera\n}\n";
     expect(roundTrip(text)).toBe(text);
   });
 

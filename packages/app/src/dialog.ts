@@ -30,15 +30,21 @@ interface Field {
 }
 
 /**
- * Shows a message with some buttons and waits for one. Gives the button's index, or -1 when the
- * dialog is closed with Escape.
+ * Shows a message with some buttons and waits for one, with `content` (such as pictures) under the
+ * message. Gives the button's index, or -1 when the dialog is closed with Escape.
  */
-export function choose(message: string, choices: Choice[], field?: Field): Promise<number> {
+export function choose(
+  message: string,
+  choices: Choice[],
+  field?: Field,
+  content?: HTMLElement,
+): Promise<number> {
   const dialog = document.createElement("dialog");
   dialog.className = "ask";
   const text = document.createElement("p");
   text.textContent = message;
   dialog.append(text);
+  if (content) dialog.append(content);
   const note = document.createElement("p");
   note.className = "ask-note";
   if (field) dialog.append(field.input, note);

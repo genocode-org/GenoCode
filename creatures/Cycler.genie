@@ -31,10 +31,22 @@ pattern Clouds {
 
 // Each member turns the bands a fifth of the way on from the one before, so the morph loop keeps
 // them flowing the same way all the way round.
-variant Member2 { hue = 162.4; Clouds.phase = (0.309, 0.9511, 0) }
+variant Member2 {
+  hue = 162.4
+  Clouds.phase = (0.309, 0.9511, 0)
+}
 
-variant Member3 { hue = 220.7; Clouds.phase = (-0.809, 0.5878, 0) }
+variant Member3 {
+  hue = 220.7
+  Clouds.phase = (-0.809, 0.5878, 0)
+}
 
-variant Member4 { hue = 158.9; Clouds.phase = (-0.809, -0.5878, 0) }
+variant Member4 {
+  hue = 158.9
+  Clouds.phase = (-0.809, -0.5878, 0)
+}
 
-variant Member5 { hue = 138.7; Clouds.phase = (0.309, -0.9511, 0) }
+variant Member5 {
+  hue = 138.7
+  Clouds.phase = (0.309, -0.9511, 0)
+}

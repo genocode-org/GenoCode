@@ -48,7 +48,7 @@ sharpness 1
 shine 1
 // Monsters that grow big are shrunk with `overall`, so the camera frames the whole family.
 grow overall
-pitch 90
+turn down 90
 coral
 monster
 
@@ -60,7 +60,7 @@ part coral {
     let width = 20 * sin(22.5)
     repeat 8 as k {
       branch {
-        yaw 45 * k
+        turn left 45 * k
         segment(1, 0, 0, 0, 10, 0, width)
         fan(1, coral_up, width)
         fan(-1, coral_down, width)
@@ -90,10 +90,10 @@ part fan(direction, tubeness, start_width) {
 part segment(direction, shift, spiral, rise, reach, along, width) {
   branch {
     move (0, -direction * shift, 0)
-    yaw direction * spiral
-    pitch direction * rise
+    turn left direction * spiral
+    turn down direction * rise
     forward reach * coral_spread
-    roll -90
+    roll left 90
     colour coral_colours(0.5 + along * direction)
     grow (width, width, 5)
     lay
@@ -104,9 +104,9 @@ part monster {
   branch {
     grow monster_size
     move (0, monster_height, 0)
-    roll monster_turn.z
-    yaw monster_turn.y
-    pitch monster_turn.x
+    roll right monster_turn.z
+    turn left monster_turn.y
+    turn down monster_turn.x
     head
     eyes
     tentacles
@@ -117,11 +117,11 @@ part head {
   branch {
     shape ball
     grow head_size
-    reshape { roll head_turn.z; yaw head_turn.y; pitch head_turn.x }
+    reshape { roll right head_turn.z; turn left head_turn.y; turn down head_turn.x }
     grow head_stretch
-    pitch -head_turn.x
-    yaw -head_turn.y
-    roll -head_turn.z
+    turn up head_turn.x
+    turn right head_turn.y
+    roll left head_turn.z
     colour head_colour
     lay
   }
@@ -133,9 +133,9 @@ part eyes {
     // grow in and out smoothly while it morphs.
     repeat 35 as k {
       let along = k / 34
-      roll scatter(1398.73, 1713.58, 1.3424, along)
-      yaw scatter(1989.34, 1433.78, 5.9346, along)
-      pitch scatter(567.972, 917.12, 0.7753, along)
+      roll right scatter(1398.73, 1713.58, 1.3424, along)
+      turn left scatter(1989.34, 1433.78, 5.9346, along)
+      turn down scatter(567.972, 917.12, 0.7753, along)
       let size = 1 + eye_size_spread * sin(180 * eye_size_waves * along)
       size *= max(clamp(eye_count - k, 0, 1), 0.000001) // the last eye is cut short
       branch {
@@ -173,9 +173,9 @@ part tentacles {
     // All four tentacles, growing in and out like the eyes.
     repeat 4 as k {
       let along = k / 3
-      roll scatter(1597.11, 143.324, 0.7739, along)
-      yaw scatter(343.398, 1339.13, 3.916, along)
-      pitch scatter(1259.35, 987.997, 1.1193, along)
+      roll right scatter(1597.11, 143.324, 0.7739, along)
+      turn left scatter(343.398, 1339.13, 3.916, along)
+      turn down scatter(1259.35, 987.997, 1.1193, along)
       let completeness = 0.5 + 0.5 * sin(180 * tentacle_waves * along)
       completeness *= clamp(tentacle_count - k, 0, 1) // the last tentacle is cut short
       branch {
@@ -203,9 +203,9 @@ part tentacle(completeness) {
       lay
       forward 0.4
       grow taper
-      roll curl.z * sin(180 * curl_waves.z * (along + curl_start.z))
-      pitch curl.x * sin(180 * curl_waves.x * (along + curl_start.x))
-      yaw curl.y * sin(180 * curl_waves.y * (along + curl_start.y))
+      roll right curl.z * sin(180 * curl_waves.z * (along + curl_start.z))
+      turn down curl.x * sin(180 * curl_waves.x * (along + curl_start.x))
+      turn left curl.y * sin(180 * curl_waves.y * (along + curl_start.y))
       forward 0.4
       size *= taper
     }

@@ -78,6 +78,18 @@
               </svg>
               New creature
             </button>
+            <button
+              id="new-kit"
+              type="button"
+              role="menuitem"
+              title="Start a kit: parts that many of your creatures can share"
+            >
+              <svg class="ico sm" viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="3" y="7" width="18" height="13" rx="2" />
+                <path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M12 11v6M9 14h6" />
+              </svg>
+              New kit
+            </button>
             <button id="open" type="button" role="menuitem">
               <svg class="ico sm" viewBox="0 0 24 24" aria-hidden="true">
                 <path
@@ -128,6 +140,20 @@
                 <path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />
               </svg>
               Delete from this browser
+            </button>
+            <hr />
+            <button
+              id="put-in-kit"
+              type="button"
+              role="menuitem"
+              title="Move one of this creature's parts into a kit, so your other creatures can use it too"
+              hidden
+            >
+              <svg class="ico sm" viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="3" y="7" width="18" height="13" rx="2" />
+                <path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 12h18" />
+              </svg>
+              Put a part in a kit…
             </button>
             <hr />
             <button id="shortcuts" class="wide-only" type="button" role="menuitem">
@@ -546,7 +572,7 @@
                 class="ibtn solid"
                 aria-haspopup="menu"
                 aria-expanded="false"
-                title="Choose what to dance to: a music file, a web address, the microphone or another tab"
+                title="Choose what to dance to: music files, a folder of songs, a web address, the microphone or another tab"
               >
                 <svg class="ico sm" viewBox="0 0 24 24" aria-hidden="true">
                   <path d="M9 18V5l11-2v13" />
@@ -560,12 +586,30 @@
               </button>
               <div id="music-menu" class="menu glass up" role="menu" hidden>
                 <div class="menu-head">Dance to</div>
-                <button id="music-file" type="button" role="menuitem">
+                <button
+                  id="music-file"
+                  type="button"
+                  role="menuitem"
+                  title="Pick one song, or several to play one after another"
+                >
                   <svg class="ico sm" viewBox="0 0 24 24" aria-hidden="true">
                     <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
                     <path d="M14 3v5h5" />
                   </svg>
-                  A music file…
+                  Music files…
+                </button>
+                <button
+                  id="music-folder"
+                  type="button"
+                  role="menuitem"
+                  title="Play all the songs in a folder, and the folders inside it, one after another"
+                >
+                  <svg class="ico sm" viewBox="0 0 24 24" aria-hidden="true">
+                    <path
+                      d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"
+                    />
+                  </svg>
+                  A folder of music…
                 </button>
                 <button id="music-url" type="button" role="menuitem">
                   <svg class="ico sm" viewBox="0 0 24 24" aria-hidden="true">
@@ -588,14 +632,69 @@
                   </svg>
                   Sound from another tab…
                 </button>
+                <hr />
+                <button
+                  id="music-words"
+                  type="button"
+                  role="menuitemcheckbox"
+                  aria-checked="true"
+                  title="Looks up the song's words on lrclib.net, a free library of song words, so creatures can follow the singing. The song's artist, title and length are sent there."
+                >
+                  <svg class="ico sm tick" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M5 12l5 5 9-10" />
+                  </svg>
+                  Follow the singing
+                </button>
+                <div id="music-list" hidden>
+                  <hr />
+                  <div class="menu-head" id="music-list-head">Playing</div>
+                  <button
+                    id="music-shuffle"
+                    type="button"
+                    role="menuitemcheckbox"
+                    aria-checked="false"
+                    title="Play the songs in a random order instead of by their names"
+                  >
+                    <svg class="ico sm tick" viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M5 12l5 5 9-10" />
+                    </svg>
+                    Shuffle
+                  </button>
+                  <button
+                    id="music-new-creature"
+                    type="button"
+                    role="menuitemcheckbox"
+                    aria-checked="false"
+                    title="When the next song starts, the next creature in the creature menu dances to it, in its own dance style if it has one"
+                  >
+                    <svg class="ico sm tick" viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M5 12l5 5 9-10" />
+                    </svg>
+                    A new creature for each song
+                  </button>
+                  <div id="music-list-songs"></div>
+                </div>
                 <div id="music-recent" hidden>
                   <hr />
                   <div class="menu-head">Recent</div>
                   <div id="music-recent-list"></div>
                 </div>
               </div>
-              <input id="music-input" type="file" accept="audio/*" hidden />
+              <input id="music-input" type="file" accept="audio/*" multiple hidden />
+              <input id="music-folder-input" type="file" webkitdirectory hidden />
             </div>
+            <button
+              id="music-previous"
+              type="button"
+              class="ibtn icon"
+              title="The song before (,)"
+              aria-label="The song before"
+              hidden
+            >
+              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M18 6l-9 6 9 6zM6 6v12" />
+              </svg>
+            </button>
             <button
               id="music-play"
               type="button"
@@ -613,6 +712,18 @@
               <svg class="ico when-live" viewBox="0 0 24 24" aria-hidden="true">
                 <rect x="9" y="3" width="6" height="11" rx="3" />
                 <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+              </svg>
+            </button>
+            <button
+              id="music-next"
+              type="button"
+              class="ibtn icon"
+              title="The next song (.)"
+              aria-label="The next song"
+              hidden
+            >
+              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M6 6l9 6-9 6zM18 6v12" />
               </svg>
             </button>
             <div id="meters" class="meters" aria-label="What the creature hears"></div>
@@ -664,8 +775,24 @@
               <button type="button" data-dock="blocks" aria-pressed="false">Blocks</button>
               <button type="button" data-dock="both" aria-pressed="false">Both</button>
             </div>
+            <div
+              id="kit-tabs"
+              class="seg kit-tabs"
+              role="group"
+              aria-label="Kits it uses"
+              hidden
+            ></div>
             <span class="grow"></span>
             <span id="dock-status" class="dock-status"></span>
+            <button
+              id="save-kit"
+              type="button"
+              class="ibtn"
+              title="Keep the changes to this kit. Creatures that use it stay as they are until you update them."
+              hidden
+            >
+              Save kit
+            </button>
             <button
               id="dock-close"
               type="button"
@@ -682,6 +809,7 @@
             <section id="steps" class="steps" aria-label="Steps"></section>
             <section id="blocks" class="blocks" aria-label="Blocks" hidden></section>
             <section id="code" class="code" aria-label="Code"></section>
+            <section id="kit-code" class="code" aria-label="The kit's code" hidden></section>
           </div>
           <div
             id="dock-resize"
@@ -700,6 +828,14 @@
           <section id="step-section" hidden>
             <h2>Chosen step</h2>
             <div id="step-details"></div>
+          </section>
+          <section id="kits-section" hidden>
+            <h2>Kits</h2>
+            <ul id="kits" class="kits"></ul>
+          </section>
+          <section id="versions-section" hidden>
+            <h2>Versions</h2>
+            <ul id="versions" class="kits"></ul>
           </section>
           <section>
             <h2>Genes <span id="gene-count" class="count"></span></h2>

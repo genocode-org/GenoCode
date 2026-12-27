@@ -2,7 +2,7 @@
 // creature menu. Each is drawn once and kept, by its text.
 
 import { onFieldReady, Thumbnails } from "@genocode/render";
-import { buildCreature, checkText, fromProgram } from "./creature.js";
+import { buildCreature, checkText, fromProgram } from "@genocode/stage";
 
 const thumbnails = new Thumbnails();
 const pictures = new Map<string, string>();
@@ -34,7 +34,7 @@ export function pictureOf(text: string, width = 200, height = 150): string | und
   canvas.width = Math.round(width * ratio);
   canvas.height = Math.round(height * ratio);
   const { built, background } = buildCreature(fromProgram(program));
-  thumbnails.draw(canvas, built.shapes, background, built.focus);
+  thumbnails.draw(canvas, built.shapes, background, built.focus, built.camera);
   const src = canvas.toDataURL();
   pictures.set(text, src);
   return src;

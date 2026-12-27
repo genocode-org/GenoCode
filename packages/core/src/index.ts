@@ -5,9 +5,31 @@
 export const FILE_EXTENSION = ".genie";
 
 export type * from "./ast.js";
+export { commandWords } from "./ast.js";
 export { lex, KEYWORDS, type Token, type TokenKind, type LexResult } from "./lexer.js";
 export { parse, type ParseResult } from "./parser.js";
 export { check, type CheckResult, type NameReference, type Variant } from "./checker.js";
+export { type CheckOptions, type KitUse } from "./kits.js";
+export {
+  applyTextEdits,
+  keepVersions,
+  kitNeeds,
+  kitsFromBlocks,
+  kitVersions,
+  moveToKit,
+  newerItems,
+  pinEdits,
+  removeVersionEdits,
+  renameKitEdits,
+  staleSettingEdits,
+  updateEdits,
+  withKitBlocks,
+  type ItemVersionInfo,
+  type KeptVersion,
+  type KitsFromBlocks,
+  type MovedToKit,
+  type NewerItem,
+} from "./versioning.js";
 export {
   applyEdits,
   rename,
@@ -27,6 +49,8 @@ export {
   patternFileText,
   DEFAULT_LIMITS,
   MUSIC_FIELDS,
+  MUSIC_RANGES,
+  musicRange,
   silence,
   type BackgroundResult,
   type PatternOptions,
@@ -37,6 +61,7 @@ export {
   type TriggerKind,
   type BuildOptions,
   type BuildResult,
+  type CreatureCamera,
   type Inputs,
   type LaidShape,
   type PathStep,
@@ -109,6 +134,9 @@ export {
   geneRange,
   helpAt,
   KEYWORD_HELP,
+  KIT_WORD_HELP,
+  SHUFFLE_HELP,
+  CAMERA_HELP,
   MEMBER_HELP,
   type Completion,
   type CompletionKind,

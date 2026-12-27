@@ -77,6 +77,22 @@ describe("strokes", () => {
     expect(Math.max(...zs)).toBeCloseTo(2.5);
   });
 
+  it("keeps its width when the turtle steps sideways along it, so the side axis runs along the tube", () => {
+    for (const step of ["move (1, 0, 0)", "move (0, 1, 0)"]) {
+      const mesh = strokeMesh(
+        strokeOf(`stroke {\n  repeat 4 {\n    lay\n    ${step}\n  }\n}`).points!,
+      )!;
+      const axis = step === "move (1, 0, 0)" ? 0 : 1;
+      let widest = 0;
+      for (let i = 0; i < mesh.position.length / 3; i++) {
+        const p = corner(mesh.position, i);
+        p[axis] = 0;
+        widest = Math.max(widest, Math.hypot(p[0]!, p[1]!, p[2]!));
+      }
+      expect(widest).toBeCloseTo(0.5);
+    }
+  });
+
   it("faces every triangle outwards, also on curved, flattened and mirrored strokes", () => {
     for (const body of [
       "stroke {\n  repeat 6 {\n    lay { grow (0.6, 0.2, 1) }\n    forward 1\n    yaw 40\n    roll 30\n  }\n}",
@@ -141,14 +157,63 @@ describe("framing", () => {
     const b = creatureBounds(shapes("lay\nforward 4\nlay"));
     expect(b.centre).toEqual([0, 0, 2]);
     expect(b.radius).toBeCloseTo(Math.hypot(1, 1, 5) / 2);
-    expect(creatureBounds([])).toEqual({ centre: [0, 0, 0], radius: 1 });
+    expect(creatureBounds([])).toEqual({
+      centre: [0, 0, 0],
+      radius: 1,
+      upright: { height: 1, around: 1 },
+    });
   });
 
   it("centres the sphere on a focus point, reaching the furthest shape", () => {
     const b = creatureBounds(shapes("lay\nforward 4\nlay"), [0, 0, 0]);
     expect(b.centre).toEqual([0, 0, 0]);
     expect(b.radius).toBeCloseTo(Math.hypot(0.5, 0.5, 4.5));
-    expect(creatureBounds([], [1, 2, 3])).toEqual({ centre: [1, 2, 3], radius: 1 });
+    expect(creatureBounds([], [1, 2, 3])).toEqual({
+      centre: [1, 2, 3],
+      radius: 1,
+      upright: { height: 1, around: 1 },
+    });
+  });
+
+  it("puts an upright cylinder round every shape, about the same centre", () => {
+    // A column of balls, 6 high, on the focus point at its foot.
+    const b = creatureBounds(shapes("pitch -90\nrepeat 6 {\n  lay\n  forward 1\n}"), [0, 0, 0]);
+    expect(b.upright!.height).toBeCloseTo(5.5);
+    expect(b.upright!.around).toBeCloseTo(Math.hypot(0.5, 0.5));
+  });
+
+  it("frames an upright creature by its height on a tall screen", () => {
+    const tall = {
+      centre: [0, 0, 0] as [number, number, number],
+      radius: 5,
+      upright: { height: 5, around: 1 },
+    };
+    const sphere = frameCamera(tall, 9 / 16);
+    const cylinder = frameCamera(tall, 9 / 16, undefined, true);
+    // Much nearer, so it fills the height instead of a square across the width.
+    expect(cylinder.position[2]).toBeLessThan(sphere.position[2] * 0.6);
+    // Still far enough that its top and bottom stay in the picture.
+    const half = (20 * Math.PI) / 180;
+    expect(cylinder.position[2] - 1).toBeGreaterThan(5 / Math.tan(half));
+    // A wide creature on a tall screen is framed by its width.
+    const wide = {
+      centre: [0, 0, 0] as [number, number, number],
+      radius: 3,
+      upright: { height: 1, around: 3 },
+    };
+    const w = frameCamera(wide, 9 / 16, undefined, true).position[2];
+    expect(w - 3).toBeGreaterThan(3 / (Math.tan(half) * (9 / 16)));
+  });
+
+  it("frames as a sphere when seen from a side, or without the cylinder", () => {
+    const bounds = {
+      centre: [0, 0, 0] as [number, number, number],
+      radius: 5,
+      upright: { height: 5, around: 1 },
+    };
+    expect(frameCamera(bounds, 0.5, "front", true)).toEqual(frameCamera(bounds, 0.5, "front"));
+    const plain = { centre: [0, 0, 0] as [number, number, number], radius: 5 };
+    expect(frameCamera(plain, 0.5, undefined, true)).toEqual(frameCamera(plain, 0.5));
   });
 
   it("places the camera in front of the creature, far enough to see all of it", () => {
@@ -187,6 +252,27 @@ describe("framing", () => {
     }
     expect(round(frameCamera(bounds, 1, { yaw: 0, pitch: 90 }).up)).toEqual([0, 0, -1]);
     expect(round(frameCamera(bounds, 1, { yaw: 30, pitch: 0 }).up)).toEqual([0, 1, 0]);
+  });
+
+  it("stands the camera where the creature places it, looking at the focus point", () => {
+    const bounds = { centre: [1, 2, 3] as [number, number, number], radius: 2 };
+    const round = (v: number[]) => v.map((x) => +x.toFixed(2) + 0);
+    const own = (position: [number, number, number], up: [number, number, number]) =>
+      frameCamera(bounds, 1, undefined, false, { position, up });
+    const cam = own([1, 2, 15], [0, 1, 0]);
+    expect(cam.position).toEqual([1, 2, 15]);
+    expect(cam.target).toEqual([1, 2, 3]);
+    expect(cam.up).toEqual([0, 1, 0]);
+    // The turtle's up, made square to the way the camera looks: a tilted horizon.
+    expect(round(own([1, 2, 15], [1, 1, 0]).up)).toEqual([0.71, 0.71, 0]);
+    // Up along the way it looks says nothing, so the world's up is used.
+    expect(round(own([1, 2, 15], [0, 0, 1]).up)).toEqual([0, 1, 0]);
+    // A side or a view asked for comes first.
+    expect(frameCamera(bounds, 1, "back", false, { position: [1, 2, 15], up: [0, 1, 0] })).toEqual(
+      frameCamera(bounds, 1, "back"),
+    );
+    // A camera on the point it looks at looks nowhere: the creature is framed as usual.
+    expect(own([1, 2, 3], [0, 1, 0])).toEqual(frameCamera(bounds, 1));
   });
 
   it("ramps backgrounds from the bottom up", () => {
@@ -230,6 +316,19 @@ describe("software renderer", () => {
       { yaw: 0, pitch: -90 },
     ]) {
       expect(Math.abs(brightness(view) - front) / front).toBeLessThan(0.03);
+    }
+  });
+
+  it("shows only the front of a see-through shape, as the app does, mirrored or not", () => {
+    // A red ball at half alpha lets half the background's blue through, not a quarter: its back
+    // isn't drawn as a second layer.
+    const background = pixel(rasterize([], { width: 48, height: 48 }), 24, 24)[2]!;
+    for (const body of [
+      "colour hsv(0, 1, 1, 0.5)\nlay",
+      "mirror x\ncolour hsv(0, 1, 1, 0.5)\nlay",
+    ]) {
+      const img = rasterize(shapes(body), { width: 48, height: 48 });
+      expect(Math.abs(pixel(img, 24, 24)[2]! - background / 2)).toBeLessThanOrEqual(2);
     }
   });
 

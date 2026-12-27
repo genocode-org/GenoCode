@@ -1,7 +1,14 @@
 // Help for editors: what a name means when you point at it, and which names can be typed where.
 // The text follows docs/LANGUAGE.md, and help.test.ts keeps every built-in covered.
 
-import type { Block, Param, PictureExpr, Stmt } from "./ast.js";
+import {
+  commandWords,
+  type Block,
+  type Command,
+  type Param,
+  type PictureExpr,
+  type Stmt,
+} from "./ast.js";
 import { BUILTIN_CONSTANTS } from "./builtins.js";
 import type { CheckResult } from "./checker.js";
 import { NAMED_COLOURS } from "./colour.js";
@@ -385,9 +392,30 @@ export const KEYWORD_HELP: ReadonlyMap<string, Help> = new Map([
   ["forward", h("forward d", "Moves the turtle `d` along its heading.", "11.2")],
   ["back", h("back d", "Moves the turtle `d` backwards.", "11.2")],
   ["move", h("move (x, y, z)", "Moves the turtle along its side, up and heading axes.", "11.2")],
-  ["pitch", h("pitch a", "Turns about the side axis: positive tips the nose down.", "11.3")],
-  ["yaw", h("yaw a", "Turns about the up axis, towards the side axis.", "11.3")],
-  ["roll", h("roll a", "Turns about the heading.", "11.3")],
+  [
+    "pitch",
+    h(
+      "pitch a",
+      "Turns about the side axis: positive tips the nose down, as `turn down a` does.",
+      "11.3",
+    ),
+  ],
+  [
+    "yaw",
+    h(
+      "yaw a",
+      "Turns about the up axis: positive turns to the left, as `turn left a` does.",
+      "11.3",
+    ),
+  ],
+  [
+    "roll",
+    h(
+      "roll a",
+      "Turns about the heading: positive rolls to the right, as `roll right a` does.",
+      "11.3",
+    ),
+  ],
   [
     "rotate",
     h(
@@ -426,7 +454,7 @@ export const KEYWORD_HELP: ReadonlyMap<string, Help> = new Map([
     "music",
     h(
       "music.bass",
-      "The music: `bass`, `mid`, `high`, `level`, `hit`, `bass_hit`, `mid_hit` and `high_hit`, each 0–1.",
+      "What the music is doing now: how loud it is (`level`, `bass`, `mid`, `high`), its hits (`hit`, `bass_hit`, `mid_hit`, `high_hit`), its mood (`tempo`, `energy`, `bright`, `rough`), its left–right `balance`, its notes (`note`, `clear`, `key`, `major`, `pitch`), where the song is going (`quiet`, `build`, `drop`, `change`), its singing (`words`, `chorus`) and how far into the song it is (`position`). All are 0 when no music is playing.",
       "16",
     ),
   ],
@@ -463,6 +491,134 @@ export const MEMBER_HELP: ReadonlyMap<string, ReadonlyMap<string, Help>> = new M
         h(
           "music.high_hit",
           "Jumps up on each high hit, such as a hi-hat, then falls back, 0–1.",
+          "16",
+        ),
+      ],
+      [
+        "tempo",
+        h(
+          "music.tempo",
+          "How fast the beat is, 0–1: 0 at 60 beats a minute or slower, 1 at 180 or faster.",
+          "16",
+        ),
+      ],
+      [
+        "energy",
+        h(
+          "music.energy",
+          "How intense the music has been over the last few seconds, 0–1. It moves slowly.",
+          "16",
+        ),
+      ],
+      [
+        "bright",
+        h("music.bright", "How bright the sound is, 0–1: 0 dark and bassy, 1 sparkling.", "16"),
+      ],
+      [
+        "rough",
+        h("music.rough", "How rough the sound is, 0–1: 0 smooth, pure notes, 1 noise.", "16"),
+      ],
+      [
+        "balance",
+        h(
+          "music.balance",
+          "Which side the sound comes from, −1 to 1: −1 left, 0 the middle, 1 right.",
+          "16",
+        ),
+      ],
+      [
+        "note",
+        h(
+          "music.note",
+          "The note or chord sounding now, as a hue, 0–360: C is 0 (red), and notes that sound close have neighbouring hues. Use it as a colour's hue.",
+          "16",
+        ),
+      ],
+      [
+        "clear",
+        h(
+          "music.clear",
+          "How clearly a note or chord stands out, 0–1: 1 for a single note, near 0 for drums alone.",
+          "16",
+        ),
+      ],
+      [
+        "key",
+        h(
+          "music.key",
+          "The key the song is in, as a hue, 0–360, on the same wheel as `music.note`. It stays the same for most of a song.",
+          "16",
+        ),
+      ],
+      [
+        "major",
+        h(
+          "music.major",
+          "Whether the song's key is major or minor, 0–1: 1 major (often happy), 0 minor (often sad), 0.5 unsure.",
+          "16",
+        ),
+      ],
+      [
+        "pitch",
+        h(
+          "music.pitch",
+          "How high the tune is, 0–1, against where it has been lately: 0.5 its usual height.",
+          "16",
+        ),
+      ],
+      [
+        "quiet",
+        h(
+          "music.quiet",
+          "Rises in a quiet part of the song, 0–1: the music is well under the loudest it has been lately.",
+          "16",
+        ),
+      ],
+      [
+        "build",
+        h(
+          "music.build",
+          "Rises while the music builds up, 0–1: it is getting louder, brighter and busier.",
+          "16",
+        ),
+      ],
+      [
+        "drop",
+        h(
+          "music.drop",
+          "Jumps up when the bass comes in after a quiet part or a build, then falls back over a second or two, 0–1.",
+          "16",
+        ),
+      ],
+      [
+        "change",
+        h(
+          "music.change",
+          "Jumps up when a new part of the song starts, then falls back, 0–1.",
+          "16",
+        ),
+      ],
+      [
+        "words",
+        h(
+          "music.words",
+          "Rises while a line of the song is being sung, 0–1, and falls between lines and in the breaks. 0 when the app can't find the song's timed words.",
+          "16",
+        ),
+      ],
+      [
+        "chorus",
+        h(
+          "music.chorus",
+          "Rises while a line the song keeps coming back to (the chorus) is being sung, 0–1. 0 when the app can't find the song's timed words.",
+          "16",
+        ),
+      ],
+      [
+        "position",
+        h(
+          "music.position",
+          "How many seconds into the song it is: where a song file has reached, so it starts again at 0 when the song does, and stays put while it's paused. For the microphone or another tab, the seconds since listening started. 0 when no music is playing.",
           "16",
         ),
       ],
@@ -755,6 +911,23 @@ function symbolsAt(program: CheckResult, offset: number): InScope[] {
       contains(s.span, offset),
   );
   if (!selfContained) {
+    // From kits first, so the creature's own, of the same name, come after them and win.
+    for (const [name, kit] of program.imports) {
+      const part = kit.program.parts.get(name);
+      const fn = kit.program.functions.get(name);
+      const what = part ? "part" : fn ? "function" : "pattern";
+      out.push({
+        name,
+        kind: what === "pattern" ? "constant" : what,
+        help: h(
+          what === "pattern"
+            ? `pattern ${name}`
+            : `${what} ${signature(name, (part ?? fn)!.params)}`,
+          `A ${what === "pattern" ? "pattern kind" : what} from the kit \`${kit.name}\`.`,
+          "3.1",
+        ),
+      });
+    }
     for (const s of items) {
       if (s.kind === "Part" || s.kind === "Function") {
         out.push({
@@ -887,6 +1060,124 @@ export const PATTERN_WORD_HELP: ReadonlyMap<string, Help> = new Map([
   ],
 ]);
 
+/** The words of kits, which aren't keywords (section 3.1). */
+export const KIT_WORD_HELP: ReadonlyMap<string, Help> = new Map([
+  [
+    "kit",
+    h(
+      "kit Name",
+      "Starts a kit: parts, functions, patterns and genes that creatures share with `use Name`. A `kit Name { … }` block carries a copy of a kit inside a creature's file.",
+      "3.1",
+    ),
+  ],
+  [
+    "use",
+    h(
+      "use Name",
+      "Uses the kit called `Name`: its parts, functions and patterns, and its genes, which become this creature's. The app writes which version of each item it uses, and the block holds the creature's own values for the kit's genes.",
+      "3.1",
+    ),
+  ],
+  [
+    "version",
+    h(
+      "version 2",
+      "Which version of a kit's item this is. Creatures keep the version they were made with, so a kit can change without changing them.",
+      "3.1",
+    ),
+  ],
+]);
+
+/** `shuffle variants`, whose words aren't keywords (section 19.3). */
+export const SHUFFLE_HELP: Help = h(
+  "shuffle variants",
+  "Morph and Dance show the creature and its variants in a random order instead of the order they're written, so every variant must blend well with every other.",
+  "19.3",
+);
+
+/** `camera`, whose word isn't a keyword (section 11.8). */
+export const CAMERA_HELP: Help = h(
+  "camera",
+  "Puts the camera where the turtle is. It looks at the focus point, with the turtle's up as up in the picture. Without it, the app places the camera itself.",
+  "11.8",
+);
+
+/** The turning words: `turn up 30`, `roll left 30` (section 11.3). */
+export const TURN_HELP: ReadonlyMap<string, Help> = new Map([
+  ["turn up", h("turn up a", "Turns the turtle's nose up by `a` degrees.", "11.3")],
+  ["turn down", h("turn down a", "Turns the turtle's nose down by `a` degrees.", "11.3")],
+  ["turn left", h("turn left a", "Turns the turtle to its own left by `a` degrees.", "11.3")],
+  ["turn right", h("turn right a", "Turns the turtle to its own right by `a` degrees.", "11.3")],
+  [
+    "roll left",
+    h(
+      "roll left a",
+      "Rolls the turtle `a` degrees about its heading, its left side going down.",
+      "11.3",
+    ),
+  ],
+  [
+    "roll right",
+    h(
+      "roll right a",
+      "Rolls the turtle `a` degrees about its heading, its right side going down.",
+      "11.3",
+    ),
+  ],
+]);
+
+/** The command written with a direction word, such as `turn up 30`, whose words hold `start`. */
+function turnWordsAt(node: unknown, start: number): Command | undefined {
+  if (typeof node !== "object" || node === null) return undefined;
+  if (Array.isArray(node)) {
+    for (const n of node) {
+      const found = turnWordsAt(n, start);
+      if (found) return found;
+    }
+    return undefined;
+  }
+  const n = node as { kind?: unknown; span?: Span };
+  if (n.span && (start < n.span.start || start >= n.span.end)) return undefined;
+  if (n.kind === "Command") {
+    const c = node as Command;
+    return c.way && start < c.value.span.start ? c : undefined;
+  }
+  for (const [key, value] of Object.entries(n)) {
+    if (key === "span") continue;
+    const found = turnWordsAt(value, start);
+    if (found) return found;
+  }
+  return undefined;
+}
+
+/** Whether the word at `start` is a `camera` statement, at any depth. */
+function cameraAt(node: unknown, start: number): boolean {
+  if (typeof node !== "object" || node === null) return false;
+  if (Array.isArray(node)) return node.some((n) => cameraAt(n, start));
+  const n = node as { kind?: unknown; span?: Span };
+  if (n.span && (start < n.span.start || start >= n.span.end)) return false;
+  if (n.kind === "Camera") return true;
+  return Object.entries(n).some(([key, value]) => key !== "span" && cameraAt(value, start));
+}
+
+/** Whether the word at `start` is in a `shuffle variants` line. */
+function shuffleAt(items: readonly Stmt[], start: number): boolean {
+  return items.some((s) => s.kind === "Shuffle" && start >= s.span.start && start < s.span.end);
+}
+
+/** Whether a kit word at `start` is the word itself rather than a name: a `use` line, a kit
+ * block or a `version`. */
+function kitWordAt(node: unknown, start: number, word: string): boolean {
+  if (typeof node !== "object" || node === null) return false;
+  if (Array.isArray(node)) return node.some((n) => kitWordAt(n, start, word));
+  const n = node as { kind?: unknown; span?: Span; version?: { span: Span } };
+  if (n.span && (start < n.span.start || start >= n.span.end)) return false;
+  if (word === "version" && n.version?.span.start === start) return true;
+  const kind = { use: "Use", kit: "Kit" }[word];
+  if (kind && n.kind === kind && n.span?.start === start) return true;
+  return Object.entries(n).some(([key, value]) => key !== "span" && kitWordAt(value, start, word));
+}
+
 /** The `picture { }` in `node` whose block holds `offset`, if any. */
 function pictureAt(node: unknown, offset: number): PictureExpr | undefined {
   if (typeof node !== "object" || node === null) return undefined;
@@ -963,9 +1254,27 @@ export function helpAt(
   if (dot?.text === "." && owner && MEMBER_HELP.has(owner.text)) {
     return found(MEMBER_HELP.get(owner.text)!.get(t.text));
   }
+  // `turn up 30`, `roll left 30`: the two words together.
+  const turning = turnWordsAt(program.file.items, t.span.start);
+  if (turning) return found(TURN_HELP.get(commandWords(turning)));
   if (t.kind === "name" && PATTERN_WORD_HELP.has(t.text)) {
     if (patternWordAt(program.file.items, t.span.start, t.text) || isPatternHeader(program, t)) {
       return found(PATTERN_WORD_HELP.get(t.text));
+    }
+  }
+  if (t.kind === "name" && t.text === "camera" && cameraAt(program.file.items, t.span.start)) {
+    return found(CAMERA_HELP);
+  }
+  if (t.kind === "name" && (t.text === "shuffle" || t.text === "variants")) {
+    if (shuffleAt(program.file.items, t.span.start)) return found(SHUFFLE_HELP);
+  }
+  if (t.kind === "name" && KIT_WORD_HELP.has(t.text)) {
+    const header =
+      t.text === "kit" &&
+      program.file.kind === "kit" &&
+      tokens.find((x) => x.kind !== "newline")?.span.start === t.span.start;
+    if (header || kitWordAt(program.file.items, t.span.start, t.text)) {
+      return found(KIT_WORD_HELP.get(t.text));
     }
   }
   if (t.kind === "name") {
@@ -1015,6 +1324,7 @@ export function completionsAt(program: CheckResult, offset: number): Completion[
       add({ label: k, kind: "keyword", detail: KEYWORD_HELP.get(k)?.title ?? "" });
     }
   }
+  for (const [words, help] of TURN_HELP) add({ label: words, kind: "keyword", detail: help.title });
   for (const [name, help] of FUNCTION_HELP)
     add({ label: name, kind: "function", detail: help.title });
   for (const name of BUILTIN_CONSTANTS.keys()) {

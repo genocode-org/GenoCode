@@ -80,8 +80,14 @@ const COMMANDS: [string, string][] = [
   ["move forward", "forward"],
   ["move back", "back"],
   ["move by", "move"],
-  ["turn up/down", "pitch"],
-  ["turn left/right", "yaw"],
+  ["turn up", "turn up"],
+  ["turn down", "turn down"],
+  ["turn left", "turn left"],
+  ["turn right", "turn right"],
+  ["roll left", "roll left"],
+  ["roll right", "roll right"],
+  ["pitch", "pitch"],
+  ["yaw", "yaw"],
   ["roll", "roll"],
   ["grow", "grow"],
 ];
@@ -306,6 +312,18 @@ export function defineBlocks(): void {
         .appendField("breed")
         .appendField(new Blockly.FieldDropdown(options(["off", "on"])), "ON");
       statement(this, HUES.genes, "Whether the app may mutate and breed the creature.");
+    },
+  });
+
+  define("g_shuffle", {
+    init(this: GBlock) {
+      this.extra = {};
+      this.appendDummyInput().appendField("shuffle variants");
+      statement(
+        this,
+        HUES.genes,
+        "Morph and Dance show the creature and its variants in a random order.",
+      );
     },
   });
 
@@ -551,6 +569,18 @@ export function defineBlocks(): void {
     },
   });
 
+  define("g_camera", {
+    init(this: GBlock) {
+      this.extra = {};
+      this.appendDummyInput().appendField("camera here");
+      statement(
+        this,
+        HUES.turtle,
+        "Puts the camera where the turtle is. It looks at the focus point, with the turtle's up as up in the picture.",
+      );
+    },
+  });
+
   define("g_lay", {
     init(this: GBlock) {
       this.extra = {};
@@ -744,7 +774,7 @@ export function defineBlocks(): void {
       this.appendDummyInput()
         .appendField("music's")
         .appendField(new Blockly.FieldDropdown(options(MUSIC_FIELDS)), "FIELD");
-      value(this, HUES.music, "What the music is doing now, 0 to 1.");
+      value(this, HUES.music, "What the music is doing now. Most run from 0 to 1.");
     },
   });
 

@@ -13,7 +13,7 @@ import {
   type Value,
 } from "@genocode/core";
 import { creatureBounds, onFieldReady, Thumbnails } from "@genocode/render";
-import { buildCreature, type Creature } from "./creature.js";
+import { buildCreature, type Creature } from "@genocode/stage";
 import { locked } from "./panel.js";
 
 const GRID_SIZE = 12;
@@ -297,7 +297,7 @@ export class Breeder {
         canvas.width = Math.round(canvas.clientWidth * ratio);
         canvas.height = Math.round(canvas.clientHeight * ratio);
         const { built, background } = buildCreature(creature);
-        this.thumbnails.draw(canvas, built.shapes, background, built.focus);
+        this.thumbnails.draw(canvas, built.shapes, background, built.focus, built.camera);
       }
       if (k < tiles.length) requestAnimationFrame(step);
     };

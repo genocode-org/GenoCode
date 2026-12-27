@@ -22,8 +22,8 @@ pushes to `main` directly.
   `feat` (something new), `fix` (a bug), `docs`, `chore` (tooling, dependencies, CI) or `release`
   (version bumps). For example `feat/creature-textures` or `fix/patterns-own-kinds`.
 - Keep one change per branch. A change that spans the GenoCode repos (GenoCode, GenoCode-cli,
-  GenoCode-vscode, GenoCode-agent) uses the same branch name in each. The GenoCode pull request is
-  merged and released first, then the others move to the new packages.
+  GenoCode-vscode, GenoCode-agent, GenoCode-sample) uses the same branch name in each. The GenoCode
+  pull request is merged and released first, then the others move to the new packages.
 - Open the pull request against `main` and fill in its template: what changed, how it was tested,
   and what needs releasing afterwards.
 - Pull requests are squash-merged, so each becomes one commit on `main`. Write its title as that

@@ -1,6 +1,6 @@
 # The GenoCode language
 
-Version 0.11, as built by `@genocode/core` 0.11.
+Version 0.14, as built by `@genocode/core` 0.14.
 
 This document is the definition of GenoCode. When the implementation and this document disagree,
 this document is right and the implementation is fixed, unless the document is changed first.
@@ -12,6 +12,7 @@ function, input and constant on its own, with its parameters and an example.
 1. [Overview](#1-overview)
 2. [A first creature](#2-a-first-creature)
 3. [Files](#3-files)
+   - [3.1 Kits](#31-kits)
 4. [Lexical structure](#4-lexical-structure)
 5. [Values and types](#5-values-and-types)
 6. [Genes](#6-genes)
@@ -64,6 +65,8 @@ every construct in the language corresponds to exactly one block.
 
 ## 2. A first creature
 
+<!-- picture: flower -->
+
 ```
 creature Flower
 // Petals laid round the centre, each a squashed cone, in rings that shrink and turn.
@@ -82,7 +85,7 @@ branch {
 
 let size = 1
 repeat rings {
-  roll twist
+  roll right twist
   whorl(size)
   size *= shrink
 }
@@ -98,8 +101,8 @@ part whorl(scale) {
   shape cone
   repeat petals as i {
     branch {
-      roll 360 * i / petals
-      pitch 90 - cup
+      roll right 360 * i / petals
+      turn down 90 - cup
       grow scale
       forward reach / 2
       lay { grow (width, width * 0.3, reach) }
@@ -107,6 +110,8 @@ part whorl(scale) {
   }
 }
 ```
+
+![A pink flower: rings of pointed petals round a yellow ball, each ring smaller and turned a little from the one outside it](images/flower.png)
 
 - The top-level statements run first, from the top. They lay a ball for the heart, then draw
   `rings` rings of petals, rolling and shrinking between rings.
@@ -118,7 +123,7 @@ part whorl(scale) {
 
 ## 3. Files
 
-GenoCode files have the extension **`.genie`** and are encoded in UTF-8. There are four kinds,
+GenoCode files have the extension **`.genie`** and are encoded in UTF-8. There are five kinds,
 depending on the first line.
 
 **Creature files** start with `creature <Name>`. After the header, in any order:
@@ -128,7 +133,8 @@ depending on the first line.
 - `part` and `function` definitions,
 - at most one `background { … }` block ([section 15](#15-backgrounds)),
 - at most one `dance { … }` block ([section 17](#17-dance-styles)),
-- `pattern <Name> { … }` blocks, the creature's own textures ([section 14.1](#141-your-own-patterns)).
+- `pattern <Name> { … }` blocks, the creature's own textures ([section 14.1](#141-your-own-patterns)),
+- `use <Name>` lines and `kit <Name> { … }` blocks ([section 3.1](#31-kits)).
 
 **Background files** start with `background <Name>` and hold the contents of one background block.
 
@@ -136,11 +142,105 @@ depending on the first line.
 
 **Pattern files** start with `pattern <Name>` and hold the contents of one pattern block.
 
-The name after `creature`, `background`, `dance` or `pattern` is a name in the sense of
+**Kit files** start with `kit <Name>` and hold parts, functions, patterns and genes that creatures
+share ([section 3.1](#31-kits)).
+
+The name after `creature`, `background`, `dance`, `pattern` or `kit` is a name in the sense of
 [section 4](#4-lexical-structure). Comment lines directly below the header are the file's
 **description**, which the app shows.
 
 Parts and functions can be used before they are defined. There are no forward declarations.
+
+### 3.1 Kits
+
+A **kit** holds parts, functions, patterns and genes that many creatures can share, so a part
+written once can grow on every creature that wants it. A kit file starts with `kit <Name>`:
+
+```
+kit Sea
+// Parts for sea creatures.
+
+part tentacle(n) {
+  gene reach = 0.6 in 0.2..2 // how far each piece reaches
+  gene curl = 15 in 0..40
+  repeat n {
+    forward reach
+    turn down curl
+    lay { grow (0.3, 0.3, reach) }
+  }
+}
+```
+
+A creature takes a kit with a `use` line, and can then call its parts and functions, and wear its
+patterns, as if they were its own:
+
+```
+creature Squid
+
+use Sea {
+  tentacle.reach = 0.9
+}
+
+colour hsv(330, 0.5, 0.9)
+shape ball
+lay { grow (2, 2, 3) }
+repeat 8 as i {
+  branch {
+    roll right i * 45
+    turn down 160
+    tentacle(6)
+  }
+}
+```
+
+- **A kit holds only `use` lines, genes, parts, functions and patterns.** Nothing in it runs on its
+  own: the creatures that use it call its parts.
+- **`use <Name>` goes at the top level** of a creature or a kit. The creature's own part, function
+  or pattern of the same name comes before the kit's. When two kits a creature uses have the same
+  name in them, the creature can use neither by that name.
+- **Kit code is self-contained,** like a pattern's. It can use its own genes, parts, functions and
+  patterns, its parameters, the turtle, `time`, `beat`, `music` and the library, but not the
+  creature's genes, variables or parts. The creature passes in what the kit needs: in the example,
+  Squid says how long each tentacle is, `tentacle(6)`. `random` and `noise` follow the creature's
+  `seed` ([section 18.5](#185-noise-and-randomness)).
+- **The kit's genes become the creature's,** with the kit's name in front of their full names
+  ([section 6.3](#63-full-names)): `Sea.tentacle.reach`. They breed, mutate and morph with the
+  creature's other genes, and each creature has its own values. The block after `use` holds them:
+  like a variant ([section 6.6](#66-variants)), it lists only the genes that differ from the kit,
+  by their full names inside the kit. In the example, Squid's tentacles reach 0.9; its `curl` is
+  the kit's 15. The app writes this block when it changes the kit's genes. Variants set them by
+  their whole full names, such as `Sea.tentacle.reach = 1.5`.
+- **Kits can use kits.** A kit's genes from a kit it uses are named after both: `Reef.Sea.tentacle.reach`.
+  A creature gets only the parts, functions and patterns of the kits it uses itself.
+
+**Versions.** Changing a part that creatures use would change those creatures, so a kit keeps the
+old part beside the new one. `version 2` after a part's, function's or pattern's name, or at the
+end of a gene line at the top of the kit, says which version it is; without it, it's version 1.
+A part's genes go with the part's version.
+
+```
+part tentacle(n) version 2 {
+  gene reach = 0.6 in 0.2..2
+  repeat n {
+    forward reach
+    lay { grow (0.3, 0.3, reach) }
+  }
+}
+```
+
+The `use` line names the version of each item the creature uses, `use Sea tentacle 2`; an item it
+doesn't name is its newest version. You never type these numbers: when you change an item that
+creatures use, the app keeps the old version and adds yours as the next one, and when it saves a
+creature it writes the versions it was made with. So a creature always builds as it did, until
+you choose to move it to a newer version.
+
+**Kit blocks.** A file can carry a kit inside it, as a `kit <Name> { … }` block at its top level
+holding what a kit file holds, as a creature carries its own patterns. When you share a creature,
+the app adds a block for each kit it uses, cut down to what it uses, so the file builds anywhere
+on its own. A block in the file comes before a kit of the same name from elsewhere.
+
+**Where kits come from.** The app finds a kit among your kits. Tools that read files look for
+`<Name>.genie` in the creature's folder, then in a `kits` folder beside the creature.
 
 ## 4. Lexical structure
 
@@ -181,9 +281,15 @@ at and or not true false print turtle time beat music variant breed
 Some words are only special in one place, and are ordinary names elsewhere:
 
 - `x`, `y` and `z` after `mirror` and `symmetric`,
+- `turn` followed by `up`, `down`, `left` or `right`, and `left` or `right` after `roll`
+  ([11.3](#113-turning)),
 - the effect names `morph`, `zoom`, `spin`, `turn`, `reverse` and `flat` inside a `dance` block,
 - `picture` and `value` in pattern code, and `x`, `y`, `r` and `a` inside `picture { }`
-  ([section 14.1](#141-your-own-patterns)).
+  ([section 14.1](#141-your-own-patterns)),
+- `camera` on a line of its own ([11.8](#118-the-focus-point-and-the-camera)),
+- `shuffle variants` on a line of its own at a creature's top level
+  ([section 19.3](#193-morphing)), and `kit`, `use` and `version` where kits allow them
+  ([section 3.1](#31-kits)).
 
 **Built-in names**, such as the library functions, constants, colour names, shape names and pattern
 kinds, and the words `gradient` and `spectrum`, can't be used as names of genes, variables, parameters,
@@ -259,6 +365,46 @@ and shape names, and arithmetic and built-in maths functions applied to constant
 `360 / 7` and `hsv(30, 1, 1)` are constant; another gene, a variable, `noise`, `random`, `time` and
 `music` are not.
 
+**A `log` gene works by ratios.** A plain number gene changes by adding: mutation, breeding and
+morphing move it by steps of the same length all along its range. A `log` gene changes by
+multiplying instead: it takes as long to go from 0.1 to 1 as from 1 to 10, because both are ten
+times bigger, so it shrinks as easily as it grows. That suits sizes, lengths and speeds, where
+twice as big looks the same step whatever the size; it doesn't suit angles or positions, which can
+be 0 or below. In the example, `plain` and `ratio` both go from 0.5 in `Small` to 6 in `Big`.
+Halfway through the morph, the orange `plain` ball is 3.25, already more than half of `Big`, while
+the blue `log` ball is about 1.7: about 3.5 times `Small`, and 3.5 times smaller than `Big`. The grey stick is always the same
+length, to measure by:
+
+<!-- picture: log-gene morph=Small,Big view=front -->
+
+```
+creature Measure
+
+gene plain = 1 in 0.1..10 // changes by adding
+gene ratio = 1 in 0.1..10 log // changes by multiplying
+
+colour grey
+lay { grow (18, 0.1, 0.1) } // the stick
+colour orange
+move (-4, 0, 0)
+lay { grow plain }
+colour blue
+move (8, 0, 0)
+lay { grow ratio }
+
+variant Small {
+  plain = 0.5
+  ratio = 0.5
+}
+
+variant Big {
+  plain = 6
+  ratio = 6
+}
+```
+
+![Three pictures side by side: Small, halfway through the morph and Big. Halfway, the orange plain ball is already more than half its size in Big, while the blue log ball is still much smaller](images/log-gene.png)
+
 ### 6.2 Where genes can go
 
 A gene can be declared at the top level of a file, or directly inside a `part`, `function`,
@@ -275,12 +421,13 @@ Genes can't be assigned to: `twist = 5` is an error.
 
 A gene's **full name** is its name, prefixed by where it's declared:
 
-| Declared in              | Full name        |
-| ------------------------ | ---------------- |
-| top level                | `twist`          |
-| part or function `whorl` | `whorl.petals`   |
-| background block         | `background.hue` |
-| dance block              | `dance.drive`    |
+| Declared in              | Full name                        |
+| ------------------------ | -------------------------------- |
+| top level                | `twist`                          |
+| part or function `whorl` | `whorl.petals`                   |
+| background block         | `background.hue`                 |
+| dance block              | `dance.drive`                    |
+| a kit used as `Sea`      | `Sea.tentacle.reach`, `Sea.curl` |
 
 Full names must be unique within a file. The app uses full names to match genes between creatures
 when breeding and morphing, so renaming a gene cuts it off from other creatures' versions of it.
@@ -323,32 +470,43 @@ part wing(reach, side) { … }
 
 A creature can keep other sets of gene values alongside its own: its **variants**. Together with
 the creature itself, they form a family of related creatures that share one program, such as the
-members of an evolved population.
+members of an evolved population. In the example, `Tall` has a longer stem and a smaller cap than
+the creature, and `Toadstool` a wider, bright red cap:
+
+<!-- picture: variants variants=all view=0,20 -->
 
 ```
-creature Cobra
+creature Mushroom
 
-gene hood = 1.2 in 0.5..2 // how wide the hood spreads
-gene coils = 3 in 1..6 step 1
-gene skin = hsv(120, 0.7, 0.8) in hsv(60, 0.3, 0.5)..hsv(180, 1, 1)
+gene stem = 2 in 0.5..4 // how tall the stem grows
+gene cap = 1.6 in 0.8..3 // how wide the cap spreads
+gene skin = hsv(30, 0.6, 0.7) in hsv(0, 0.3, 0.4)..hsv(60, 1, 1)
 
-grow hood
-repeat coils {
-  colour skin
-  forward 1
-  lay
+turn up 90 // grow upwards
+colour hsv(100, 0.5, 0.5)
+lay { grow (4.5, 4.5, 0.1) } // the ground
+forward stem / 2
+colour white
+lay { grow (0.6, 0.6, stem) } // the stem
+forward stem / 2
+colour skin
+lay { grow (cap, cap, 0.7) } // the cap
+
+variant Tall {
+  stem = 3.5
+  cap = 1
 }
 
-variant Coiled { coils = 6; hood = 0.8 }
-
-variant Striker {
-  hood = 2
-  skin = hsv(70, 0.9, 1) // bright, to warn others off
+variant Toadstool {
+  cap = 2.6
+  skin = hsv(0, 0.9, 0.9) // bright red, to warn others off
 }
 ```
 
-- `variant Name { … }` sets genes by their **full names** ([6.3](#63-full-names)), one per line
-  (or separated by `;`): `petals = 9`, `whorl.petals = 9`, `background.hue = 200`, `seed = 42`.
+![Seen from the front, three mushrooms on patches of grass: the creature itself (a brown cap on a white stem), Tall (a longer stem and a smaller cap) and Toadstool (a wide bright red cap)](images/variants.png)
+
+- `variant Name { … }` sets genes by their **full names** ([6.3](#63-full-names)), one per line:
+  `petals = 9`, `whorl.petals = 9`, `background.hue = 200`, `seed = 42`.
   A variant only lists the genes it changes. Every other gene keeps the value on its own `gene`
   line, and follows that line if it's changed later.
 - Variants can only be at the top level of a creature file. Their names must be different from one
@@ -470,7 +628,7 @@ while size > 0.1 { … }
 ```
 part leg(reach, bend) { // draws
   forward reach
-  pitch bend
+  turn down bend
   lay
 }
 
@@ -504,18 +662,18 @@ globals. Doing so is an error.
 The world is right-handed: **x** to the right, **y** up and **z** towards the viewer. The turtle
 has:
 
-| State                                   | Starts as                   | Changed by                                                               |
-| --------------------------------------- | --------------------------- | ------------------------------------------------------------------------ |
-| position                                | `(0, 0, 0)`                 | `forward`, `back`, `move`                                                |
-| side axis (x), up axis (y), heading (z) | the world's x, y and z axes | `pitch`, `yaw`, `roll`, `rotate`, `mirror`, `grow` with a negative value |
-| size per axis                           | `(1, 1, 1)`                 | `grow`                                                                   |
-| mirrored                                | `false`                     | `mirror`, `grow` with a negative value                                   |
-| shape transform                         | none (identity)             | `reshape`, `lay { }`                                                     |
-| shape                                   | `ball`                      | `shape`                                                                  |
-| colour                                  | `white`                     | `colour`                                                                 |
-| shine, sharpness                        | 0, 0                        | `shine`, `sharpness`                                                     |
-| texture                                 | `none`                      | `texture`                                                                |
-| wear                                    | 1                           | `wear`                                                                   |
+| State                                   | Starts as                   | Changed by                                                                       |
+| --------------------------------------- | --------------------------- | -------------------------------------------------------------------------------- |
+| position                                | `(0, 0, 0)`                 | `forward`, `back`, `move`                                                        |
+| side axis (x), up axis (y), heading (z) | the world's x, y and z axes | `turn`, `roll`, `pitch`, `yaw`, `rotate`, `mirror`, `grow` with a negative value |
+| size per axis                           | `(1, 1, 1)`                 | `grow`                                                                           |
+| mirrored                                | `false`                     | `mirror`, `grow` with a negative value                                           |
+| shape transform                         | none (identity)             | `reshape`, `lay { }`                                                             |
+| shape                                   | `ball`                      | `shape`                                                                          |
+| colour                                  | `white`                     | `colour`                                                                         |
+| shine, sharpness                        | 0, 0                        | `shine`, `sharpness`                                                             |
+| texture                                 | `none`                      | `texture`                                                                        |
+| wear                                    | 1                           | `wear`                                                                           |
 
 The turtle faces along its **heading**. Its **size** is kept per axis: the x size belongs to the
 side axis, the y size to the up axis and the z size to the heading, and each stays with its axis
@@ -531,18 +689,54 @@ when the turtle turns.
 
 ### 11.3 Turning
 
-Angles are in degrees. Each turn is a rotation about one of the turtle's own axes, using the
-right-hand rule: with the right thumb along the axis, positive angles turn the way the fingers curl.
+Angles are in degrees. The turtle turns about its own axes, so left is always the turtle's own left,
+wherever it faces. At the start it faces the viewer, so its left is the viewer's right (the world's
+x).
 
-| Command             | Rotates about                              | Positive angles                                             |
-| ------------------- | ------------------------------------------ | ----------------------------------------------------------- |
-| `pitch a`           | the side axis                              | tip the heading towards the turtle's down (nose down)       |
-| `yaw a`             | the up axis                                | turn the heading towards the side axis                      |
-| `roll a`            | the heading                                | turn the side axis towards up                               |
-| `rotate a around v` | the axis `v.x·side + v.y·up + v.z·heading` | right-hand rule about that axis. A zero vector does nothing |
+| Command        | Turns the turtle                             |
+| -------------- | -------------------------------------------- |
+| `turn up a`    | nose up, about the side axis                 |
+| `turn down a`  | nose down, about the side axis               |
+| `turn left a`  | to its own left, about the up axis           |
+| `turn right a` | to its own right, about the up axis          |
+| `roll left a`  | about the heading, its left side going down  |
+| `roll right a` | about the heading, its right side going down |
+
+A negative angle turns the other way: `turn up -30` is `turn down 30`.
+
+The same turns can be written with one word and a signed angle. They use the right-hand rule: with
+the right thumb along the axis, positive angles turn the way the fingers curl.
+
+| Command             | Rotates about                              | Positive angles                                             | The same as    |
+| ------------------- | ------------------------------------------ | ----------------------------------------------------------- | -------------- |
+| `pitch a`           | the side axis                              | tip the heading towards the turtle's down (nose down)       | `turn down a`  |
+| `yaw a`             | the up axis                                | turn the heading towards the side axis (the turtle's left)  | `turn left a`  |
+| `roll a`            | the heading                                | turn the side axis towards up                               | `roll right a` |
+| `rotate a around v` | the axis `v.x·side + v.y·up + v.z·heading` | right-hand rule about that axis. A zero vector does nothing |                |
+
+In the example, each line with one word turns the turtle exactly as the line above it does:
+
+```
+turn up 30
+pitch -30
+turn left 45
+yaw 45
+roll left 20
+roll -20
+let left = 10
+roll left // no angle follows, so `left` is the name: the same as roll 10
+roll left (-5) // the same as roll right 5
+```
+
+- `turn`, `up`, `down`, `left` and `right` are words only here. Anywhere else they're ordinary
+  names, so a gene or variable can be called `left` or `turn`.
+- After `roll`, `left` or `right` is a direction only when an angle follows it. In the example,
+  `roll left` on its own rolls by the variable `left`, as it would in `roll left - 5` too. A
+  negative angle after a direction word goes in brackets: `roll left (-5)`.
 
 When the turtle is mirrored, its axes form a left-handed set, so the same commands produce the
-mirror image of the turns they would make unmirrored. This is what makes mirrored halves match.
+mirror image of the turns they would make unmirrored: `turn left` turns to the right and
+`roll left` rolls to the right. This is what makes mirrored halves match.
 
 ### 11.4 Growing and mirroring
 
@@ -584,7 +778,7 @@ Besides the turtle, there's a **shape transform**: an extra position, set of axe
 applied to each shape as it's laid, without moving the turtle.
 
 ```
-reshape { grow (1, 0.3, 4); pitch 10 }
+reshape { grow (1, 0.3, 4); turn down 10 }
 lay
 lay // both shapes squashed and tilted
 
@@ -595,15 +789,15 @@ lay { grow (1, 0.3, 4) } // only this shape
   is changed again or the enclosing `branch` ends.
 - `lay { … }` saves the shape transform, applies the block to it, lays one shape, and restores the
   shape transform.
-- Inside `reshape { }` and `lay { }`, the commands `forward`, `back`, `move`, `pitch`, `yaw`,
-  `roll`, `rotate`, `grow` and `mirror` act on the shape transform instead of the turtle, with the
+- Inside `reshape { }` and `lay { }`, the commands `forward`, `back`, `move`, `turn`, `roll`,
+  `pitch`, `yaw`, `rotate`, `grow` and `mirror` act on the shape transform instead of the turtle, with the
   same meanings (using the shape transform's own axes and sizes). `let`, assignment and `if` are
   also allowed. Nothing else is.
 
 A shape is placed by taking its geometry ([section 12](#12-shapes)), applying the shape transform,
 and then applying the turtle (its size, its axes and its position, in that order).
 
-### 11.8 The focus point
+### 11.8 The focus point and the camera
 
 A creature's **focus point** is its middle as far as the app is concerned: the camera looks at it,
 and a dance turns the creature round it ([section 17](#17-dance-styles)).
@@ -626,6 +820,47 @@ focuspoint // the last one counts: the camera looks at the middle of the body
   middle of its shapes: the centre of the smallest box, lined up with the axes, that holds them
   all. That middle moves when shapes come and go on one side, which a focus point doesn't.
 
+The app places the **camera** itself: in front of the creature and a little above, far enough
+away to see every shape ([section 20](#20-building-a-creature)). A creature can place it instead,
+with `camera`. In the example, the camera looks at the head from above and to one side:
+
+<!-- picture: camera -->
+
+```
+lay { grow 3 } // the body
+branch {
+  forward 2.5
+  lay { grow 1.5 } // the head
+  focuspoint
+}
+branch {
+  turn up 30 // from above
+  turn left 50 // and to one side
+  roll left 10 // with the picture tilted a little
+  forward 14 + 2 * sin(time * 20) // drifting slowly in and out
+  camera
+}
+```
+
+![A round body with a small head, seen from above and to one side, the picture tilted a little](images/camera.png)
+
+- `camera` puts the camera where the turtle is. It looks at the focus point, so only where the
+  turtle is counts, not which way it faces. In the example, the turns and the `forward` take the
+  turtle up, to the side and away from the creature, and the camera looks back at the head.
+- Up in the picture is the turtle's up, so a roll before `camera` tilts the picture: in the
+  example, by 10°. The lights turn with the camera, so whichever side it looks at is lit as the
+  front is.
+- It's an ordinary statement, so genes and inputs can move the camera: in the example, `time`
+  takes it slowly in and out. Its distance is measured in the turtle's size, like every move.
+- It doesn't change the turtle. When it runs more than once, the last one counts. It's allowed
+  where `focuspoint` is.
+- A camera that isn't finite, or that stands on the focus point, is left out, and the app places
+  the camera itself.
+- `camera` is only a word on a line of its own. Anywhere else it's an ordinary name, so a gene or
+  variable can be called `camera`, and a part called `camera` is called with `camera()`.
+- Morph and Dance always show a creature from its own camera. In View it's where the view starts:
+  you can still turn the view with the mouse, and resetting the view goes back to it.
+
 ### 11.9 Common surprises
 
 Each of these follows from the rules above, but each catches people out at first.
@@ -633,17 +868,22 @@ Each of these follows from the rules above, but each catches people out at first
 **Shapes point along the heading, not up.** A cone's tip and a tube's length lie along the
 turtle's heading ([section 12](#12-shapes)), so a shape points wherever the turtle faces and never
 needs turning to match it. At the start the heading is the world's z, towards the viewer, so a
-cone laid straight away points at you. In the example, the `pitch -90` turns the heading up first,
+cone laid straight away points at you. In the example, the `turn up 90` turns the heading up first,
 so the cone stands upright like a party hat:
+
+<!-- picture: surprise-heading view=three-quarter -->
 
 ```
 shape cone
 branch {
-  pitch -90 // heading now up
+  turn up 90 // heading now up
   lay // tip at the top
 }
+move (2, 0, 0)
 lay // tip towards the viewer
 ```
+
+![Two cones side by side: one standing upright like a party hat, one pointing towards the viewer](images/surprise-heading.png)
 
 **Growing makes later moves longer.** `forward d` moves `d` times the turtle's size along the
 heading ([11.2](#112-moving)), so after a `grow` the turtle steps further as well as laying bigger
@@ -651,12 +891,19 @@ shapes. In the example, both `forward 1` lines are the same, but the second move
 of the `grow 3` before it. To make one shape bigger without changing the steps after it, grow the
 shape alone with `lay { grow 3 }`:
 
+<!-- picture: surprise-grow view=right -->
+
 ```
+colour grey
+lay // where the turtle starts
+colour white
 forward 1 // moves 1
 grow 3
 forward 1 // moves 3
 lay
 ```
+
+![Seen from the side: a small grey ball where the turtle starts, and a big ball four steps away](images/surprise-grow.png)
 
 **The turtle and the shape transform are different things.** Commands at the top level move, turn
 and grow the turtle, and everything after them is affected. The same commands inside `lay { }` or
@@ -665,56 +912,99 @@ and grow the turtle, and everything after them is affected. The same commands in
 ball is round. Had `grow (1, 0.2, 1)` been written outside the braces, every later ball would be
 flat too:
 
+<!-- picture: surprise-transform view=three-quarter -->
+
 ```
 lay { grow (1, 0.2, 1) } // a flat ball
 forward 2
 lay // a round ball
 ```
 
-**Positive pitch tips the nose down.** `pitch 30` turns the heading towards the turtle's down, and
-`pitch -30` towards its up ([11.3](#113-turning)). In the example, the neck leans up and forward
-from the body because its pitch is negative.
+![A flat ball and, two steps on, a round ball](images/surprise-transform.png)
 
-**Turns are mirrored on the mirrored side.** Inside `symmetric x { }`, the second run is mirrored,
-so each `yaw` and `roll` there turns the other way ([11.3](#113-turning)). That's what makes the two
-halves match: write one side, and the other side is its reflection. In the example, the one
-`yaw 40` turns both ears outwards, each to its own side. Use `side` only when the two runs really
-should differ, not to undo the mirror.
+**Positive pitch tips the nose down.** `pitch 30` turns the heading towards the turtle's down, as
+`turn down 30` does, and `pitch -30` towards its up, as `turn up 30` does ([11.3](#113-turning)).
+In the example, seen from the side, the white ball sits above the body because its pitch is
+negative, and the grey one sits below it because its pitch is positive. Writing `turn up` and
+`turn down` says the way in words:
+
+<!-- picture: surprise-pitch view=right -->
 
 ```
-pitch -40 // the neck leans up
+lay { grow 2 } // the body
+branch {
+  pitch -30 // the heading turns up, as turn up 30 would
+  forward 2
+  colour white
+  lay
+}
+branch {
+  pitch 30 // the heading turns down, as turn down 30 would
+  forward 2
+  colour grey
+  lay
+}
+```
+
+![Seen from the side: a big body with a white ball up and in front of it, and a grey ball down and in front of it](images/surprise-pitch.png)
+
+**Turns are mirrored on the mirrored side.** Inside `symmetric x { }`, the second run is mirrored,
+so each turn left or right, and each roll, there turns the other way ([11.3](#113-turning)): left
+becomes right. That's what makes the two halves match: write one side, and the other side is its
+reflection. In the example, the one `turn left 40` turns both ears outwards, each to its own side. Use `side` only when the two runs really
+should differ, not to undo the mirror.
+
+<!-- picture: surprise-mirror view=top -->
+
+```
+lay { grow 2 } // the body
 forward 2
 symmetric x {
   branch {
-    yaw 40 // each ear turns outwards
+    turn left 40 // each ear turns outwards
+    forward 1
+    lay
+    forward 1
+    lay
     forward 1
     lay
   }
 }
 ```
 
+![Seen from above: a body, and two rows of three balls leaving it in a V, each row turned outwards to its own side](images/surprise-mirror.png)
+
 **A part leaves the turtle where it ended.** A part call doesn't restore the turtle
 ([section 10](#10-parts-and-functions)), so everything after it starts where the part finished.
 Put the call inside a `branch` when it should start from the same place as what comes next. In
-the example, the `branch` keeps the turtle where it was, so `tail` starts from the body:
+the example, the `branch` keeps the turtle where it was, so the blue `tail` starts from the white
+body, not from the orange leg:
+
+<!-- picture: surprise-part view=right -->
 
 ```
 part leg {
-  pitch 60
+  turn down 60
   forward 2
+  colour orange
   lay
 }
 
 part tail {
   back 2
+  colour blue
   lay
 }
 
+colour white
+lay // the body
 branch {
   leg
 }
 tail
 ```
+
+![Seen from the side: a white body, an orange leg reaching down and forward from it, and a blue tail behind it](images/surprise-part.png)
 
 ## 12. Shapes
 
@@ -723,6 +1013,24 @@ tail
 | `shape s`   | choose the shape for later `lay`s. `s` is a shape, or a number: rounded, then wrapped into 0–5 by `abs(n) % 6`, in the order `tube`, `cube`, `cone`, `ball`, `ring`, `donut` |
 | `lay`       | lay the current shape                                                                                                                                                        |
 | `lay { … }` | lay it with extra shape transform commands ([11.7](#117-the-shape-transform))                                                                                                |
+
+**The turtle starts with `ball`** ([11.1](#111-state-and-directions)), so code that never says
+`shape` lays balls, as many examples in this document do. A `shape` lasts until the next one. In
+the example, the first `lay` comes before any `shape`, so it lays a ball, and both `lay`s after
+`shape cube` lay cubes:
+
+<!-- picture: default-shape view=20,25 -->
+
+```
+lay // a ball: no `shape` yet
+move (1.5, 0, 0)
+shape cube
+lay // a cube
+move (1.5, 0, 0)
+lay // still a cube
+```
+
+![A ball and then two cubes, in a row](images/default-shape.png)
 
 Each laid shape records its placement, shape, colour, shine, sharpness, texture and wear at the moment
 it's laid.
@@ -745,16 +1053,20 @@ A **stroke** is one smooth tube instead of separate shapes, for tentacles, hair,
 like. Inside `stroke { … }`, each `lay` adds a point that the tube passes through instead of laying
 a shape:
 
+<!-- picture: strokes view=right -->
+
 ```
 stroke {
   repeat 12 as i {
     colour hsv(200 + i * 10, 0.8, 1)
     lay { grow 0.3 * (1 - i / 14) }
     forward 0.5
-    pitch 12
+    turn down 12
   }
 }
 ```
+
+![Seen from the side: one smooth tube curving downwards, blue at its thick end and purple at its thin end](images/strokes.png)
 
 - The block runs as usual. The turtle isn't put back at its end (wrap it in `branch` for that).
 - Each `lay` inside, directly or in a part it calls, adds a point to the innermost stroke. A
@@ -767,12 +1079,12 @@ stroke {
   first and last points, towards their one neighbour). Between two points, its middle follows a
   cubic Hermite curve that starts and ends in those directions, each pulling as far as the two
   points are apart. Only where the points are matters, not which way the turtle faced: turning
-  before or after `forward` gives the same curve. In the example, each `pitch` curves it a little
-  further down.
+  before or after `forward` gives the same curve. In the example, each `turn down` curves it a
+  little further down.
 - At each point, the tube's cross-section is the middle of the shape's box: an ellipse with the
   shape's side and up axes, 1 across at size 1. In the example, `grow 0.3 * (1 - i / 14)` makes it
   narrow towards the end. `grow (w, h, 1)` makes it `w` wide and `h` high, so a stroke can be a flat
-  ribbon, and a `roll` between points twists it. How long the shape would have been along the
+  ribbon, and a `roll left` or `roll right` between points twists it. How long the shape would have been along the
   heading doesn't matter.
 - Between two points, the cross-section's width and height change in a straight line, and its
   axes turn smoothly from one point's to the next, staying square to the tube. Colours blend as
@@ -844,6 +1156,8 @@ The named colours are:
 
 ### 13.3 Gradients
 
+<!-- picture: gradients view=right -->
+
 ```
 let skin = gradient(black, red at 0.2, yellow, white at 1)
 repeat 20 as i {
@@ -852,6 +1166,8 @@ repeat 20 as i {
   lay
 }
 ```
+
+![Seen from the side: a row of balls fading from black through red and yellow to white](images/gradients.png)
 
 - `gradient(…)` takes two or more **stops**. Each stop is a colour, optionally followed by
   `at p`, its position from 0 to 1.
@@ -879,6 +1195,8 @@ let flame = spectrum(hsv(60, 1, 1), hsv(0, 1, 1), hsv(280, 1, 0.5)) // yellow, r
 Textures are generated from a recipe of a few values, so they can be genes and evolve with the
 creature.
 
+<!-- picture: textures -->
+
 ```
 gene skin_kind = marble from [marble, cells, aurora, plasma]
 gene skin_hue = 200 in 0..360
@@ -891,15 +1209,76 @@ gene skin = 1 in 0..1 // how much of its texture it wears
 texture pattern(skin_kind, skin_hue, skin_seed, skin_scheme, skin_finish)
 wear skin
 lay
+move (1.5, 0, 0)
 texture mixed(pattern(cells, 40, 3), warp, vortex, 0.6)
 lay
 texture none
 ```
 
+![Two balls: one with a swirly marble texture, one with a green cell texture twisted into a swirl](images/textures.png)
+
 - `pattern(kind, hue, seed)` makes a texture. The **kind** is one of `sunburst`, `vortex`,
   `plasma`, `cells`, `kaleidoscope`, `interference`, `starburst`, `marble`, `lightning`,
   `aurora` and `bloom`. The **hue** (degrees, as in `hsv`) is the colour the palette is built
   round. The **seed** (rounded to a whole number) picks the layout and the pattern's own details.
+
+In the example, the creature and each of its variants wear a different kind on a flat square card,
+all with the same hue and seed, so the pictures show the kinds in the list's order:
+
+<!-- picture: pattern-kinds variants=all columns=4 -->
+
+```
+creature Kinds
+
+gene kind = sunburst from [sunburst, vortex, plasma, cells, kaleidoscope, interference, starburst, marble, lightning, aurora, bloom]
+
+texture pattern(kind, 200, 7)
+shape cube
+lay { grow (2, 2, 0.05) } // a thin square card, facing you
+
+variant Vortex {
+  kind = vortex
+}
+
+variant Plasma {
+  kind = plasma
+}
+
+variant Cells {
+  kind = cells
+}
+
+variant Kaleidoscope {
+  kind = kaleidoscope
+}
+
+variant Interference {
+  kind = interference
+}
+
+variant Starburst {
+  kind = starburst
+}
+
+variant Marble {
+  kind = marble
+}
+
+variant Lightning {
+  kind = lightning
+}
+
+variant Aurora {
+  kind = aurora
+}
+
+variant Bloom {
+  kind = bloom
+}
+```
+
+![Eleven square cards in rows of four, one for each pattern kind in the list's order, all built round the same blue hue: sunburst, vortex, plasma, cells, kaleidoscope, interference, starburst, marble, lightning, aurora and bloom](images/pattern-kinds.png)
+
 - Two more arguments may follow: the **colour scheme** and the **finish**.
 
 | Scheme      | Colours                                                                    |
@@ -912,6 +1291,47 @@ texture none
 | `dusk`      | cool shadows and warm lights                                               |
 | `electric`  | near-black to a blazing colour and white, like neon                        |
 
+In the example, each variant wears the same marble pattern with the same hue and a different
+scheme, so the balls show the schemes from left to right in the table's order:
+
+<!-- picture: schemes variants=all -->
+
+```
+creature Schemes
+
+gene scheme = jewel from [jewel, duotone, split, analogous, pastel, dusk, electric]
+
+texture pattern(marble, 200, 7, scheme)
+grow 2
+lay
+
+variant Duotone {
+  scheme = duotone
+}
+
+variant Split {
+  scheme = split
+}
+
+variant Analogous {
+  scheme = analogous
+}
+
+variant Pastel {
+  scheme = pastel
+}
+
+variant Dusk {
+  scheme = dusk
+}
+
+variant Electric {
+  scheme = electric
+}
+```
+
+![Seven marble balls side by side, all built round the same blue hue, one for each scheme in the table's order: jewel, duotone, split, analogous, pastel, dusk and electric](images/schemes.png)
+
 | Finish       | Surface                                                    |
 | ------------ | ---------------------------------------------------------- |
 | `matte`      | plain colours (the default)                                |
@@ -919,6 +1339,39 @@ texture none
 | `iridescent` | the hue slides along, like oil on water or a beetle's back |
 | `pearl`      | pale, with a soft pink-green-blue play of colour           |
 | `satin`      | a soft band of highlight                                   |
+
+In the example, each variant wears the same marble pattern, hue and scheme with a different
+finish, so the balls show the finishes from left to right in the table's order:
+
+<!-- picture: finishes variants=all -->
+
+```
+creature Finishes
+
+gene finish = matte from [matte, metallic, iridescent, pearl, satin]
+
+texture pattern(marble, 200, 7, jewel, finish)
+grow 2
+lay
+
+variant Metallic {
+  finish = metallic
+}
+
+variant Iridescent {
+  finish = iridescent
+}
+
+variant Pearl {
+  finish = pearl
+}
+
+variant Satin {
+  finish = satin
+}
+```
+
+![Five marble balls side by side, the same pattern and colours, one for each finish in the table's order: matte, metallic, iridescent, pearl and satin](images/finishes.png)
 
 - `mixed(p, way, kind, amount)` mixes a second pattern of the given kind into the pattern `p`.
   The **amount** runs from 0 to 1 (values outside are clamped). The second pattern takes its own
@@ -953,6 +1406,8 @@ A creature can bring its own pattern kinds, written in GenoCode. A `pattern` blo
 and draws its grey picture; `pattern(…)` then uses it like any built-in kind, coloured by a hue, a
 scheme and a finish:
 
+<!-- picture: shell -->
+
 ```
 creature Shell
 
@@ -974,6 +1429,8 @@ shape ball
 texture pattern(Ripples, 30, 4, dusk, pearl)
 lay
 ```
+
+![A ball with a texture of soft rings that wobble](images/shell.png)
 
 - **A pattern's code runs once for each picture it draws**, and ends with `value p`, where `p` is
   the picture. The picture is grey, from 0 (dark) to 1 (light). Values outside are cut off, and
@@ -1049,6 +1506,8 @@ examples to read and change.
 
 A creature can carry the background it's shown against:
 
+<!-- picture: background-block -->
+
 ```
 background {
   gene kind = aurora from [aurora, plasma, marble, cells]
@@ -1060,6 +1519,8 @@ background {
 }
 ```
 
+![A purple and pink aurora filling the whole view](images/background-block.png)
+
 - `fill p` sets what the background shows: a pattern, a colour (flat), or a gradient (0 at the
   bottom of the view, 1 at the top). It must be the last statement in the block, and there must be
   exactly one.
@@ -1069,6 +1530,20 @@ background {
   or read the creature's genes or variables.
 - Its genes have full names starting with `background.`.
 - Without a background block, the app shows its own default background.
+
+In the example, the background is a gradient, so it runs from the first colour at the bottom of
+the view to the last at the top:
+
+<!-- picture: background-gradient -->
+
+```
+background {
+  fill gradient(orange, pink at 0.4, blue) // a sunset sky
+}
+lay
+```
+
+![A ball against a sky that runs from orange at the bottom through pink to blue at the top](images/background-gradient.png)
 
 **Background files.** The contents of a background block, with the header `background <Name>` in
 place of the braces, form a background file:
@@ -1092,40 +1567,75 @@ a background file into a creature replaces the creature's background block. Its 
 
 A creature can react to time and music through these read-only values:
 
-| Name             | Range     | Meaning                                                                                                                      |
-| ---------------- | --------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `time`           | 0 upwards | seconds since the creature started being shown                                                                               |
-| `beat`           | 0 → 1     | position within the current beat: 0 on the beat, rising towards 1 just before the next                                       |
-| `music.bass`     | 0–1       | level of the low frequencies                                                                                                 |
-| `music.mid`      | 0–1       | level of the middle frequencies                                                                                              |
-| `music.high`     | 0–1       | level of the high frequencies                                                                                                |
-| `music.level`    | 0–1       | overall loudness: rises at once and falls over a fraction of a second, so the short gaps between notes don't read as silence |
-| `music.hit`      | 0–1       | jumps up on each onset (a drum hit, a note starting) and falls back                                                          |
-| `music.bass_hit` | 0–1       | jumps up on each low onset (a kick drum, a bass note) and falls back                                                         |
-| `music.mid_hit`  | 0–1       | jumps up on each onset in the middle (a snare, a voice) and falls back                                                       |
-| `music.high_hit` | 0–1       | jumps up on each high onset (a hi-hat, a cymbal) and falls back                                                              |
+| Name             | Range     | Meaning                                                                                                                                                                                                                                                              |
+| ---------------- | --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `time`           | 0 upwards | seconds since the creature started being shown                                                                                                                                                                                                                       |
+| `beat`           | 0 → 1     | position within the current beat: 0 on the beat, rising towards 1 just before the next                                                                                                                                                                               |
+| `music.bass`     | 0–1       | level of the low frequencies                                                                                                                                                                                                                                         |
+| `music.mid`      | 0–1       | level of the middle frequencies                                                                                                                                                                                                                                      |
+| `music.high`     | 0–1       | level of the high frequencies                                                                                                                                                                                                                                        |
+| `music.level`    | 0–1       | overall loudness: rises at once and falls over a fraction of a second, so the short gaps between notes don't read as silence                                                                                                                                         |
+| `music.hit`      | 0–1       | jumps up on each onset (a drum hit, a note starting) and falls back                                                                                                                                                                                                  |
+| `music.bass_hit` | 0–1       | jumps up on each low onset (a kick drum, a bass note) and falls back                                                                                                                                                                                                 |
+| `music.mid_hit`  | 0–1       | jumps up on each onset in the middle (a snare, a voice) and falls back                                                                                                                                                                                               |
+| `music.high_hit` | 0–1       | jumps up on each high onset (a hi-hat, a cymbal) and falls back                                                                                                                                                                                                      |
+| `music.tempo`    | 0–1       | how fast the beat is: 0 at 60 beats a minute or slower, 1 at 180 or faster. It is 0 until a beat is found, and holds through a part of the song with no beat                                                                                                         |
+| `music.energy`   | 0–1       | how intense the music has been over the last few seconds: loud and busy is high. It moves slowly, and stays low all through a quiet part of a song, where `music.level` soon reads high again                                                                        |
+| `music.bright`   | 0–1       | how bright the sound is: 0 dark and bassy, 1 sparkling                                                                                                                                                                                                               |
+| `music.rough`    | 0–1       | how rough the sound is: 0 smooth, pure notes (a flute, a soft pad), 1 noise (cymbals, distortion, a crowd)                                                                                                                                                           |
+| `music.balance`  | −1 to 1   | which side the sound comes from: −1 left, 0 the middle, 1 right                                                                                                                                                                                                      |
+| `music.note`     | 0–360     | the note or chord sounding now, as a hue: C is 0 (red), then G 30, D 60, A 90, E 120, B 150, F♯ 180, C♯ 210, G♯ 240, D♯ 270, A♯ 300 and F 330, so notes that sound close have neighbouring hues. A chord reads between its notes. It glides, and wraps from 360 to 0 |
+| `music.clear`    | 0–1       | how clearly a note or chord stands out: 1 for a single note, about 0.6 for a chord, near 0 for drums alone                                                                                                                                                           |
+| `music.key`      | 0–360     | the key the song is in, on the same wheel: a song in C reads 0. A minor key reads as the major key with the same notes (A minor as C). It stays the same for most of a song                                                                                          |
+| `music.major`    | 0–1       | whether the song's key is major or minor: 1 major (often heard as happy), 0 minor (often heard as sad), 0.5 unsure. It moves slowly                                                                                                                                  |
+| `music.pitch`    | 0–1       | how high the tune is, against where it has been over the last while: 0.5 is its usual height, 1 half an octave or more above it                                                                                                                                      |
+| `music.quiet`    | 0–1       | rises in a quiet part of the song: the music is well under the loudest it has been over the last minute or so                                                                                                                                                        |
+| `music.build`    | 0–1       | rises while the music builds up: it is getting louder, brighter and busier than a few seconds before                                                                                                                                                                 |
+| `music.drop`     | 0–1       | jumps up when the bass comes in after a quiet part or a build, and falls back over a second or two. Drops come at least 8 seconds apart                                                                                                                              |
+| `music.change`   | 0–1       | jumps up when a new part of the song starts (the sound differs much more than usual from the seconds before) and falls back                                                                                                                                          |
+| `music.words`    | 0–1       | rises while a line of the song is being sung, and falls between lines and in instrumental breaks. It comes from the song's timed words, not from the sound                                                                                                           |
+| `music.chorus`   | 0–1       | rises while a line the song keeps coming back to is being sung: one sung at least three times, or a run of lines sung again in the same order                                                                                                                        |
+| `music.position` | seconds   | how far into the song it is: where a song file has reached, so it goes back to 0 when the song starts again, and it stays put while the song is paused. For live sound, the seconds since listening started                                                          |
 
 ```
 gene flap = 30 in 0..70 // how hard the wings beat with the bass
 gene sway = 15 in 0..40 // how far the body sways, music or not
 
-yaw sway * wave(time / 4)
+turn left sway * wave(time / 4)
+// Two minutes into the song it grows bigger, over ten seconds.
+grow 1 + 0.3 * smoothmix(0, 1, (music.position - 120) / 10)
 symmetric x {
   wing(side)
 }
 
 part wing(side) {
-  roll side * (10 + flap * music.bass)
+  roll right (10 + flap * music.bass) * side
+  // The colour of the note that's sounding: strong when it's clear, pale for drums alone.
+  colour hsv(music.note, 0.3 + 0.7 * music.clear, 1)
+  // The wing swells when the music drops in, and folds small through a quiet part.
+  grow 1 + 0.5 * music.drop - 0.4 * music.quiet
+  // It opens while a line is sung, and opens wider on the chorus.
+  turn left 20 * music.words + 20 * music.chorus
   …
 }
 ```
 
 - They can be used anywhere: in parts, functions, backgrounds and dance blocks.
+- `music.note` and `music.key` are hues, made to go straight into a colour, as the wing's colour
+  does in the example. They wrap round from 360 to 0, so averaging or smoothing them as plain
+  numbers (a dance block's `smooth`, for one) can swing through the whole wheel.
 - **When no music is playing**, `beat` and every `music` value are 0. `time` keeps running.
+- `music.words` and `music.chorus`, which the wing opens with in the example, come from the song's
+  timed words, which the app looks up for a song file. They stay 0 when it finds none, and for
+  live sound (a microphone or another tab), where there's no song to look up.
+- `music.position` is for a creature whose story follows a song, as the body growing two minutes
+  in does in the example. Unlike `time`, which counts from when the dance started, it is the same
+  at the same point of the song however late the dance started, so a recording can begin at any
+  time and the song restarted from the beginning.
 - **The rest pose** is the creature with `time`, `beat` and every `music` value at 0. It is used
   wherever a still picture is wanted, such as thumbnails.
-- The app keeps every `music` value between 0 and 1 whatever the volume of the music. How it
-  measures them is up to the app; creatures only rely on their meaning and range.
+- The app keeps every `music` value within its range in the table whatever the volume of the
+  music. How it measures them is up to the app; creatures only rely on their meaning and range.
 
 A creature whose code (outside its background and dance blocks) never reads `time`, `beat` or
 `music` is **static**; one that does is **live** ([section 20](#20-building-a-creature)).
@@ -1187,6 +1697,9 @@ first. Values are numbers. Settings left out take the default shown.
 building should be: it only turns about its up axis, each `turn` trigger reverses the direction of
 the spin instead of picking a new axis, and `flat` never lays it face-on. If the dance switches to
 an upright style while the creature is tumbling, it rights itself over about `smooth` seconds.
+Because it never tips over, the camera frames it by its height and its width separately, instead
+of by a ball round the whole creature: a tall creature like the tree fills a tall screen, such as a
+phone held upright, from top to bottom.
 
 ```
 dance {
@@ -1288,7 +1801,9 @@ These describe the turtle, not the shape transform.
 uses `random` automatically has the gene `seed`: a whole number from 0 to 4,294,967,295, starting
 at 0, which
 mutation replaces with a new random value rather than nudging, and which doesn't blend when
-morphing ([section 19](#19-genetics)). The sequence is generated by mulberry32 (a 32-bit generator):
+morphing ([section 19](#19-genetics)). It has no `gene` line, and only a variant can set it
+([6.6](#66-variants)): in the creature's own code, `seed` can't be changed or used as the name of
+a variable. The sequence is generated by mulberry32 (a 32-bit generator):
 
 ```
 next():  state = (state + 0x6D2B79F5) mod 2^32
@@ -1427,6 +1942,18 @@ and B share a program, a morph is smooth all the way; when their programs differ
 changes shape at the halfway point. A creature with variants ([6.6](#66-variants)) has a loop of its
 own: the creature itself, then each variant in the order they're written.
 
+A creature whose variants all blend well into one another, rather than telling a story in order,
+can ask for them in a random order with a line at its top level:
+
+```
+shuffle variants
+```
+
+Morphing and dancing then start with the creature itself and go round in rounds: each round shows
+the creature and every variant once, in a random order, and never the same one twice in a row, even
+from one round to the next. A dance that reverses goes back the way it came. A creature can say it
+only once. With fewer than two variants there's no order to shuffle, and the loop is as written.
+
 ### 19.4 Saving
 
 A creature that has been mutated, bred or morphed is saved as an ordinary creature file: its
@@ -1454,7 +1981,9 @@ own, so it isn't saved yet: a saved creature that uses `random` starts again fro
    and the current time and music inputs. Every `lay` adds one shape. The result is a list of
    shapes, each with its placement, shape, colour, shine, sharpness, texture and wear.
 3. **Showing.** The app draws the shapes, with the background and dance effects. Its camera looks
-   at the focus point ([11.8](#118-the-focus-point)), from far enough away to see every shape.
+   at the focus point ([11.8](#118-the-focus-point-and-the-camera)), from far enough away to see
+   every shape however the creature turns, or from where the creature's `camera` puts it. While it dances upright ([section 17](#17-dance-styles)), it only
+   needs to see every shape as the creature turns about its up axis, so it comes nearer.
    - A **static** creature (one that doesn't read `time`, `beat` or `music`) is built once for each
      set of gene values. Morph frames can be built in advance.
    - A **live** creature is rebuilt every frame with the current inputs, and while morphing, with
@@ -1474,16 +2003,16 @@ The block editor shows the same program as the text. Both are built from one syn
 parsed into the tree and shown as blocks, and blocks are turned back into the tree and printed as
 text by the standard formatter.
 
-| Construct                                                                                                                                          | Block                                                                                                                                     |
-| -------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `creature Name` and the top-level statements                                                                                                       | the creature's main block, with the statements stacked below it                                                                           |
-| `part`, `function`                                                                                                                                 | a "define" block with the parameters. Parts then appear as stacking blocks in the palette, and functions as value blocks                  |
-| `gene`                                                                                                                                             | a gene block with a slider (numbers), colour pickers (colours), range handles, a switch (bools) or a dropdown (choices) and a description |
-| `background { }`                                                                                                                                   | a background block holding its genes and one fill block, with a live preview and an export button                                         |
-| `dance { }`                                                                                                                                        | a dance block holding its genes and one block per effect, with an export button                                                           |
-| `let`, assignment, turtle commands, `shape`, `colour`, `shine`, `sharpness`, `texture`, `wear`, `lay`, `focuspoint`, part calls, `return`, `print` | stacking blocks with slots for values. Labels can be friendlier than the keywords, such as "turn left/right" for `yaw`                    |
-| `if`, `repeat`, `for`, `while`, `branch`, `symmetric`, `lay { }`, `reshape { }`, `stroke { }`                                                      | blocks that wrap around other blocks                                                                                                      |
-| expressions                                                                                                                                        | value blocks that plug into slots: round for numbers, pointed for bools, swatches for colours                                             |
+| Construct                                                                                                                                                    | Block                                                                                                                                     |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `creature Name` and the top-level statements                                                                                                                 | the creature's main block, with the statements stacked below it                                                                           |
+| `part`, `function`                                                                                                                                           | a "define" block with the parameters. Parts then appear as stacking blocks in the palette, and functions as value blocks                  |
+| `gene`                                                                                                                                                       | a gene block with a slider (numbers), colour pickers (colours), range handles, a switch (bools) or a dropdown (choices) and a description |
+| `background { }`                                                                                                                                             | a background block holding its genes and one fill block, with a live preview and an export button                                         |
+| `dance { }`                                                                                                                                                  | a dance block holding its genes and one block per effect, with an export button                                                           |
+| `let`, assignment, turtle commands, `shape`, `colour`, `shine`, `sharpness`, `texture`, `wear`, `lay`, `focuspoint`, `camera`, part calls, `return`, `print` | stacking blocks with slots for values. Labels can be friendlier than the keywords, such as "move forward" for `forward`                   |
+| `if`, `repeat`, `for`, `while`, `branch`, `symmetric`, `lay { }`, `reshape { }`, `stroke { }`                                                                | blocks that wrap around other blocks                                                                                                      |
+| expressions                                                                                                                                                  | value blocks that plug into slots: round for numbers, pointed for bools, swatches for colours                                             |
 
 **Keeping the two in step:**
 
@@ -1503,25 +2032,34 @@ EBNF. `{ x }` means zero or more, `[ x ]` means optional. `NL` is the end of a s
 end ([section 4](#4-lexical-structure)) or `;`.
 
 ```
-file          = creature_file | background_file | dance_file | pattern_file ;
+file          = creature_file | background_file | dance_file | pattern_file | kit_file ;
 creature_file = "creature" NAME NL { item } ;
 background_file = "background" NAME NL bg_body ;
 dance_file    = "dance" NAME NL dance_body ;
 pattern_file  = "pattern" NAME NL pattern_body ;
+kit_file      = "kit" NAME NL { kit_item } ;
 
 item          = gene | part | function | statement
               | "background" "{" bg_body "}"
               | "dance" "{" dance_body "}"
-              | "pattern" NAME "{" pattern_body "}"
-              | "variant" NAME "{" { gene_ref "=" expr NL } "}" ;
+              | pattern
+              | "variant" NAME "{" { gene_ref "=" expr NL } "}"
+              | "shuffle" "variants" NL
+              | use | kit_block ;
+pattern       = "pattern" NAME [ version ] "{" pattern_body "}" ;
+
+kit_item      = use | gene | part | function | pattern | kit_block ;
+kit_block     = "kit" NAME "{" { kit_item } "}" ;
+use           = "use" NAME { NAME NUMBER } [ "{" { gene_ref "=" expr NL } "}" ] NL ;
+version       = "version" NUMBER ;
 gene_ref      = ( NAME | "background" | "dance" ) { "." NAME } ;
 
-gene          = "gene" NAME "=" expr [ gene_range ] NL ;
+gene          = "gene" NAME "=" expr [ gene_range ] [ version ] NL ;
 gene_range    = "in" expr ".." expr [ "step" expr | "log" ]
               | "from" "[" expr { "," expr } "]" ;
 
-part          = "part" NAME [ "(" [ params ] ")" ] body ;
-function      = "function" NAME "(" [ params ] ")" body ;
+part          = "part" NAME [ "(" [ params ] ")" ] [ version ] body ;
+function      = "function" NAME "(" [ params ] ")" [ version ] body ;
 params        = NAME { "," NAME } ;
 body          = "{" { gene | statement } "}" ;
 block         = "{" { statement } "}" ;
@@ -1534,6 +2072,7 @@ simple        = "let" NAME "=" expr NL
               | "print" "(" [ args ] ")" NL
               | "lay" NL
               | "focuspoint" NL
+              | "camera" NL
               | turtle_cmd NL
               | material_cmd NL ;
 compound      = "if" expr block { "else" "if" expr block } [ "else" block ]
@@ -1548,6 +2087,8 @@ compound      = "if" expr block { "else" "if" expr block } [ "else" block ]
 assign_op     = "=" | "+=" | "-=" | "*=" | "/=" ;
 
 turtle_cmd    = ( "forward" | "back" | "move" | "pitch" | "yaw" | "roll" | "grow" ) expr
+              | "turn" ( "up" | "down" | "left" | "right" ) expr
+              | "roll" ( "left" | "right" ) expr
               | "rotate" expr "around" expr
               | "mirror" axis ;
 material_cmd  = ( "shape" | "colour" | "color" | "shine" | "sharpness" | "texture" | "wear" ) expr ;
@@ -1603,8 +2144,11 @@ Rules the grammar doesn't express are given in the sections above: where genes m
 ([12.1](#121-strokes)), what functions may do ([section 10](#10-parts-and-functions)),
 constant expressions ([6.1](#61-declaring-genes)), where strings are allowed
 ([section 4](#4-lexical-structure)), and what pattern code and `picture { }` may use
-([section 14.1](#141-your-own-patterns)). `"picture"` and `"value"` are only words in pattern
-code.
+([section 14.1](#141-your-own-patterns)), and what a kit may hold and where `version` may go
+([section 3.1](#31-kits)). `"picture"` and `"value"` are only words in pattern code, and `"kit"`,
+`"use"`, `"version"`, `"camera"`, `"shuffle"`, `"variants"`, `"turn"`, `"up"`, `"down"`, `"left"` and
+`"right"` only in the places the grammar shows; elsewhere they are ordinary names. After `"roll"`,
+`"left"` or `"right"` is a direction only when an angle follows it ([11.3](#113-turning)).
 
 ## 23. Not yet settled
 

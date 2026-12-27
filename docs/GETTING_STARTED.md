@@ -18,8 +18,8 @@ and each mode's tools float in a bar under it:
 - **Build** makes a creature by hand: you steer the turtle, lay shapes and pull them into shape,
   and the code is written for you ([Building by hand](#building-by-hand)).
 - **Morph** blends a creature into its variants and back, in a loop.
-- **Dance** moves the creature to music: a music file, a web address, the microphone or another
-  browser tab. A song pauses when you leave Dance, and carries on when you come back.
+- **Dance** moves the creature to music: music files, a folder of songs, a web address, the
+  microphone or another browser tab. A song pauses when you leave Dance, and carries on when you come back.
 - **Breed** shows a grid of variations. Click creatures to choose them as parents, then **Mutate**
   or **Breed** for a new grid. Double-click one to open it.
 - **Patterns** designs the textures and backgrounds creatures wear.
@@ -32,11 +32,13 @@ look at their code, and move their gene sliders. Every one of them was written i
 
 Choose **File › New creature** and replace the code with this:
 
+<!-- picture: guide-snowman -->
+
 ```
 creature Snowman
 // Three balls, one on another, each smaller than the last.
 
-pitch -90
+turn up 90
 shape ball
 repeat 3 {
   lay
@@ -49,13 +51,15 @@ A GenoCode creature is drawn by a **turtle**: an invisible pen that moves and tu
 lays shapes where it is.
 
 - `creature Snowman` names the creature. The comment below it describes it.
-- `pitch -90` turns the turtle to face up. It starts facing you.
+- `turn up 90` turns the turtle to face up. It starts facing you.
 - `shape ball` picks the shape it lays: `ball`, `cube`, `cone`, `tube`, `ring` or `donut`.
 - `repeat 3 { … }` runs the block three times. Each time, `lay` lays a ball, `forward 0.8` moves
   the turtle up, and `grow 0.75` makes everything after it three quarters the size.
 
 Moves are measured in the turtle's own size, so after `grow 0.75` the next `forward 0.8` goes three
 quarters as far. That's why each ball sits neatly on the one below.
+
+![A white snowman of three balls, each smaller than the one below](images/guide-snowman.png)
 
 ## Genes
 
@@ -70,7 +74,7 @@ gene balls = 3 in 2..6 step 1 // how many balls
 gene shrink = 0.75 in 0.5..0.95 // each ball's size compared with the one below
 gene snow = hsv(200, 0.1, 1) in hsv(0, 0, 0.6)..hsv(360, 0.5, 1)
 
-pitch -90
+turn up 90
 shape ball
 colour snow
 repeat balls {
@@ -90,6 +94,8 @@ repeat balls {
 
 A **part** is a named piece of a creature that can be laid again and again, with its own genes:
 
+<!-- picture: guide-nose view=60,10 -->
+
 ```
 creature Snowman
 // Balls one on another, each smaller than the last, with a carrot nose on the top one.
@@ -98,7 +104,7 @@ gene balls = 3 in 2..6 step 1 // how many balls
 gene shrink = 0.75 in 0.5..0.95 // each ball's size compared with the one below
 gene snow = hsv(200, 0.1, 1) in hsv(0, 0, 0.6)..hsv(360, 0.5, 1)
 
-pitch -90
+turn up 90
 shape ball
 colour snow
 repeat balls {
@@ -114,8 +120,8 @@ part nose {
   gene reach = 1 in 0.3..2
   gene carrot = hsv(28, 0.9, 1) in hsv(0, 0.5, 0.5)..hsv(60, 1, 1)
 
-  pitch 90
-  yaw 40
+  turn down 90
+  turn left 40
   forward 0.4 + reach / 2
   shape cone
   colour carrot
@@ -125,21 +131,41 @@ part nose {
 
 - After the loop, `grow 1 / shrink` and `back 0.8` take the turtle back to the middle of the top
   ball. `nose` on its own line then runs the part there.
+- In `nose`, `turn down 90` turns the turtle from facing up back to facing you, and `turn left 40`
+  turns it to its own left, so the nose points a little to the side. The turtle can also
+  `turn right` and `turn up`.
 - `lay { … }` changes only the shape being laid. Here it stretches the cone into a carrot.
 - A part's genes belong to it: in the gene panel they're `nose.reach` and `nose.carrot`.
+
+![The snowman seen a little from the side, with an orange carrot nose on its top ball](images/guide-nose.png)
 
 ## Variants, morphing and dancing
 
 A **variant** is another set of gene values for the same creature:
 
 ```
-variant Tall { balls = 6; shrink = 0.9 }
+variant Tall {
+  balls = 6
+  shrink = 0.9
+}
 ```
 
-Add that line at the end of the snowman and press **Morph**: the snowman grows into the tall one
+Add those lines at the end of the snowman and press **Morph**: the snowman grows into the tall one
 and back. In **Dance**, music carries it through the same loop. Pick a music file, or the
 microphone, and a dance style. Songs you've danced to are kept under **Recent** in the Music menu,
 ready to play again.
+
+Pick several music files at once, or **A folder of music…**, and the songs play one after another,
+sorted by their names; drop them on the page to do the same. The buttons beside Play (or the `,` and
+`.` keys) go to the song before and the next one. The same creature dances to them all, and changes
+its look a little with each song while the new-look button beside 2D is on. Under **Playing** in the
+Music menu, **Shuffle** mixes up the order, and **A new creature for each song** brings the next
+creature in the creature menu with each song, in its own dance style if it has one.
+
+For a song file, the app also looks up the song's timed words on [lrclib.net](https://lrclib.net),
+a free library of song words, so creatures that use `music.words` and `music.chorus` can follow the
+singing. Only the song's artist, title and length are sent. **Follow the singing** in the Music menu
+turns it off. The microphone and another tab have no song to look up, so those two stay 0 there.
 
 The app can write variants for you too:
 
@@ -223,6 +249,8 @@ palettes on the left, and the code is written for you. Change the code, and the 
 
 Shapes can wear textures, and a creature can carry its own background:
 
+<!-- picture: guide-marble -->
+
 ```
 creature Marble_Ball
 // A ball of marble, on an aurora.
@@ -239,11 +267,14 @@ background {
 The **Patterns** mode is the easiest way to find recipes like these: try kinds, hues, schemes and
 finishes, breed the ones you like, and **Copy code** or **Use as background**.
 
+![A ball of pastel pink, blue and yellow marble, on an orange and green aurora](images/guide-marble.png)
+
 ## Saving and sharing
 
-- **Save** keeps a creature in this browser; it then appears in the Library under "Yours".
-- **Download** saves the `.genie` file, and **Open a .genie file** opens one (all three are in the
-  **File** menu). Opening a background or dance file while a creature is on show offers to put it
+- **Save in this browser** keeps a creature in this browser; it then appears in the Library under
+  "Yours".
+- **Download .genie…** saves the `.genie` file, and **Open a .genie file…** opens one (all three
+  are in the **File** menu). Opening a background or dance file while a creature is on show offers to put it
   into the creature.
 - **Picture** in View (or **File › Save a picture…**) saves a picture of the creature as it's shown.
 - **Video** in Morph and Dance records a video of the creature, with the music while it dances.

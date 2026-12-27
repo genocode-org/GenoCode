@@ -65,7 +65,7 @@ let rim = (across * sin(sweep), tall * cos(sweep) - tall, 0) // how far out and 
 
 shine 0.8
 sharpness 0.8
-pitch 30 // tipped towards the viewer, to show the top of the bell
+turn down 30 // tipped towards the viewer, to show the top of the bell
 // The camera looks a little below the rim, between the bell and the tentacles.
 branch {
   move (0, rim.y - 0.25 * tentacle_length * size * grown, 0)
@@ -75,11 +75,11 @@ move (0, bob * size * pull, 0)
 
 repeat round(mouth_arms) as i {
   branch {
-    yaw 360 * i / round(mouth_arms)
+    turn left 360 * i / round(mouth_arms)
     gonad
   }
   branch {
-    yaw 360 * (i + 0.5) / round(mouth_arms)
+    turn left 360 * (i + 0.5) / round(mouth_arms)
     mouth_arm(i)
   }
 }
@@ -89,19 +89,19 @@ repeat round(tentacles) as i {
     // The nearest corner of a square bell, and a place in that corner's bunch.
     let corner = 45 + 90 * round((round_it - 45) / 90)
     let bunched = mix(round_it, corner + (round_it - corner) * 0.25, corners)
-    yaw bunched
+    turn left bunched
     tentacle(i, bunched)
   }
 }
 repeat panels as i {
   branch {
-    yaw 360 * i / panels
+    turn left 360 * i / panels
     panel(i % 4 == 0, 360 * i / panels)
   }
 }
 repeat round(arms) as i {
   branch {
-    yaw 360 * i / round(arms)
+    turn left 360 * i / round(arms)
     comb_row(360 * i / round(arms))
   }
 }
@@ -175,9 +175,9 @@ part panel(is_arm, round_it) {
       let here = bell_at(sweep * along) * (wide, 1, 1)
       let gap = here - before
       if k > 0 {
-        let down = atan2(-gap.y, gap.x)
-        pitch down - heading
-        heading = down
+        let steep = atan2(-gap.y, gap.x)
+        turn down steep - heading
+        heading = steep
         forward length(gap)
       }
       before = here
@@ -198,9 +198,9 @@ part panel(is_arm, round_it) {
       // Where the bell runs down, the panel turns round its length to lie along the edge of a
       // square bell instead of across it, so the panels' edges don't stick out like a blind's.
       let turn = slant * max(0, sin(heading))
-      roll turn
+      roll right turn
       lay { grow (room * share * tip, jelly * size * mix(1, 0.15, along) * min(1, share / 0.4), 1) }
-      roll -turn
+      roll left turn
     }
   }
   // A bright spot at the tip of each arm, which ends up on the rim.
@@ -224,9 +224,9 @@ part gonad {
     repeat 13 as k {
       let along = k / 12
       branch {
-        yaw mix(-140, 140, along) // round from one end, past the outside, to the other
+        turn left mix(-140, 140, along) // round from one end, past the outside, to the other
         forward bend
-        yaw 90 // along the horseshoe
+        turn left 90 // along the horseshoe
         let width = bend * mix(0.25, 0.8, bump(along))
         lay { grow (width, width * 0.35, 1) }
       }
@@ -242,9 +242,9 @@ part tentacle(i, round_it) {
   let own = frac(i * golden) // so neighbouring tentacles don't wave together
   let root = bell_at(sweep * (1 - inset))
   move (0, root.y, root.x * shape_at(round_it))
-  pitch 90 // pointing down
+  turn down 90 // pointing down
   let flare = 15 + 10 * pull
-  pitch -flare
+  turn up flare
   stroke {
     repeat segments + 1 as k {
       let along = k / segments
@@ -253,8 +253,8 @@ part tentacle(i, round_it) {
       lay { grow (width, width, 1) }
       forward long / segments
       let swing = ripples * along - time / beat_time + own
-      pitch flare * 1.3 / segments + drift * along * wave(swing) / segments * 3
-      yaw drift * along * wave(swing + 0.25 + own) / segments * 2
+      turn down flare * 1.3 / segments + drift * along * wave(swing) / segments * 3
+      turn left drift * along * wave(swing + 0.25 + own) / segments * 2
     }
   }
 }
@@ -266,8 +266,8 @@ part mouth_arm(i) {
   let long = mouth_length * size * mix(0.2, 1, grown)
   let own = frac(i * golden)
   move (0, -jelly * size, 0)
-  pitch 90 // pointing down
-  pitch -12 // and a little outwards
+  turn down 90 // pointing down
+  turn up 12 // and a little outwards
   stroke {
     repeat segments + 1 as k {
       let along = k / segments
@@ -275,9 +275,9 @@ part mouth_arm(i) {
       let width = 0.25 * reach * mouth_width * mix(1, 0.3, along)
       lay { grow (width, width * 0.15, 1) }
       forward long / segments
-      roll 360 * frills / segments
+      roll right 360 * frills / segments
       let swing = ripples * 0.6 * along - time / beat_time + own
-      pitch 10 / segments + drift * along * wave(swing) / segments * 2
+      turn down 10 / segments + drift * along * wave(swing) / segments * 2
     }
   }
 }

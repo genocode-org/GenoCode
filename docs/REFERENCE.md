@@ -28,15 +28,16 @@ are always in degrees.
 
 ## Contents
 
-1. [Files](#1-files): [creature](#creature), [breed](#breed), [variant](#variant)
+1. [Files](#1-files): [creature](#creature), [breed](#breed), [variant](#variant),
+   [shuffle variants](#shuffle-variants), [kit](#kit), [use](#use)
 2. [Genes, variables, parts and functions](#2-genes-variables-parts-and-functions):
    [gene](#gene), [let](#let), [assignment](#assignment), [part](#part), [function](#function),
    [return](#return)
 3. [Control flow](#3-control-flow): [if](#if), [repeat](#repeat), [for](#for), [while](#while)
 4. [The turtle](#4-the-turtle): [forward](#forward), [back](#back), [move](#move),
-   [pitch](#pitch), [yaw](#yaw), [roll](#roll), [rotate](#rotate), [grow](#grow),
+   [turn](#turn), [roll](#roll), [pitch](#pitch), [yaw](#yaw), [rotate](#rotate), [grow](#grow),
    [mirror](#mirror), [branch](#branch), [symmetric](#symmetric), [reshape](#reshape),
-   [focuspoint](#focuspoint)
+   [focuspoint](#focuspoint), [camera](#camera)
 5. [Shapes and material](#5-shapes-and-material): [shape](#shape), [lay](#lay),
    [stroke](#stroke), [colour](#colour), [shine](#shine), [sharpness](#sharpness), [texture](#texture), [wear](#wear)
 6. [Backgrounds](#6-backgrounds): [background](#background), [fill](#fill)
@@ -89,10 +90,12 @@ creature Name
   [pattern](#pattern-blocks-and-files) blocks.
 - Comment lines directly below the header are the creature's description, which the app shows.
 - The top-level statements run from the top each time the creature is built.
-- Other files start with `background Name`, `dance Name` or `pattern Name` instead; see their
-  entries.
+- Other files start with `background Name`, `dance Name`, `pattern Name` or `kit Name` instead;
+  see their entries.
 
 **Example**
+
+<!-- picture: creature -->
 
 ```
 creature Snowball
@@ -101,6 +104,8 @@ creature Snowball
 shape ball
 lay
 ```
+
+![One white ball](images/creature.png)
 
 **See also:** [Files](LANGUAGE.md#3-files)
 
@@ -135,7 +140,10 @@ breed off
 Keeps another set of gene values alongside the creature's own.
 
 ```text
-variant Name { gene = value; … }
+variant Name {
+  gene = value
+  …
+}
 ```
 
 | Parameter | Type      | Description                                                                                            |
@@ -148,46 +156,262 @@ variant Name { gene = value; … }
 
 **Remarks**
 
-- Each setting is on its own line, or separated by `;`. A gene can be set at most once in a variant.
+- Each setting is on its own line. A gene can be set at most once in a variant.
 - A variant only lists the genes it changes. Every other gene keeps the value on its own `gene`
   line, and follows that line if you change it later. In the example below, `Wide` doesn't mention
-  `coils`, so it has 3 coils, like the creature itself.
-- A creature that uses [random](#random) has a hidden gene, `seed`, which picks its random
-  numbers. It has no `gene` line, but a variant can still set it: in the example, `seed = 42` gives
-  `Wide` its own wiggle, while `Coiled` keeps the creature's seed, 0.
+  `stem`, so its stem is 2, like the creature's own.
 - Variants don't change what the program does. The app uses them where it wants a family of
   related creatures: a creature's morph loops through itself and then each variant in order.
 
 **Example**
 
+<!-- picture: variant variants=all view=0,20 -->
+
 ```
-creature Cobra
+creature Mushroom
 
-gene hood = 1.2 in 0.5..2
-gene coils = 3 in 1..6 step 1
+gene stem = 2 in 0.5..4
+gene cap = 1.6 in 0.8..3
 
-grow hood
-repeat coils {
-  yaw random(-20, 20) // each coil bends a random way
-  forward 1
-  lay
+turn up 90 // grow upwards
+colour grey
+lay { grow (4.5, 4.5, 0.1) } // the ground
+forward stem / 2
+colour white
+lay { grow (0.6, 0.6, stem) } // the stem
+forward stem / 2
+lay { grow (cap, cap, 0.7) } // the cap
+
+variant Tall {
+  stem = 3.5
+  cap = 1
 }
-
-variant Coiled { coils = 6; hood = 0.8 }
 
 variant Wide {
-  hood = 2
-  seed = 42 // bends its coils other ways
+  cap = 2.6
 }
 ```
 
-| Gene    | The creature | `Coiled` | `Wide`                        |
-| ------- | ------------ | -------- | ----------------------------- |
-| `hood`  | 1.2          | 0.8      | 2                             |
-| `coils` | 3            | 6        | 3, from the `gene coils` line |
-| `seed`  | 0            | 0        | 42                            |
+![Seen from the front, side by side, three mushrooms on grey ground: the creature, Tall (a longer stem and a smaller cap) and Wide (the same stem and a wide cap)](images/variant.png)
+
+| Gene   | The creature | `Tall` | `Wide`                       |
+| ------ | ------------ | ------ | ---------------------------- |
+| `stem` | 2            | 3.5    | 2, from the `gene stem` line |
+| `cap`  | 1.6          | 1      | 2.6                          |
 
 **See also:** [gene](#gene), [Variants](LANGUAGE.md#66-variants)
+
+### shuffle variants
+
+Shows the creature and its variants in a random order when morphing and dancing.
+
+```text
+shuffle variants
+```
+
+**Used in:** a creature's top level, at most once.
+
+**Remarks**
+
+- Without it, Morph and Dance go round in the order the variants are written. With it, they start
+  with the creature itself and then go round in rounds: each round shows the creature and every
+  variant once, in a random order, never the same one twice in a row.
+- It's for creatures whose variants can follow one another in any order, as in the example, where
+  every variant is the same cube, only longer, turned or another colour. A creature whose variants
+  tell a story in order, such as stages of a life, leaves it out.
+- A dance that reverses goes back the way it came.
+- `shuffle` and `variants` are ordinary names everywhere else.
+
+**Example**
+
+<!-- picture: shuffle-variants variants=all view=three-quarter -->
+
+```
+creature Gem
+// Any of its variants can follow any other.
+shuffle variants
+
+gene stretch = 1 in 0.5..2
+gene twist = 0 in 0..90
+gene shade = hsv(200, 0.6, 1) in hsv(0, 0.3, 0.5)..hsv(360, 1, 1)
+
+colour shade
+shape cube
+roll right twist
+lay { grow (1, 1, stretch) }
+
+variant Long {
+  stretch = 2
+}
+
+variant Turned {
+  twist = 45
+}
+
+variant Ruby {
+  shade = hsv(350, 0.8, 0.9)
+}
+```
+
+![Four cubes side by side: the blue Gem, Long (twice as long), Turned (tipped over on one edge) and Ruby (red)](images/shuffle-variants.png)
+
+**See also:** [variant](#variant), [Morphing](LANGUAGE.md#193-morphing)
+
+### kit
+
+Starts a kit: parts, functions, patterns and genes for creatures to share with [use](#use).
+
+```text
+kit Name
+kit Name { … }
+```
+
+| Parameter | Type | Description                                                         |
+| --------- | ---- | ------------------------------------------------------------------- |
+| `Name`    | name | The kit's name, which creatures use it by and its genes start with. |
+
+**Used in:** the first line of a kit file; `kit Name { … }` at the top level of a creature or kit
+file.
+
+**Remarks**
+
+- A kit holds only `use` lines, genes, parts, functions and patterns. Nothing in it runs on its
+  own: in the first example, `fin` and `swing` wait for a creature to call them.
+- Kit code is self-contained: it can't use a creature's genes or variables. A creature passes in
+  what the kit needs, as `fin`'s `size` in the first example.
+- `version 2` after a part's, function's or pattern's name makes it the item's second version;
+  without it, it's version 1. In the first example, `fin` has two. The app
+  adds versions when you change an item that creatures use, so they keep building as they did.
+- A `kit Name { … }` block carries a kit inside a file, as in the second example, where Puffer
+  brings its own kit `Spikes`. The app adds one for each kit a creature uses when you share it.
+
+**Example**
+
+```
+kit Fins
+// Fins that sway.
+
+part fin(size) {
+  lay { grow (size, 0.1, size) }
+}
+
+part fin(size) version 2 {
+  gene sway = 20 in 0..60
+  turn left swing(sway)
+  lay { grow (size, 0.1, size * 1.5) }
+}
+
+function swing(amount) {
+  return sin(time * 360) * amount
+}
+```
+
+<!-- picture: kit view=0,60 -->
+
+```
+creature Puffer
+
+use Spikes
+
+shape ball
+lay { grow 2 }
+spikes(12)
+
+kit Spikes {
+  part spikes(n) {
+    shape cone
+    repeat n as i {
+      branch {
+        turn left i * 360 / n
+        forward 1
+        lay { grow (0.2, 0.2, 0.6) }
+      }
+    }
+  }
+}
+```
+
+![Puffer seen from above: a white ball with a ring of twelve cone spikes round it, from its own kit Spikes](images/kit.png)
+
+**See also:** [use](#use), [Kits](LANGUAGE.md#31-kits)
+
+### use
+
+Takes a kit's parts, functions and patterns into the creature, and its genes.
+
+```text
+use Name
+use Name item version … { gene = value … }
+```
+
+| Parameter | Type      | Description                                                          |
+| --------- | --------- | -------------------------------------------------------------------- |
+| `Name`    | name      | The kit's name.                                                      |
+| `item`    | name      | One of the kit's parts, functions, patterns or genes.                |
+| `version` | number    | Which version of `item` the creature uses.                           |
+| `gene`    | full name | One of the kit's genes, by its full name inside the kit: `fin.sway`. |
+| `value`   | any       | The creature's own value for that gene: in its range, or an option.  |
+
+**Used in:** the top level of a creature or a kit.
+
+**Remarks**
+
+- The app writes the versions when it saves the creature; an item it doesn't name is its newest
+  version. In the examples, Fish says `fin 1`, so it keeps the first `fin`, which doesn't sway.
+  Swayer names no version, so it gets the newest, `fin` version 2, which sways.
+- The kit's genes become the creature's, named after the kit: Swayer's version 2 `fin` brings the
+  gene `Fins.fin.sway`. The block lists only those whose value differs from the kit's: Swayer
+  sways by 40, not the kit's 20. Variants set them by that name, as `Calm` does.
+- The creature's own part, function or pattern comes before a kit's of the same name: Fish's own
+  `swing` is used by Fish's code, while the kit's `fin` still uses the kit's own `swing`.
+
+**Example**
+
+<!-- picture: use view=top -->
+
+```
+creature Fish
+
+use Fins fin 1
+
+shape ball
+lay { grow (1, 1, 2) }
+symmetric x {
+  move (0.8, 0, 0)
+  turn left swing(1)
+  fin(1)
+}
+
+// Fish's own swing, used above in place of the kit's
+function swing(amount) {
+  return amount * 10
+}
+```
+
+![Fish seen from above: a long white body with a round flat fin on each side, from version 1 of the kit's fin](images/use.png)
+
+<!-- picture: use-newest view=70,15 -->
+
+```
+creature Swayer
+
+use Fins {
+  fin.sway = 40
+}
+
+shape ball
+lay
+forward 1
+fin(1.5)
+
+variant Calm {
+  Fins.fin.sway = 5
+}
+```
+
+![Swayer seen from the side: a ball with a long flat oval fin, from version 2 of the kit's fin](images/use-newest.png)
+
+**See also:** [kit](#kit), [variant](#variant), [Kits](LANGUAGE.md#31-kits)
 
 ## 2. Genes, variables, parts and functions
 
@@ -237,6 +461,8 @@ or `pattern` body. Not inside `if`, loops, `branch`, `symmetric`, `lay { }` or `
 
 **Example**
 
+<!-- picture: gene -->
+
 ```
 creature Critter
 
@@ -254,8 +480,8 @@ colour skin
 lay
 repeat petals as i {
   branch {
-    roll 360 * i / petals
-    pitch 90
+    roll right 360 * i / petals
+    turn down 90
     limb(2)
   }
 }
@@ -263,7 +489,7 @@ repeat petals as i {
 part leg(reach) {
   gene bend = 30 in 0..90 // how far the legs bend
   colour warm
-  pitch bend
+  turn down bend
   forward reach
   lay
 }
@@ -277,6 +503,8 @@ part fin(reach) {
   lay { grow (1, 0.2, 2) }
 }
 ```
+
+![An orange-and-green flower: a cone body with seven orange limbs around it](images/gene.png)
 
 **See also:** [variant](#variant), [Genes](LANGUAGE.md#6-genes), [Genetics](LANGUAGE.md#19-genetics)
 
@@ -304,14 +532,19 @@ let name = value
 
 **Example**
 
+<!-- picture: let view=right -->
+
 ```
 let size = 1
 repeat 5 {
   grow size
   lay
+  forward 1
   size *= 0.8
 }
 ```
+
+![Seen from the side: a row of five balls, each smaller than the one before](images/let.png)
 
 **See also:** [assignment](#assignment), [Variables](LANGUAGE.md#7-variables)
 
@@ -387,13 +620,15 @@ name
 
 **Example**
 
+<!-- picture: part view=top -->
+
 ```
 part leg(reach, bend) {
   if reach <= 0 {
     return
   }
   forward reach
-  pitch bend
+  turn down bend
   lay
 }
 
@@ -404,12 +639,14 @@ part tail {
 
 symmetric x {
   branch {
-    yaw 90
+    turn left 90
     leg(2, 30)
   }
 }
 tail
 ```
+
+![Seen from above: a leg out to each side and a tail behind](images/part.png)
 
 **See also:** [function](#function), [Parts and functions](LANGUAGE.md#10-parts-and-functions)
 
@@ -442,6 +679,8 @@ creature code.
 
 **Example**
 
+<!-- picture: function view=right -->
+
 ```
 function taper(i, n) {
   return 1 - i / n * 0.8
@@ -455,6 +694,8 @@ repeat 6 as i {
   forward 1
 }
 ```
+
+![Seen from the side: a row of six balls getting smaller](images/function.png)
 
 **See also:** [part](#part), [return](#return)
 
@@ -539,15 +780,19 @@ repeat count as i { … }
 
 **Example**
 
+<!-- picture: repeat view=top -->
+
 ```
 repeat 8 as i {
   branch {
-    roll 45 * i
+    turn left 45 * i
     forward 2
     lay
   }
 }
 ```
+
+![Seen from above: eight balls in a ring](images/repeat.png)
 
 **See also:** [for](#for), [while](#while)
 
@@ -577,10 +822,12 @@ for v from start to end by step { … }
 
 **Example**
 
+<!-- picture: for view=top -->
+
 ```
 for a from 0 to 315 by 45 {
   branch {
-    yaw a
+    turn left a
     forward 3
     lay
   }
@@ -594,6 +841,8 @@ for size from 1 to 0.25 by -0.25 {
   forward 1
 }
 ```
+
+![Seen from above: eight balls in a ring, and a row of four balls getting smaller, starting from the middle](images/for.png)
 
 **See also:** [repeat](#repeat), [while](#while)
 
@@ -619,6 +868,8 @@ while condition { … }
 
 **Example**
 
+<!-- picture: while view=right -->
+
 ```
 let size = 1
 while size > 0.1 {
@@ -628,6 +879,8 @@ while size > 0.1 {
   size *= 0.7
 }
 ```
+
+![Seen from the side: a row of balls, each smaller than the one before, stopping when they get tiny](images/while.png)
 
 **See also:** [repeat](#repeat), [for](#for)
 
@@ -655,12 +908,16 @@ forward distance
 
 **Example**
 
+<!-- picture: forward view=right -->
+
 ```
 repeat 5 {
   lay
   forward 1
 }
 ```
+
+![Five white balls in a row, seen from the side: each lay, then a step forward](images/forward.png)
 
 **See also:** [back](#back), [move](#move), [Moving](LANGUAGE.md#112-moving)
 
@@ -680,10 +937,17 @@ back distance
 
 **Example**
 
+<!-- picture: back view=right -->
+
 ```
+colour grey
+lay // where the turtle starts
 back 2
+colour orange
 lay
 ```
+
+![Seen from the side: a grey ball where the turtle starts, and an orange ball two steps behind it](images/back.png)
 
 **See also:** [forward](#forward)
 
@@ -703,16 +967,115 @@ move offset
 
 **Example**
 
+<!-- picture: move -->
+
 ```
+colour grey
+lay // where the turtle starts
 move (1, 2, 0) // one to the side, two up
+colour orange
 lay
 ```
 
+![A grey ball where the turtle starts, and an orange ball one to the side and two up](images/move.png)
+
 **See also:** [forward](#forward)
+
+### turn
+
+Turns the turtle up, down, left or right, from wherever it faces.
+
+```text
+turn up angle
+turn down angle
+turn left angle
+turn right angle
+```
+
+| Parameter | Type   | Description                                    |
+| --------- | ------ | ---------------------------------------------- |
+| `angle`   | number | Degrees. A negative angle turns the other way. |
+
+**Used in:** creature code, `reshape { }` and `lay { }`.
+
+**Remarks**
+
+- Left and right are the turtle's own. It starts facing you, so at first its left is your right.
+  In the example, the orange balls go up, and the blue ones go to the turtle's left.
+- `turn up a` is the same as `pitch -a`, `turn down a` as `pitch a`, `turn left a` as `yaw a`
+  and `turn right a` as `yaw -a`.
+
+**Example**
+
+<!-- picture: turn -->
+
+```
+colour grey
+lay // where the turtle starts
+branch {
+  turn up 90
+  colour orange
+  repeat 3 {
+    forward 1
+    lay
+  }
+}
+turn left 90
+colour blue
+repeat 3 {
+  forward 1
+  lay
+}
+```
+
+![A grey ball where the turtle starts, a column of orange balls going up from it, and a row of blue balls going off to the right](images/turn.png)
+
+**See also:** [roll](#roll), [mirror](#mirror), [Turning](LANGUAGE.md#113-turning)
+
+### roll
+
+Rolls the turtle about its heading, like a plane rolling.
+
+```text
+roll left angle
+roll right angle
+roll angle
+```
+
+| Parameter | Type   | Description                                                                                                                  |
+| --------- | ------ | ---------------------------------------------------------------------------------------------------------------------------- |
+| `angle`   | number | Degrees. `roll left` lowers the turtle's left side and `roll right` its right side. `roll` on its own: positive rolls right. |
+
+**Used in:** creature code, `reshape { }` and `lay { }`.
+
+**Remarks**
+
+- `roll right a` is the same as `roll a`, and `roll left a` as `roll -a`. In the example, each
+  `roll right 60 * i` turns the next spoke a sixth of the way round.
+
+**Example**
+
+<!-- picture: roll -->
+
+```
+repeat 6 as i {
+  branch {
+    roll right 60 * i
+    turn down 90
+    forward 2
+    lay
+  }
+}
+```
+
+![Six balls in a ring, like the spokes of a wheel](images/roll.png)
+
+**See also:** [turn](#turn), [pitch](#pitch), [yaw](#yaw), [Turning](LANGUAGE.md#113-turning)
 
 ### pitch
 
-Tips the turtle's nose down or up, turning about its side axis.
+Tips the turtle's nose down or up, turning about its side axis. It's the same turn as
+[turn down and turn up](#turn), written with a signed angle.
 
 ```text
 pitch angle
@@ -726,22 +1089,33 @@ pitch angle
 
 **Remarks**
 
+- `pitch a` is the same as `turn down a`. In the example, `pitch -90` is the same as `turn up 90`.
 - When the turtle is mirrored, every turn is the mirror image of what it would be unmirrored, so
   mirrored halves match.
 
 **Example**
 
+<!-- picture: pitch -->
+
 ```
+colour grey
+lay // where the turtle starts
 pitch -90 // now heading up
-forward 3
-lay
+colour orange
+repeat 3 {
+  forward 1
+  lay
+}
 ```
 
-**See also:** [yaw](#yaw), [roll](#roll), [rotate](#rotate), [Turning](LANGUAGE.md#113-turning)
+![A grey ball where the turtle starts, and a column of orange balls going up from it](images/pitch.png)
+
+**See also:** [turn](#turn), [yaw](#yaw), [roll](#roll), [rotate](#rotate), [Turning](LANGUAGE.md#113-turning)
 
 ### yaw
 
-Turns the turtle left or right, about its up axis.
+Turns the turtle left or right, about its up axis. It's the same turn as
+[turn left and turn right](#turn), written with a signed angle.
 
 ```text
 yaw angle
@@ -753,44 +1127,28 @@ yaw angle
 
 **Used in:** creature code, `reshape { }` and `lay { }`.
 
-**Example**
+**Remarks**
 
-```
-yaw 90
-forward 2
-lay
-```
-
-**See also:** [pitch](#pitch), [roll](#roll)
-
-### roll
-
-Rolls the turtle about its heading, like a plane rolling.
-
-```text
-roll angle
-```
-
-| Parameter | Type   | Description                                       |
-| --------- | ------ | ------------------------------------------------- |
-| `angle`   | number | Degrees. Positive turns the side axis towards up. |
-
-**Used in:** creature code, `reshape { }` and `lay { }`.
+- `yaw a` is the same as `turn left a`. In the example, `yaw 90` is the same as `turn left 90`.
 
 **Example**
 
+<!-- picture: yaw -->
+
 ```
-repeat 6 as i {
-  branch {
-    roll 60 * i
-    pitch 90
-    forward 2
-    lay
-  }
+colour grey
+lay // where the turtle starts
+yaw 90 // now heading sideways
+colour orange
+repeat 3 {
+  forward 1
+  lay
 }
 ```
 
-**See also:** [pitch](#pitch), [yaw](#yaw)
+![A grey ball where the turtle starts, and a row of orange balls going off to one side](images/yaw.png)
+
+**See also:** [turn](#turn), [pitch](#pitch), [roll](#roll)
 
 ### rotate
 
@@ -814,12 +1172,22 @@ rotate angle around axis
 
 **Example**
 
+<!-- picture: rotate view=three-quarter -->
+
 ```
+colour grey
+lay // where the turtle starts
 rotate 45 around (1, 1, 0)
-lay
+colour orange
+repeat 3 {
+  forward 1
+  lay
+}
 ```
 
-**See also:** [pitch](#pitch), [yaw](#yaw), [roll](#roll)
+![A grey ball where the turtle starts, and a line of orange balls going off at a slant](images/rotate.png)
+
+**See also:** [turn](#turn), [pitch](#pitch), [yaw](#yaw), [roll](#roll)
 
 ### grow
 
@@ -844,11 +1212,18 @@ grow factors
 
 **Example**
 
+<!-- picture: grow view=three-quarter -->
+
 ```
-grow 2
 lay
+forward 2
+grow 2
+lay // twice the size
+forward 2
 lay { grow (1, 0.2, 3) } // a flat slab, this shape only
 ```
+
+![Seen from the side: a small ball, a ball twice its size, then a long flat slab](images/grow.png)
 
 **See also:** [mirror](#mirror), [Growing and mirroring](LANGUAGE.md#114-growing-and-mirroring)
 
@@ -875,12 +1250,23 @@ mirror z
 
 **Example**
 
+<!-- picture: mirror view=top -->
+
 ```
+branch {
+  colour grey
+  turn left 30
+  forward 2
+  lay
+}
 mirror x
-yaw 30 // turns the other way now
+turn left 30 // turns right now: the mirror swaps left and right
 forward 2
+colour orange
 lay
 ```
+
+![Seen from above: a grey ball turned off to one side, and an orange ball turned the same amount to the other side](images/mirror.png)
 
 **See also:** [symmetric](#symmetric), [grow](#grow)
 
@@ -902,15 +1288,19 @@ branch { … }
 
 **Example**
 
+<!-- picture: branch view=top -->
+
 ```
 repeat 5 as i {
   branch {
-    yaw 72 * i
+    turn left 72 * i
     forward 3
     lay
   }
 }
 ```
+
+![Seen from above: five balls in a star, all starting from the same middle](images/branch.png)
 
 **See also:** [symmetric](#symmetric), [Branches](LANGUAGE.md#115-branches)
 
@@ -938,14 +1328,18 @@ symmetric z { … }
 
 **Example**
 
+<!-- picture: symmetric -->
+
 ```
 symmetric x {
   colour mix(blue, red, side * 0.5 + 0.5)
-  yaw 90
+  turn left 90
   forward 2
   lay
 }
 ```
+
+![A blue ball on one side and a red ball on the other](images/symmetric.png)
 
 **See also:** [mirror](#mirror), [branch](#branch), [Symmetry](LANGUAGE.md#116-symmetry)
 
@@ -970,12 +1364,16 @@ reshape { … }
 
 **Example**
 
+<!-- picture: reshape view=three-quarter -->
+
 ```
 reshape { grow (1, 0.3, 4) }
 lay
 forward 2
 lay // both shapes long and flat
 ```
+
+![Two long, flat shapes one after the other](images/reshape.png)
 
 **See also:** [lay](#lay), [The shape transform](LANGUAGE.md#117-the-shape-transform)
 
@@ -997,6 +1395,8 @@ focuspoint
 
 **Example**
 
+<!-- picture: focuspoint view=right -->
+
 ```
 lay { grow 4 } // a round body
 branch {
@@ -1007,7 +1407,56 @@ branch {
 focuspoint // the last one counts: the camera looks at the body, not between body and head
 ```
 
-**See also:** [The focus point](LANGUAGE.md#118-the-focus-point)
+![A big round body in the middle of the picture, with a small head beside it](images/focuspoint.png)
+
+**See also:** [camera](#camera), [The focus point and the camera](LANGUAGE.md#118-the-focus-point-and-the-camera)
+
+### camera
+
+Puts the camera where the turtle is. It looks at the focus point, with the turtle's up as up in the
+picture. Without one, the app places the camera itself, in front of the creature and a little
+above.
+
+```text
+camera
+```
+
+**Used in:** creature code, on a line of its own. Not in functions or `lay { }`.
+
+**Remarks**
+
+- Only where the turtle is counts, not which way it faces: the camera always looks at the focus
+  point. In the example, the turtle turns up and to one side and goes 12 forward, so the camera
+  looks at the creature from above and to the side.
+- A roll before `camera` tilts the picture: in the example, `roll left 10`.
+- Genes and inputs can move it: in the example, `time` takes it slowly in and out.
+- It doesn't move the turtle. When it runs more than once, the last one counts.
+- Elsewhere `camera` is an ordinary name. A part called `camera` is called with `camera()`.
+
+**Example**
+
+<!-- picture: camera-bars -->
+
+```
+shape cube
+repeat 3 as i {
+  branch {
+    move (i * 3 - 3, 0, 0)
+    lay { grow (1, 1, 4) } // three long bars side by side
+  }
+}
+branch {
+  turn up 35 // from above
+  turn left 40 // and to one side
+  roll left 10 // with the picture tilted a little
+  forward 12 + 2 * sin(time * 20) // drifting slowly in and out
+  camera
+}
+```
+
+![Three long bars side by side, seen from above and to one side, the picture tilted a little](images/camera-bars.png)
+
+**See also:** [focuspoint](#focuspoint), [The focus point and the camera](LANGUAGE.md#118-the-focus-point-and-the-camera)
 
 ## 5. Shapes and material
 
@@ -1027,16 +1476,26 @@ shape s
 
 **Remarks**
 
-- The turtle starts with `ball`.
+- The turtle starts with `ball`: in the example, the first `lay` comes before any `shape`, so it
+  lays a ball.
 - The checker warns about a `shape` with no `lay` after it, which usually belongs before the `lay`
   it was meant for.
 
 **Example**
 
+<!-- picture: shape view=20,25 -->
+
 ```
-shape cone
-lay
+lay // no `shape` yet, so a ball
+let shapes = [tube, cube, cone, ring, donut]
+repeat 5 as i {
+  move (1.5, 0, 0)
+  shape shapes[i]
+  lay
+}
 ```
+
+![The six shapes in a row: ball (the shape the turtle starts with), tube, cube, cone, ring and donut](images/shape.png)
 
 **See also:** [lay](#lay), [Shapes](LANGUAGE.md#12-shapes)
 
@@ -1062,10 +1521,14 @@ lay { … }
 
 **Example**
 
+<!-- picture: lay view=three-quarter -->
+
 ```
 shape tube
 lay { grow (0.3, 0.3, 4) } // a long thin tube
 ```
+
+![A long thin tube](images/lay.png)
 
 **See also:** [shape](#shape), [reshape](#reshape), [stroke](#stroke)
 
@@ -1083,7 +1546,7 @@ stroke { … }
 **Remarks**
 
 - The tube goes through the points in the order they're laid, curving smoothly from one to the
-  next like a thread through beads. In the example, `yaw` curls it round.
+  next like a thread through beads. In the example, `turn left` curls it round.
 - Its width at each point is the width the shape would have had. In the example, `grow` makes it
   thinner towards the end.
 - Colour, shine and sharpness blend smoothly from one point to the next. In the example, the
@@ -1093,16 +1556,20 @@ stroke { … }
 
 **Example**
 
+<!-- picture: stroke view=top -->
+
 ```
 stroke {
   repeat 16 as i {
     colour mix(orange, purple, i / 15)
     lay { grow 0.4 - i * 0.02 }
     forward 0.6
-    yaw 20
+    turn left 20
   }
 }
 ```
+
+![Seen from above: one smooth tube curling round, orange at the thick end and purple at the thin end](images/stroke.png)
 
 **See also:** [lay](#lay), [branch](#branch)
 
@@ -1130,6 +1597,8 @@ color c
 
 **Example**
 
+<!-- picture: colour view=right -->
+
 ```
 let skin = gradient(green, yellow)
 
@@ -1142,6 +1611,8 @@ forward 1
 colour hsv(200, 1, 1, 0.4)
 lay
 ```
+
+![Seen from the side: an orange ball, a green-yellow ball and a see-through blue ball](images/colour.png)
 
 **See also:** [hsv](#hsv), [Colours](LANGUAGE.md#131-colours)
 
@@ -1161,11 +1632,19 @@ shine amount
 
 **Example**
 
+<!-- picture: shine -->
+
 ```
-shine 0.8
+colour hsv(210, 0.7, 0.8)
 sharpness 0.9
-lay
+repeat 3 as i {
+  shine i * 0.5 // 0, 0.5 and 1
+  lay
+  move (1.5, 0, 0)
+}
 ```
+
+![Three blue balls: no highlight, a soft highlight and a strong one](images/shine.png)
 
 **See also:** [sharpness](#sharpness), [Material](LANGUAGE.md#132-material)
 
@@ -1185,11 +1664,19 @@ sharpness amount
 
 **Example**
 
+<!-- picture: sharpness -->
+
 ```
+colour hsv(210, 0.7, 0.8)
 shine 1
-sharpness 0.2
-lay
+repeat 3 as i {
+  sharpness i * 0.5 // 0, 0.5 and 1
+  lay
+  move (1.5, 0, 0)
+}
 ```
+
+![Three blue balls with strong highlights: broad and soft, smaller, and a small sharp spot](images/sharpness.png)
 
 **See also:** [shine](#shine)
 
@@ -1215,11 +1702,15 @@ texture p
 
 **Example**
 
+<!-- picture: texture -->
+
 ```
 texture pattern(marble, 200, 7, dusk, pearl)
 lay
 texture none
 ```
+
+![A ball with a swirly marble texture](images/texture.png)
 
 **See also:** [pattern](#pattern), [wear](#wear), [Textures](LANGUAGE.md#14-textures)
 
@@ -1243,6 +1734,8 @@ wear amount
 
 **Example**
 
+<!-- picture: wear -->
+
 ```
 gene coat = 0.6 in 0..1
 
@@ -1250,6 +1743,8 @@ texture pattern(cells, 40, 3)
 wear coat
 lay
 ```
+
+![A ball showing a green cell texture mixed with its white colour](images/wear.png)
 
 **See also:** [texture](#texture)
 
@@ -1282,6 +1777,8 @@ background Name
 
 **Example**
 
+<!-- picture: background -->
+
 ```
 background {
   gene hue = 260 in 0..360
@@ -1290,6 +1787,8 @@ background {
   fill pattern(aurora, hue + pulse * music.bass, 12)
 }
 ```
+
+![A purple aurora background](images/background.png)
 
 **See also:** [fill](#fill), [Backgrounds](LANGUAGE.md#15-backgrounds)
 
@@ -1309,11 +1808,15 @@ fill p
 
 **Example**
 
+<!-- picture: fill -->
+
 ```
 background {
   fill gradient(black, hsv(230, 0.8, 0.3))
 }
 ```
+
+![A background fading from black at the bottom to dark blue at the top](images/fill.png)
 
 **See also:** [background](#background)
 
@@ -1440,7 +1943,8 @@ spin follows x from slowest to fastest smooth t upright
 - With a [turn](#turn) line, the input is read each time the axis turns; without one, all the time.
 - `upright` keeps the creature standing, as in the example: it only turns about its up axis,
   each [turn](#turn) reverses the spin instead of picking a new axis, and [flat](#flat) doesn't
-  tip it over.
+  tip it over. The camera then frames it by its height and width, so a tall creature fills a tall
+  screen.
 
 **Example**
 
@@ -1597,6 +2101,8 @@ pattern Name
 
 **Example**
 
+<!-- picture: pattern-blocks -->
+
 ```
 pattern Ripples
 // Rings that wobble.
@@ -1613,6 +2119,8 @@ value picture {
   value ripple * 0.5 + 0.5
 }
 ```
+
+![Purple rings round the middle, wobbling a little](images/pattern-blocks.png)
 
 **See also:** [Your own patterns](LANGUAGE.md#141-your-own-patterns)
 
@@ -1641,6 +2149,8 @@ picture { … }
 
 **Example**
 
+<!-- picture: picture -->
+
 ```
 pattern Rings
 
@@ -1651,6 +2161,8 @@ value picture {
   value rings * 0.6 + (lumps + lumps(x * 2, y)) * 0.2
 }
 ```
+
+![Purple rings round the middle, with soft cloudy patches over them](images/picture.png)
 
 **See also:** [value](#value), [clouds](#clouds)
 
@@ -1670,11 +2182,15 @@ value v
 
 **Example**
 
+<!-- picture: value -->
+
 ```
 pattern Soft
 
 value blur(clouds(), 12)
 ```
+
+![Soft, blurred purple and blue clouds](images/value.png)
 
 **See also:** [picture](#picture)
 
@@ -1693,6 +2209,8 @@ Where the pixel is, inside `picture { }`.
 
 **Example**
 
+<!-- picture: xyra -->
+
 ```
 pattern Fan
 
@@ -1700,6 +2218,8 @@ value picture {
   value wave(a / 30) * 0.5 + 0.5
 }
 ```
+
+![Purple and dark stripes fanning out from the middle, like the spokes of a wheel](images/xyra.png)
 
 ## 9. Debugging
 
@@ -1758,7 +2278,7 @@ sign(x)
 **Example**
 
 ```
-yaw 30 * sign(turtle.position.x)
+turn left 30 * sign(turtle.position.x)
 ```
 
 ### floor
@@ -1987,6 +2507,8 @@ sin(angle)
 
 **Example**
 
+<!-- picture: sin -->
+
 ```
 repeat 36 as i {
   branch {
@@ -1995,6 +2517,8 @@ repeat 36 as i {
   }
 }
 ```
+
+![A row of balls going up and down in a smooth wave](images/sin.png)
 
 **See also:** [cos](#cos), [wave](#wave)
 
@@ -2080,7 +2604,7 @@ correct in every quarter: `atan2(1, -1)` is 135.
 
 ```
 let p = turtle.position
-yaw atan2(p.y, p.x)
+turn left atan2(p.y, p.x)
 ```
 
 ### degrees
@@ -2127,7 +2651,7 @@ and repeating after that.
 **Example**
 
 ```
-yaw 20 * wave(time / 4) // sways once every 4 seconds
+turn left 20 * wave(time / 4) // sways once every 4 seconds
 ```
 
 **See also:** [bump](#bump), [sin](#sin)
@@ -2147,6 +2671,8 @@ for things that are thickest in the middle.
 
 **Example**
 
+<!-- picture: bump view=right -->
+
 ```
 repeat 10 as i {
   branch {
@@ -2156,6 +2682,8 @@ repeat 10 as i {
   forward 1
 }
 ```
+
+![Seen from the side: a row of balls, small at the ends and biggest in the middle](images/bump.png)
 
 **See also:** [wave](#wave)
 
@@ -2391,6 +2919,8 @@ calling it: `skin(0.5)`.
 
 **Example**
 
+<!-- picture: gradient view=right -->
+
 ```
 let skin = gradient(black, red at 0.2, yellow, white at 1)
 repeat 20 as i {
@@ -2407,6 +2937,8 @@ background {
   fill gradient(black, hsv(230, 0.8, 0.3))
 }
 ```
+
+![Seen from the side: a row of balls fading from black through red and yellow to white, against a background fading from black to dark blue](images/gradient.png)
 
 **See also:** [spectrum](#spectrum), [Gradients](LANGUAGE.md#133-gradients)
 
@@ -2432,6 +2964,8 @@ spectrum(stop, stop, …)
 
 **Example**
 
+<!-- picture: spectrum view=right -->
+
 ```
 let rainbow = spectrum(hsv(0, 1, 1), hsv(300, 1, 1))
 repeat 12 as i {
@@ -2440,6 +2974,8 @@ repeat 12 as i {
   lay
 }
 ```
+
+![Seen from the side: a row of balls in rainbow colours, from red through yellow, green and blue to purple](images/spectrum.png)
 
 ## 13. Noise and randomness
 
@@ -2468,14 +3004,18 @@ noise(v)
 
 **Example**
 
+<!-- picture: noise view=three-quarter -->
+
 ```
 repeat 30 as i {
-  pitch 15 * noise(i * 0.3)
-  yaw 15 * noise(i * 0.3 + 100)
+  turn down 15 * noise(i * 0.3)
+  turn left 15 * noise(i * 0.3 + 100)
   forward 0.5
   lay
 }
 ```
+
+![A row of balls wandering smoothly up, down and sideways](images/noise.png)
 
 **See also:** [fbm](#fbm), [random](#random), [Noise and randomness](LANGUAGE.md#185-noise-and-randomness)
 
@@ -2498,10 +3038,23 @@ strength of the last.
 
 **Example**
 
+<!-- picture: fbm -->
+
 ```
-grow 1 + 0.3 * fbm(turtle.position)
-lay
+repeat 40 as i {
+  branch {
+    move (i * 0.2, 2 * noise(i * 0.1), 0)
+    lay { grow 0.2 } // white: noise
+  }
+  branch {
+    move (i * 0.2, 2 * fbm(i * 0.1) - 2, 0)
+    colour orange
+    lay { grow 0.2 } // orange: fbm, the same line with finer wiggles
+  }
+}
 ```
+
+![Two wavy lines of balls: the white noise line is smooth, the orange fbm line below it follows the same waves with finer wiggles](images/fbm.png)
 
 ### random
 
@@ -2530,6 +3083,8 @@ random(lo, hi)
 
 **Example**
 
+<!-- picture: random -->
+
 ```
 repeat 10 {
   branch {
@@ -2539,6 +3094,8 @@ repeat 10 {
   }
 }
 ```
+
+![Ten balls of different sizes scattered at random](images/random.png)
 
 **See also:** [noise](#noise)
 
@@ -2574,6 +3131,8 @@ pattern(kind, hue, seed, scheme, finish)
 
 **Example**
 
+<!-- picture: pattern -->
+
 ```
 gene coat_hue = 200 in 0..360
 gene coat_kind = marble from [marble, cells, aurora]
@@ -2581,6 +3140,8 @@ gene coat_kind = marble from [marble, cells, aurora]
 texture pattern(coat_kind, coat_hue, 7, dusk, pearl)
 lay
 ```
+
+![A ball with a swirly marble texture in soft pastel colours](images/pattern.png)
 
 **See also:** [mixed](#mixed), [texture](#texture), [fill](#fill), [Textures](LANGUAGE.md#14-textures)
 
@@ -2609,10 +3170,14 @@ mixed(p, way, kind, amount)
 
 **Example**
 
+<!-- picture: mixed -->
+
 ```
 texture mixed(pattern(cells, 40, 3), warp, vortex, 0.6)
 lay
 ```
+
+![A ball with a green cell texture, twisted into a swirl](images/mixed.png)
 
 **See also:** [pattern](#pattern)
 
@@ -2644,11 +3209,15 @@ clouds(layers, grid)
 
 **Example**
 
+<!-- picture: clouds -->
+
 ```
 pattern Fog
 
 value clouds(4, 2)
 ```
+
+![Purple and blue clouds](images/clouds.png)
 
 **See also:** [blur](#blur), [How they work](LANGUAGE.md#187-pictures)
 
@@ -2677,11 +3246,15 @@ blur(p, across, down)
 
 **Example**
 
+<!-- picture: blur -->
+
 ```
 pattern Streaks
 
 value blur(clouds(), 40, 2)
 ```
+
+![Purple and blue clouds smeared sideways into streaks](images/blur.png)
 
 **See also:** [zoom_blur](#zoom_blur), [Your own patterns](LANGUAGE.md#141-your-own-patterns)
 
@@ -2708,11 +3281,15 @@ zoom_blur(p, s)
 
 **Example**
 
+<!-- picture: zoom_blur -->
+
 ```
 pattern Rush
 
 value zoom_blur(clouds(), 0.5)
 ```
+
+![Purple and blue clouds smeared outward from the middle, like rushing forward](images/zoom_blur.png)
 
 **See also:** [blur](#blur), [Your own patterns](LANGUAGE.md#141-your-own-patterns)
 
@@ -2732,11 +3309,15 @@ stretch(p)
 
 **Example**
 
+<!-- picture: stretch -->
+
 ```
 pattern Bright
 
 value stretch(blur(clouds(), 30))
 ```
+
+![Blurred clouds with their darkest and lightest parts pushed to full dark and full light](images/stretch.png)
 
 ### power
 
@@ -2755,11 +3336,15 @@ power(p, e)
 
 **Example**
 
+<!-- picture: power -->
+
 ```
 pattern Dark
 
 value power(clouds(), 3)
 ```
+
+![Mostly dark blue with a few bright purple clouds](images/power.png)
 
 ## 16. Inputs
 
@@ -2782,7 +3367,7 @@ when no music is playing.
 **Example**
 
 ```
-roll 45 * time // turns 45 degrees a second
+roll right 45 * time // turns 45 degrees a second
 lay
 ```
 
@@ -2810,27 +3395,61 @@ lay
 music.part
 ```
 
-**Type:** number from 0 to 1, whatever the volume. All are 0 when no music is playing.
+**Type:** number, from 0 to 1 unless the table gives another range, whatever the volume. All are 0
+when no music is playing, except `music.position` while a song is paused.
 
-| Part             | Description                                                                                                                      |
-| ---------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `music.bass`     | Level of the low frequencies.                                                                                                    |
-| `music.mid`      | Level of the middle frequencies.                                                                                                 |
-| `music.high`     | Level of the high frequencies.                                                                                                   |
-| `music.level`    | Overall loudness. It rises at once and falls over a fraction of a second, so the short gaps between notes don't read as silence. |
-| `music.hit`      | Jumps up on each onset (a drum hit, a note starting), then falls back.                                                           |
-| `music.bass_hit` | Jumps up on each low onset, such as a kick drum or bass note.                                                                    |
-| `music.mid_hit`  | Jumps up on each onset in the middle, such as a snare or a voice.                                                                |
-| `music.high_hit` | Jumps up on each high onset, such as a hi-hat or cymbal.                                                                         |
+**Remarks**
+
+- `music.words` and `music.chorus` come from the song's timed words, which the app looks up online
+  for a song file. They stay 0 when no timed words are found, and for the microphone or another tab.
+  In the example, the wings open while a line is sung and lift higher on the chorus.
+- `music.position` counts seconds into the song, not from 0 to 1. It is where a song file has
+  reached, so it goes back to 0 when the song starts again and stays put while it's paused; for the
+  microphone or another tab it is the seconds since listening started. Unlike `time`, it is the same
+  at the same point of the song however late the dance started. In the example, the creature grows
+  bigger two minutes into the song.
+
+| Part             | Description                                                                                                                                                                                                           |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `music.bass`     | Level of the low frequencies.                                                                                                                                                                                         |
+| `music.mid`      | Level of the middle frequencies.                                                                                                                                                                                      |
+| `music.high`     | Level of the high frequencies.                                                                                                                                                                                        |
+| `music.level`    | Overall loudness. It rises at once and falls over a fraction of a second, so the short gaps between notes don't read as silence.                                                                                      |
+| `music.hit`      | Jumps up on each onset (a drum hit, a note starting), then falls back.                                                                                                                                                |
+| `music.bass_hit` | Jumps up on each low onset, such as a kick drum or bass note.                                                                                                                                                         |
+| `music.mid_hit`  | Jumps up on each onset in the middle, such as a snare or a voice.                                                                                                                                                     |
+| `music.high_hit` | Jumps up on each high onset, such as a hi-hat or cymbal.                                                                                                                                                              |
+| `music.tempo`    | How fast the beat is: 0 at 60 beats a minute or slower, 1 at 180 or faster. It is 0 until a beat is found.                                                                                                            |
+| `music.energy`   | How intense the music has been over the last few seconds. It moves slowly, and stays low all through a quiet part of a song.                                                                                          |
+| `music.bright`   | How bright the sound is: 0 dark and bassy, 1 sparkling.                                                                                                                                                               |
+| `music.rough`    | How rough the sound is: 0 smooth, pure notes, 1 noise.                                                                                                                                                                |
+| `music.balance`  | Which side the sound comes from, from −1 to 1: −1 left, 0 the middle, 1 right.                                                                                                                                        |
+| `music.note`     | The note or chord sounding now, as a hue from 0 to 360: C is 0 (red), and notes a fifth apart are 30 apart (G 30, D 60, A 90…), so notes that sound close have neighbouring hues. It glides, and wraps from 360 to 0. |
+| `music.clear`    | How clearly a note or chord stands out: 1 for a single note, near 0 for drums alone.                                                                                                                                  |
+| `music.key`      | The key the song is in, as a hue from 0 to 360 on the same wheel. A minor key reads as the major key with the same notes. It stays the same for most of a song.                                                       |
+| `music.major`    | Whether the song's key is major or minor: 1 major, 0 minor, 0.5 unsure. It moves slowly.                                                                                                                              |
+| `music.pitch`    | How high the tune is, against where it has been lately: 0.5 is its usual height.                                                                                                                                      |
+| `music.quiet`    | Rises in a quiet part of the song.                                                                                                                                                                                    |
+| `music.build`    | Rises while the music builds up: it is getting louder, brighter and busier.                                                                                                                                           |
+| `music.drop`     | Jumps up when the bass comes in after a quiet part or a build, then falls back over a second or two.                                                                                                                  |
+| `music.change`   | Jumps up when a new part of the song starts, then falls back.                                                                                                                                                         |
+| `music.words`    | Rises while a line of the song is being sung, and falls between lines and in the breaks.                                                                                                                              |
+| `music.chorus`   | Rises while a line the song keeps coming back to (the chorus) is being sung.                                                                                                                                          |
+| `music.position` | How many seconds into the song it is.                                                                                                                                                                                 |
 
 **Example**
 
 ```
 gene flap = 30 in 0..70 // how hard the wings beat with the bass
 
+turn left 20 * music.balance // leans to the side the sound comes from
+// The colour of the note that's sounding: strong when it's clear, lighter when the tune is high.
+colour hsv(music.note, 0.3 + 0.7 * music.clear, 0.7 + 0.3 * music.pitch)
+grow 1 + 0.5 * music.drop - 0.4 * music.quiet // swells on a drop, small through a quiet part
+grow 1 + 0.3 * smoothmix(0, 1, (music.position - 120) / 10) // bigger two minutes in
 symmetric x {
-  roll 10 + flap * music.bass
-  yaw 90
+  roll right 10 + flap * music.bass + 20 * music.chorus // higher on the chorus
+  turn left 90 - 30 * music.words // opens while a line is sung
   forward 2
   lay
 }
@@ -2869,7 +3488,7 @@ turtle.part
 
 ```
 while turtle.position.y < 5 {
-  pitch -10
+  turn up 10
   forward 1
   lay
 }
@@ -2898,7 +3517,7 @@ parameter, part or function.
 ```
 repeat 50 as i {
   branch {
-    yaw i * 360 / golden // spreads them like seeds in a sunflower
+    turn left i * 360 / golden // spreads them like seeds in a sunflower
     forward sqrt(i) * 0.5
     lay
   }
@@ -2945,6 +3564,10 @@ The first argument of [pattern](#pattern), and the third of [mixed](#mixed): `su
 `plasma`, `cells`, `kaleidoscope`, `interference`, `starburst`, `marble`, `lightning`, `aurora` and
 `bloom`. Each is also written in GenoCode, in the `patterns` folder, as an example to read. A
 creature's own [pattern blocks](#pattern-blocks-and-files) add more.
+
+Here they are in that order, each on a flat square card with the same hue (200) and seed (7):
+
+![Eleven square cards in rows of four, one for each pattern kind in the list's order, all built round the same blue hue: sunburst, vortex, plasma, cells, kaleidoscope, interference, starburst, marble, lightning, aurora and bloom](images/pattern-kinds.png)
 
 ### schemes
 

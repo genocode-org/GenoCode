@@ -7,7 +7,7 @@ export const SITE = "https://genocode.piorek.co.za/";
 
 /** The footer's copyright line, for a page whose way up to the website's root is `up`. */
 const copyright = (up: string) =>
-  `© 2026 Jan Piorek · <a href="${up}license.txt">MIT License</a> · <a href="${up}licenses.txt">Third-party licences</a>`;
+  `© 2026 Jan Piorek · <a href="${up}license.txt">MIT License</a> · <a href="${up}licenses.txt">Third-party licences</a> · <a href="${up}privacy.html">Privacy</a>`;
 
 /** A file of the website: where it's published, and how to make it. */
 export interface SiteFile {
@@ -81,6 +81,7 @@ footer { border-top: 1px solid var(--line); padding: 12px 16px 24px; text-align:
   color: var(--muted); font-size: 0.9em; }
 a { color: #6bc8f2; }
 img { max-width: 100%; height: auto; }
+main p > img { border-radius: 8px; }
 code { font-family: ui-monospace, monospace; font-size: 0.92em; color: #f2a66b; }
 /* Spaces in code show as typed (an example may be about them), and long code still wraps. */
 :not(pre) > code { white-space: break-spaces; }
@@ -166,6 +167,7 @@ ${page.body}
 </main>
 <footer>
 <p>GenoCode is inspired by <a href="${up}credits.html">DancerDNA (1999) and other work in evolutionary art</a>.</p>
+<p>Read the <a href="https://doi.org/10.5281/zenodo.24413752">research paper</a> on the language.</p>
 <p>${copyright(up)}</p>
 </footer>
 </body>

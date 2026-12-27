@@ -206,6 +206,29 @@ dance {
     expect(b.block.close?.text).toBe("// close");
   });
 
+  it("reads `turn` and `roll` with a direction word", () => {
+    const way = (line: string) => {
+      const r = parse(`creature T\nlet left = 1\nlet turn = 2\n${line}\n`);
+      expect(r.diagnostics).toEqual([]);
+      const s = r.file.items[2]!;
+      if (s.kind !== "Command") return s.kind;
+      return `${s.command} ${s.way ?? "-"} ${s.value.kind}`;
+    };
+    expect(way("turn up 30")).toBe("pitch up Number");
+    expect(way("turn down -5")).toBe("pitch down Unary");
+    expect(way("turn left turn")).toBe("yaw left Name");
+    expect(way("turn right (1 + 2)")).toBe("yaw right Binary");
+    expect(way("roll left 30")).toBe("roll left Number");
+    expect(way("roll right (1 + 2)")).toBe("roll right Binary");
+    // Here `left` is a name in the angle, as it always was.
+    expect(way("roll left")).toBe("roll - Name");
+    expect(way("roll left - 5")).toBe("roll - Binary");
+    expect(way("roll left -5")).toBe("roll - Binary");
+    expect(way("roll left * 2")).toBe("roll - Binary");
+    // `turn` is still a name everywhere else.
+    expect(way("turn = 3")).toBe("Assign");
+  });
+
   it("keeps going after an error", () => {
     const r = parse("creature T\nforward )\nlay\nyaw 1 2\nroll 3\n");
     expect(r.diagnostics).toHaveLength(2);

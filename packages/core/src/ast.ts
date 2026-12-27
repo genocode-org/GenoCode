@@ -212,6 +212,7 @@ export type Stmt =
   | DanceDecl
   | VariantDecl
   | BreedSetting
+  | ShuffleSetting
   | GeneSetting
   | Let
   | Assign
@@ -226,6 +227,7 @@ export type Stmt =
   | Symmetric
   | Lay
   | FocusPoint
+  | CameraPoint
   | Reshape
   | Stroke
   | Command
@@ -235,6 +237,8 @@ export type Stmt =
   | Fill
   | Effect
   | PatternDecl
+  | UseDecl
+  | KitDecl
   | ValueStmt
   | ErrorStmt;
 
@@ -242,12 +246,20 @@ export type GeneRange =
   | { kind: "Range"; min: Expr; max: Expr; step: Expr | undefined; log: boolean }
   | { kind: "Choice"; options: Expr[] };
 
+/** `version 2` after a kit item's header: which version of the item this is (section 3.1). */
+export interface ItemVersion {
+  value: number;
+  span: Span;
+}
+
 export interface GeneDecl extends StmtBase {
   kind: "Gene";
   name: string;
   nameSpan: Span;
   value: Expr;
   range: GeneRange | undefined;
+  /** Only in kits. */
+  version?: ItemVersion | undefined;
 }
 
 export interface Param {
@@ -261,6 +273,8 @@ export interface PartDecl extends StmtBase {
   nameSpan: Span;
   params: Param[];
   body: Block;
+  /** Only in kits. */
+  version?: ItemVersion | undefined;
 }
 
 export interface FunctionDecl extends StmtBase {
@@ -269,6 +283,8 @@ export interface FunctionDecl extends StmtBase {
   nameSpan: Span;
   params: Param[];
   body: Block;
+  /** Only in kits. */
+  version?: ItemVersion | undefined;
 }
 
 export interface BackgroundDecl extends StmtBase {
@@ -290,6 +306,11 @@ export interface BreedSetting extends StmtBase {
   on: boolean;
 }
 
+/** `shuffle variants`: morphing and dancing visit the variants in a random order (section 19.3). */
+export interface ShuffleSetting extends StmtBase {
+  kind: "Shuffle";
+}
+
 /** `whorl.petals = 9` inside a variant: a gene, by its full name, and its value. */
 export interface GeneSetting extends StmtBase {
   kind: "GeneSetting";
@@ -306,6 +327,37 @@ export interface DanceDecl extends StmtBase {
 /** `pattern Name { … }`: a pattern kind written in GenoCode (section 14.1). */
 export interface PatternDecl extends StmtBase {
   kind: "Pattern";
+  name: string;
+  nameSpan: Span;
+  body: Block;
+  /** Only in kits. */
+  version?: ItemVersion | undefined;
+}
+
+/** In a `use` line: which version of a kit's item the creature uses, as in `tentacle 2`. */
+export interface UsePin {
+  name: string;
+  nameSpan: Span;
+  version: number;
+  versionSpan: Span;
+}
+
+/**
+ * `use Sea tentacle 2 { tentacle.length = 3 }`: the creature uses the kit `Sea` (section 3.1).
+ * The pins say which version of each item; the block holds the creature's own values for the
+ * kit's genes, as `GeneSetting`s.
+ */
+export interface UseDecl extends StmtBase {
+  kind: "Use";
+  name: string;
+  nameSpan: Span;
+  pins: UsePin[];
+  body: Block | undefined;
+}
+
+/** `kit Sea { … }`: a copy of a kit, carried in the file so it builds anywhere (section 3.1). */
+export interface KitDecl extends StmtBase {
+  kind: "Kit";
   name: string;
   nameSpan: Span;
   body: Block;
@@ -406,6 +458,11 @@ export interface FocusPoint extends StmtBase {
   kind: "FocusPoint";
 }
 
+/** `camera`: the camera stands where the turtle is and looks at the focus point (section 11.8). */
+export interface CameraPoint extends StmtBase {
+  kind: "Camera";
+}
+
 export interface Reshape extends StmtBase {
   kind: "Reshape";
   block: Block;
@@ -419,11 +476,37 @@ export interface Stroke extends StmtBase {
 
 export type CommandName = "forward" | "back" | "move" | "pitch" | "yaw" | "roll" | "grow";
 
+/** The everyday turning words: `turn up 30`, `turn left 30`, `roll left 30` (section 11.3). */
+export type TurnWay = "up" | "down" | "left" | "right";
+
 export interface Command extends StmtBase {
   kind: "Command";
+  /** For `turn up 30` and `turn down 30` this is `pitch`, for `turn left/right` `yaw`. */
   command: CommandName;
+  /** The direction word when it was written with one: `turn up 30`, `roll left 30`. */
+  way?: TurnWay;
   value: Expr;
 }
+
+/** The words a command is written with: `pitch`, `turn up`, `roll left`. */
+export function commandWords(s: Command): string {
+  if (!s.way) return s.command;
+  return `${s.command === "roll" ? "roll" : "turn"} ${s.way}`;
+}
+
+/**
+ * The sign that turns a direction word's angle into the command's own: `turn up 30` is
+ * `pitch -30`, `turn right 30` is `yaw -30` and `roll left 30` is `roll -30`.
+ */
+export function turnSign(s: Command): number {
+  if (!s.way) return 1;
+  return s.command === "roll" ? ROLL_SIGNS[s.way as "left" | "right"] : TURN_SIGNS[s.way];
+}
+
+// Positive pitch tips the nose down; positive yaw turns towards the side axis, the turtle's left;
+// positive roll lifts the side axis, so the turtle rolls to its right.
+const TURN_SIGNS: Record<TurnWay, number> = { up: -1, down: 1, left: 1, right: -1 };
+const ROLL_SIGNS = { left: -1, right: 1 };
 
 export interface Rotate extends StmtBase {
   kind: "Rotate";
@@ -466,7 +549,7 @@ export interface ErrorStmt extends StmtBase {
 
 // ---------- files ----------
 
-export type FileKind = "creature" | "background" | "dance" | "pattern";
+export type FileKind = "creature" | "background" | "dance" | "pattern" | "kit";
 
 export interface SourceFile {
   kind: FileKind;

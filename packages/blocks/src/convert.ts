@@ -3,7 +3,19 @@
 // block doesn't show (blank lines, how a comment was written, the comments inside `{ … }`) is
 // kept with it, so code turned into blocks and straight back comes out as the formatter writes it.
 
-import type { Block, Comment, Expr, GeneDecl, Param, SourceFile, Span, Stmt } from "@genocode/core";
+import {
+  commandWords,
+  type Block,
+  type CommandName,
+  type Comment,
+  type Expr,
+  type GeneDecl,
+  type Param,
+  type SourceFile,
+  type Span,
+  type Stmt,
+  type TurnWay,
+} from "@genocode/core";
 import type {
   BlockState,
   BodyComments,
@@ -12,6 +24,14 @@ import type {
   RawComment,
   WorkspaceState,
 } from "./state.js";
+
+/** A command block's word as code: `pitch`, or `turn up` and `roll left` with their direction. */
+function commandOf(words: string): { command: CommandName; way?: TurnWay } {
+  const [first, way] = words.split(" ") as [string, TurnWay | undefined];
+  if (!way) return { command: first as CommandName };
+  if (first === "roll") return { command: "roll", way };
+  return { command: way === "up" || way === "down" ? "pitch" : "yaw", way };
+}
 
 /** The block types that stand on their own on the canvas, holding a part of the program. */
 export const DEFINITIONS = [
@@ -28,8 +48,28 @@ export const MAIN = "g_main";
 
 // ---------- code to blocks ----------
 
+/**
+ * Why a file (without errors) can't be shown as blocks, or undefined if it can. Kits, `use` lines
+ * and versions (docs/LANGUAGE.md section 3.1) have no blocks yet.
+ */
+export function notAsBlocks(file: SourceFile): string | undefined {
+  const message =
+    "Kits can't be shown as blocks yet: these blocks show the last version that could.";
+  if (file.kind === "kit") return message;
+  const has = (items: Stmt[]): boolean =>
+    items.some(
+      (s) =>
+        s.kind === "Use" ||
+        s.kind === "Kit" ||
+        ("version" in s && s.version !== undefined) ||
+        ("body" in s && s.body !== undefined && has(s.body.items)),
+    );
+  return has(file.items) ? message : undefined;
+}
+
 /** A syntax tree (without errors) as blocks: the main block first, then each definition. */
 export function toBlocks(file: SourceFile): WorkspaceState {
+  if (file.kind === "kit") throw new Error("A kit can't be shown as blocks.");
   const statements = file.items.filter((s) => !isDefinition(s));
   const definitions = file.items.filter(isDefinition);
   const main: BlockState = {
@@ -211,9 +251,12 @@ function stmtBlock(s: Stmt): BlockState {
     case "FocusPoint":
       type = "g_focuspoint";
       break;
+    case "Camera":
+      type = "g_camera";
+      break;
     case "Command":
       type = "g_command";
-      fields["CMD"] = s.command;
+      fields["CMD"] = commandWords(s);
       value("VALUE", s.value);
       break;
     case "Rotate":
@@ -278,11 +321,17 @@ function stmtBlock(s: Stmt): BlockState {
       type = "g_breed";
       fields["ON"] = s.on ? "on" : "off";
       break;
+    case "Shuffle":
+      type = "g_shuffle";
+      break;
     case "GeneSetting":
       type = "g_setting";
       fields["GENE"] = s.gene;
       value("VALUE", s.value);
       break;
+    case "Use":
+    case "Kit":
+      throw new Error("Kits can't be shown as blocks yet.");
     case "ErrorStmt":
       throw new Error("Code with syntax errors can't be shown as blocks.");
   }
@@ -661,11 +710,13 @@ class Reader {
         return { ...base, kind: "Stroke", block: this.block(b, "DO") };
       case "g_focuspoint":
         return { ...base, kind: "FocusPoint" };
+      case "g_camera":
+        return { ...base, kind: "Camera" };
       case "g_command":
         return {
           ...base,
           kind: "Command",
-          command: field("CMD") as "forward",
+          ...commandOf(field("CMD")),
           value: this.value(b, "VALUE"),
         };
       case "g_rotate":
@@ -723,6 +774,8 @@ class Reader {
         return { ...base, ...name, kind: "Variant", body: this.block(b, "BODY") };
       case "g_breed":
         return { ...base, kind: "Breed", on: field("ON") === "on" };
+      case "g_shuffle":
+        return { ...base, kind: "Shuffle" };
       case "g_setting":
         return {
           ...base,

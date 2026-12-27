@@ -7,6 +7,7 @@ export {
   DEFINITIONS,
   fromBlocks,
   MAIN,
+  notAsBlocks,
   toBlocks,
   type EmptySlot,
   type FromBlocksResult,

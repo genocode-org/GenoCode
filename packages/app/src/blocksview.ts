@@ -13,10 +13,14 @@ import {
   fromBlocks,
   MAIN,
   registerCategories,
+  notAsBlocks,
   toBlocks,
   TOOLBOX,
   type WorkspaceState,
 } from "@genocode/blocks";
+
+/** What the blocks say while the code has a mistake. */
+const STALE = "The code has a mistake: these blocks show the last version that read.";
 
 /** Where Blockly's own pictures and cursors are served from (see vite.config.ts). */
 const MEDIA = "./blockly-media/";
@@ -73,8 +77,7 @@ export class BlocksView {
     area.className = "blocks-area";
     this.stale = document.createElement("div");
     this.stale.className = "blocks-stale";
-    this.stale.textContent =
-      "The code has a mistake: these blocks show the last version that read.";
+    this.stale.textContent = STALE;
     this.stale.hidden = true;
     parent.append(area, this.stale);
     this.ws = Blockly.inject(area, {
@@ -101,7 +104,11 @@ export class BlocksView {
     }
     this.pending = undefined;
     const parsed = parse(text);
-    const broken = parsed.diagnostics.some((d) => d.severity === "error");
+    const unshown = parsed.diagnostics.some((d) => d.severity === "error")
+      ? undefined
+      : notAsBlocks(parsed.file);
+    const broken = parsed.diagnostics.some((d) => d.severity === "error") || unshown !== undefined;
+    this.stale.textContent = unshown ?? STALE;
     this.stale.hidden = !broken;
     this.parent.classList.toggle("stale", broken);
     if (broken) return;

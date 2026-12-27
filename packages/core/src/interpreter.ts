@@ -2,6 +2,8 @@
 // the shapes it lays (docs/LANGUAGE.md section 20).
 
 import {
+  commandWords,
+  turnSign,
   EFFECT_FLAGS,
   TRIGGER_KINDS,
   type BinaryOp,
@@ -21,6 +23,7 @@ import type { CheckResult } from "./checker.js";
 import { hexColour, makeGradient, sampleGradient } from "./colour.js";
 import { format } from "./format.js";
 import type { GeneInfo } from "./genes.js";
+import type { KitUse } from "./kits.js";
 import { mulberry32 } from "./noise.js";
 import { Canvas, sample } from "./picture.js";
 import { drawPixels, listItem, PixelError, PixelLimit, type PixelEngine } from "./pixels.js";
@@ -73,9 +76,35 @@ export const MUSIC_FIELDS = [
   "bass_hit",
   "mid_hit",
   "high_hit",
+  "tempo",
+  "energy",
+  "bright",
+  "rough",
+  "balance",
+  "note",
+  "clear",
+  "key",
+  "major",
+  "pitch",
+  "quiet",
+  "build",
+  "drop",
+  "change",
+  "words",
+  "chorus",
+  "position",
 ] as const;
 
 export type MusicInputs = Record<(typeof MUSIC_FIELDS)[number], number>;
+
+/** The least and greatest value of the parts of `music` that don't run from 0 to 1. */
+export const MUSIC_RANGES: Readonly<Partial<Record<keyof MusicInputs, readonly [number, number]>>> =
+  { balance: [-1, 1], note: [0, 360], key: [0, 360], position: [0, 600] };
+
+/** The least and greatest value a part of `music` takes. */
+export function musicRange(field: keyof MusicInputs): readonly [number, number] {
+  return MUSIC_RANGES[field] ?? [0, 1];
+}
 
 /** Time and music (section 16). Everything left out is 0: the rest pose. */
 export interface Inputs {
@@ -156,6 +185,12 @@ export interface StrokePoint {
   sharpness: number;
 }
 
+/** A creature's own camera (`camera`, section 11.8). */
+export interface CreatureCamera {
+  position: [number, number, number];
+  up: [number, number, number];
+}
+
 export interface BuildResult {
   shapes: LaidShape[];
   /**
@@ -163,6 +198,12 @@ export interface BuildResult {
    * undefined if the creature has none and the middle of its shapes is used instead.
    */
   focus?: [number, number, number] | undefined;
+  /**
+   * Where the camera stands and which way is up in the picture: the turtle's position and up
+   * axis at the last `camera` (section 11.8), or undefined if the creature has none and the app
+   * places the camera itself.
+   */
+  camera?: CreatureCamera | undefined;
   diagnostics: Diagnostic[];
   /** What `print` wrote, one entry per call. */
   printed: string[];
@@ -219,6 +260,7 @@ export function build(program: CheckResult, options: BuildOptions = {}): BuildRe
   return {
     shapes: run.shapes,
     focus: run.focus,
+    camera: run.camera,
     diagnostics: run.finish(),
     printed: run.printed,
     ok: !run.failed,
@@ -401,7 +443,11 @@ export function buildPattern(
 /** A pattern block of a creature as a pattern file, the form a recipe carries it in. */
 export function patternFileText(program: CheckResult, name: string): string | undefined {
   if (program.file.kind === "pattern") return program.file.name === name ? program.text : undefined;
-  const decl = program.file.items.find((s) => s.kind === "Pattern" && s.name === name);
+  // In a kit, the version it uses (section 3.1).
+  const items = program.patterns.get(name);
+  const decl = program.file.items.find(
+    (s) => s.kind === "Pattern" && s.name === name && s.body.items === items,
+  );
   if (decl?.kind !== "Pattern") return undefined;
   return format({
     kind: "pattern",
@@ -516,6 +562,7 @@ class Run {
   /** Stroke points laid so far, which count towards the shapes limit. */
   private strokePoints = 0;
   focus: [number, number, number] | undefined;
+  camera: CreatureCamera | undefined;
   printed: string[] = [];
   failed = false;
   fill: Value | undefined;
@@ -530,7 +577,17 @@ class Run {
   private readonly limits: Limits;
   private readonly inputs: Inputs;
   private random: () => number = () => 0;
-  private readonly genesByOwner = new Map<string | undefined, GeneInfo[]>();
+  private genesByOwner: Map<string | undefined, GeneInfo[]>;
+  /** The program whose code is running: the creature, or a kit it uses (section 3.1). */
+  private program: CheckResult;
+  /** What starts the full names of the running kit's genes: `Sea.`, or nothing in the creature. */
+  private prefix = "";
+  /** In a kit from another file: the call in the creature that led there, for the path view. */
+  private away: Span | undefined;
+  /** The value written for each gene of the creature, its kits' included, by full name. */
+  private readonly written = new Map<string, Value>();
+  /** Each kit the build has gone into, by the kit and the prefix it's used under. */
+  private readonly units = new Map<string, KitUnit>();
   private readonly globals = new Set<string>();
   private steps = 0;
   private depth = 0;
@@ -550,9 +607,10 @@ class Run {
   };
 
   constructor(
-    private readonly program: CheckResult,
+    private readonly root: CheckResult,
     private readonly options: BuildOptions,
   ) {
+    this.program = root;
     this.limits = { ...DEFAULT_LIMITS, ...options.limits };
     const i = options.inputs ?? {};
     this.inputs = {
@@ -560,12 +618,9 @@ class Run {
       beat: i.beat ?? 0,
       music: { ...silence(), ...i.music },
     };
-    for (const g of program.genes) {
-      const key = geneKey(g);
-      if (!this.genesByOwner.has(key)) this.genesByOwner.set(key, []);
-      this.genesByOwner.get(key)!.push(g);
-    }
-    for (const item of program.file.items) if (item.kind === "Let") this.globals.add(item.name);
+    this.genesByOwner = genesByOwner(root);
+    for (const g of root.genes) this.written.set(g.fullName, g.value);
+    for (const item of root.file.items) if (item.kind === "Let") this.globals.add(item.name);
   }
 
   /** Runs `f`, turning errors and limits into diagnostics. */
@@ -597,12 +652,13 @@ class Run {
 
   private geneValue(g: GeneInfo | undefined): Value | undefined {
     if (g === undefined) return undefined;
-    const given = this.options.genes?.get(g.fullName);
-    if (given === undefined) return g.value;
+    const fullName = this.prefix + g.fullName;
+    const given = this.options.genes?.get(fullName);
+    if (given === undefined) return this.written.get(fullName) ?? g.value;
     if (typeOf(given) !== typeOf(g.value)) {
       throw new RuntimeError(
         g.span,
-        `The gene \`${g.fullName}\` was given ${typeLabel(typeOf(given))}, but it holds ${typeLabel(typeOf(g.value))}.`,
+        `The gene \`${fullName}\` was given ${typeLabel(typeOf(given))}, but it holds ${typeLabel(typeOf(g.value))}.`,
       );
     }
     return given;
@@ -663,7 +719,7 @@ class Run {
       e.callee.kind !== "Name" ||
       !FINISHES.has(e.callee.name) ||
       env.lookup(e.callee.name) !== undefined ||
-      this.program.functions.has(e.callee.name) ||
+      this.functionOf(e.callee.name) !== undefined ||
       e.args.length === 0
     ) {
       return this.eval(e, env);
@@ -760,6 +816,7 @@ class Run {
       case "Dance":
       case "Variant":
       case "Breed":
+      case "Shuffle":
       case "GeneSetting":
       case "Pattern":
       case "ErrorStmt":
@@ -947,12 +1004,13 @@ class Run {
           case "pitch":
           case "yaw":
           case "roll": {
-            const a = Run.compileNumber(value, `\`${s.command}\``);
+            const a = Run.compileNumber(value, `\`${commandWords(s)}\``);
             const axis = s.command === "pitch" ? 0 : s.command === "yaw" ? 1 : 2;
+            const sign = turnSign(s);
             return (r, env) => {
               r.tick(span);
               const f = r.frame();
-              turn(f, axis, a(r, env));
+              turn(f, axis, sign * a(r, env));
               return undefined;
             };
           }
@@ -1024,6 +1082,7 @@ class Run {
       case "Dance":
       case "Variant":
       case "Breed":
+      case "Shuffle":
       case "GeneSetting":
       case "Pattern":
       case "ErrorStmt":
@@ -1143,6 +1202,15 @@ class Run {
         if ([x, y, z].every(Number.isFinite)) this.focus = [x, y, z];
         return;
       }
+      case "Camera": {
+        const [x, y, z] = this.state.turtle.pos;
+        const [ux, uy, uz] = this.state.turtle.ax[1];
+        // Like a focus point, a camera that isn't finite is left out.
+        if ([x, y, z, ux, uy, uz].every(Number.isFinite)) {
+          this.camera = { position: [x, y, z], up: [ux, uy, uz] };
+        }
+        return;
+      }
       case "Reshape":
         this.shapeMode++;
         try {
@@ -1172,14 +1240,13 @@ class Run {
             this.walk(f, this.vector(s.value, env, "`move`"), s.span);
             return;
           case "pitch":
-            turn(f, 0, this.num(s.value, env, "`pitch`"));
-            return;
           case "yaw":
-            turn(f, 1, this.num(s.value, env, "`yaw`"));
+          case "roll": {
+            const axis = s.command === "pitch" ? 0 : s.command === "yaw" ? 1 : 2;
+            const a = this.num(s.value, env, `\`${commandWords(s)}\``);
+            turn(f, axis, turnSign(s) * a);
             return;
-          case "roll":
-            turn(f, 2, this.num(s.value, env, "`roll`"));
-            return;
+          }
           case "grow": {
             const v = this.eval(s.value, env);
             if (typeof v === "number") grow(f, [v, v, v]);
@@ -1310,7 +1377,7 @@ class Run {
     if (!this.options.trace || this.path.length >= this.limits.shapes) return;
     if (from[0] === to[0] && from[1] === to[1] && from[2] === to[2]) return;
     if (![...from, ...to].every(Number.isFinite)) return;
-    this.path.push({ kind, from: [...from], to: [...to], span });
+    this.path.push({ kind, from: [...from], to: [...to], span: this.away ?? span });
   }
 
   private lay(span: Span): void {
@@ -1369,7 +1436,14 @@ class Run {
     const b = env.lookup(name);
     if (b && typeof b.value === "object" && b.value.type === "part") partName = b.value.name;
     const decl = this.program.parts.get(partName);
-    if (decl === undefined) throw new RuntimeError(span, `There's no part called \`${partName}\`.`);
+    if (decl === undefined) {
+      const kit = this.program.imports.get(partName);
+      if (kit?.program.parts.has(partName)) {
+        this.inKit(kit, span, () => this.callPart(partName, args, span, env));
+        return;
+      }
+      throw new RuntimeError(span, `There's no part called \`${partName}\`.`);
+    }
     this.enter(span);
     const callEnv = new Env(this.module);
     this.bindParams(callEnv, decl, args);
@@ -1381,7 +1455,70 @@ class Run {
     }
   }
 
-  private callFunction(decl: FunctionDecl, args: Value[], span: Span): Value {
+  /** A function by name: the program's own, or one from a kit, with the kit. */
+  private functionOf(name: string): { fn: FunctionDecl; kit: KitUse | undefined } | undefined {
+    const fn = this.program.functions.get(name);
+    if (fn) return { fn, kit: undefined };
+    const kit = this.program.imports.get(name);
+    const kitFn = kit?.program.functions.get(name);
+    return kitFn ? { fn: kitFn, kit } : undefined;
+  }
+
+  /** Runs `f` inside a kit the running program uses: with its parts, functions and genes. */
+  private inKit<T>(kit: KitUse, span: Span, f: () => T): T {
+    const unit = this.unitOf(kit);
+    const saved = {
+      program: this.program,
+      module: this.module,
+      genesByOwner: this.genesByOwner,
+      prefix: this.prefix,
+      away: this.away,
+    };
+    // A kit from another file: its code's places mean nothing in this one.
+    const elsewhere = unit.program.text !== this.program.text;
+    this.program = unit.program;
+    this.module = unit.module;
+    this.genesByOwner = unit.genesByOwner;
+    this.prefix = unit.prefix;
+    if (unit.program.text !== this.root.text) this.away ??= span;
+    try {
+      return f();
+    } catch (e) {
+      if (!elsewhere) throw e;
+      const message = (m: string) => `In the kit \`${kit.name}\`: ${m}`;
+      if (e instanceof RuntimeError) throw new RuntimeError(span, message(e.message));
+      if (e instanceof LimitReached) throw new LimitReached(span, message(e.message));
+      throw e;
+    } finally {
+      Object.assign(this, saved);
+    }
+  }
+
+  private unitOf(kit: KitUse): KitUnit {
+    const prefix = `${this.prefix}${kit.name}.`;
+    let unit = this.units.get(prefix);
+    if (unit === undefined) {
+      unit = {
+        program: kit.program,
+        prefix,
+        module: new Env(undefined),
+        genesByOwner: genesByOwner(kit.program),
+      };
+      this.units.set(prefix, unit);
+      const saved = { prefix: this.prefix, genesByOwner: this.genesByOwner };
+      this.prefix = prefix;
+      this.genesByOwner = unit.genesByOwner;
+      try {
+        this.bindGenes(unit.module, undefined);
+      } finally {
+        Object.assign(this, saved);
+      }
+    }
+    return unit;
+  }
+
+  private callFunction(decl: FunctionDecl, args: Value[], span: Span, kit?: KitUse): Value {
+    if (kit) return this.inKit(kit, span, () => this.callFunction(decl, args, span));
     this.enter(span);
     const callEnv = new Env(this.module);
     this.bindParams(callEnv, decl, args);
@@ -1472,7 +1609,7 @@ class Run {
           r.tick(span);
           const b = env.lookup(name);
           if (b) return b.value;
-          if (r.program.patterns.has(name)) return { type: "patternKind", name };
+          if (r.isPattern(name)) return { type: "patternKind", name };
           const c = BUILTIN_CONSTANTS.get(name);
           if (c !== undefined) return c;
           throw new RuntimeError(span, r.unsetMessage(name));
@@ -1563,7 +1700,7 @@ class Run {
         };
         // What the name means doesn't change within a program, so it's looked up once for each.
         let program: CheckResult | undefined;
-        let fn: FunctionDecl | undefined;
+        let fn: { fn: FunctionDecl; kit: KitUse | undefined } | undefined;
         const builtin = BUILTIN_FUNCTIONS.get(name);
         const picture = PICTURE_FUNCTIONS.get(name);
         return (r, env) => {
@@ -1571,9 +1708,9 @@ class Run {
           if (env.lookup(name) === undefined) {
             if (r.program !== program) {
               program = r.program;
-              fn = program.functions.get(name);
+              fn = r.functionOf(name);
             }
-            if (fn) return r.callFunction(fn, evalArgs(r, env), callee.span);
+            if (fn) return r.callFunction(fn.fn, evalArgs(r, env), callee.span, fn.kit);
             const f = builtin ?? (r.canvas ? picture : undefined);
             if (f) {
               const values = evalArgs(r, env);
@@ -1639,7 +1776,7 @@ class Run {
       case "Name": {
         const b = env.lookup(e.name);
         if (b) return b.value;
-        if (this.program.patterns.has(e.name)) return { type: "patternKind", name: e.name };
+        if (this.isPattern(e.name)) return { type: "patternKind", name: e.name };
         const c = BUILTIN_CONSTANTS.get(e.name);
         if (c !== undefined) return c;
         throw new RuntimeError(e.span, this.unsetMessage(e.name));
@@ -1716,8 +1853,8 @@ class Run {
   private call(e: Extract<Expr, { kind: "Call" }>, env: Env): Value {
     const callee = e.callee;
     if (callee.kind === "Name" && env.lookup(callee.name) === undefined) {
-      const fn = this.program.functions.get(callee.name);
-      if (fn) return this.callFunction(fn, this.evalAll(e.args, env), callee.span);
+      const fn = this.functionOf(callee.name);
+      if (fn) return this.callFunction(fn.fn, this.evalAll(e.args, env), callee.span, fn.kit);
       const builtin =
         BUILTIN_FUNCTIONS.get(callee.name) ??
         (this.canvas ? PICTURE_FUNCTIONS.get(callee.name) : undefined);
@@ -1779,8 +1916,35 @@ class Run {
     return out;
   }
 
+  /** A pattern kind written in GenoCode: the running program's own, or one from its kits. */
+  private isPattern(name: string): boolean {
+    return (
+      this.program.patterns.has(name) ||
+      this.program.imports.get(name)?.program.patterns.has(name) === true
+    );
+  }
+
   private source(name: string): PatternSource | undefined {
-    let s = this.sources.get(name);
+    if (!this.program.patterns.has(name)) {
+      const kit = this.program.imports.get(name);
+      if (kit?.program.patterns.has(name)) {
+        const unit = this.unitOf(kit);
+        const saved = {
+          program: this.program,
+          module: this.module,
+          genesByOwner: this.genesByOwner,
+          prefix: this.prefix,
+        };
+        Object.assign(this, unit);
+        try {
+          return this.source(name);
+        } finally {
+          Object.assign(this, saved);
+        }
+      }
+    }
+    const key = this.prefix + name;
+    let s = this.sources.get(key);
     if (s === undefined) {
       const text = patternFileText(this.program, name);
       if (text === undefined) return undefined;
@@ -1788,7 +1952,7 @@ class Run {
         (g) => [g.fullName, this.geneValue(g)!] as [string, Value],
       );
       s = { text, genes };
-      this.sources.set(name, s);
+      this.sources.set(key, s);
     }
     return s;
   }
@@ -1847,6 +2011,26 @@ class Run {
     }
     throw new RuntimeError(span, `The turtle has no \`${field}\`.`);
   }
+}
+
+/** A kit the build has gone into (section 3.1). */
+interface KitUnit {
+  program: CheckResult;
+  prefix: string;
+  module: Env;
+  genesByOwner: Map<string | undefined, GeneInfo[]>;
+}
+
+/** A program's own genes (not its kits'), by where their values are bound. */
+function genesByOwner(program: CheckResult): Map<string | undefined, GeneInfo[]> {
+  const out = new Map<string | undefined, GeneInfo[]>();
+  for (const g of program.genes) {
+    if (g.kit) continue;
+    const key = geneKey(g);
+    if (!out.has(key)) out.set(key, []);
+    out.get(key)!.push(g);
+  }
+  return out;
 }
 
 /** Where a gene's value is bound: the creature's top level or a part, a section, or a pattern. */

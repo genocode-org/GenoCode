@@ -3,10 +3,10 @@
 // a dance style dances the creature on show to it. A background or dance can also be put into the
 // creature, a style opened to edit it, and your own deleted.
 
-import { checkText } from "./creature.js";
+import { checkText } from "@genocode/stage";
 import { drawPicturesWhenSeen, onPicturesStale } from "./pictures.js";
 
-export type EntryKind = "creature" | "background" | "dance" | "pattern";
+export type EntryKind = "creature" | "background" | "dance" | "pattern" | "kit";
 
 export interface LibraryEntry {
   kind: EntryKind;
@@ -27,6 +27,10 @@ export interface LibraryActions {
   remove(entry: LibraryEntry): void;
   /** The name of the creature on show, which backgrounds and dances can be put into. */
   creature(): string | undefined;
+  /** The files kept here that use the kit called `name`. */
+  users(name: string): string[];
+  /** Starts a new kit. */
+  newKit(): void;
 }
 
 /** The kind of a file, from its header. */
@@ -34,7 +38,8 @@ export function kindOf(text: string): EntryKind {
   return checkText(text).file.kind;
 }
 
-export type Shelf = "yours" | "creatures" | "community" | "backgrounds" | "patterns" | "dances";
+export type Shelf =
+  "yours" | "kits" | "creatures" | "community" | "backgrounds" | "patterns" | "dances";
 
 export class LibraryView {
   private shelf: Shelf | undefined;
@@ -69,6 +74,12 @@ export class LibraryView {
         list: entries.filter((e) => e.yours),
       },
       {
+        id: "kits",
+        label: "Kits",
+        hint: "Parts, patterns and genes that many creatures can share. A creature takes a kit with a line such as use Sea. Click one to open it.",
+        list: entries.filter((e) => e.kind === "kit"),
+      },
+      {
         id: "creatures",
         label: "Starter creatures",
         hint: "The creatures that come with GenoCode. Click one to open it.",
@@ -98,14 +109,19 @@ export class LibraryView {
         hint: `How music moves a creature. Click one to dance ${creature ?? "Geno"} to it.`,
         list: starters.filter((e) => e.kind === "dance"),
       },
-    ].filter((s) => s.list.length > 0) as {
+    ].filter((s) => s.list.length > 0 || s.id === "kits") as {
       id: Shelf;
       label: string;
       hint: string;
       list: LibraryEntry[];
     }[];
     if (!shelves.some((s) => s.id === this.shelf)) {
-      this.shelf = shelves.find((s) => s.id === "yours")?.id ?? shelves[0]?.id;
+      // Your own first; without any, the starter creatures, not an empty Kits shelf.
+      this.shelf = (
+        shelves.find((s) => s.id === "yours") ??
+        shelves.find((s) => s.id === "creatures") ??
+        shelves[0]
+      )?.id;
     }
     const current = shelves.find((s) => s.id === this.shelf);
 
@@ -135,6 +151,20 @@ export class LibraryView {
     const grid = document.createElement("div");
     grid.className = "library-grid";
     grid.append(...(current?.list ?? []).map((e) => this.tile(e)));
+    if (current?.id === "kits") {
+      // Kits are made here or from a creature's part, so the shelf always says how.
+      if (current.list.length === 0) {
+        note.textContent =
+          "No kits yet. A kit holds parts that many creatures can share. Start one with New kit, or open a creature with a part you like and choose Put a part in a kit… in the File menu.";
+      }
+      const add = document.createElement("button");
+      add.type = "button";
+      add.className = "library-tile library-new";
+      add.title = "Start a kit: parts that many of your creatures can share";
+      add.textContent = "+ New kit";
+      add.addEventListener("click", () => this.actions.newKit());
+      grid.append(add);
+    }
     this.root.replaceChildren(head, note, grid);
     this.drawPictures();
   }
@@ -169,6 +199,17 @@ export class LibraryView {
       .map((c) => c.text.replace(/^\/\/\s?/, ""))
       .join(" ");
     tile.append(label, about);
+    if (entry.kind === "kit") {
+      const users = this.actions.users(entry.name);
+      const used = document.createElement("div");
+      used.className = "library-used";
+      used.textContent =
+        users.length === 0
+          ? "No creature uses it yet"
+          : `Used by ${users.length === 1 ? users[0] : `${users.length} creatures`}`;
+      if (users.length > 1) used.title = users.join(", ");
+      tile.append(used);
+    }
 
     const buttons = document.createElement("div");
     buttons.className = "library-buttons";

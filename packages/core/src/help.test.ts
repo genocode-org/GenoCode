@@ -5,6 +5,7 @@ import { BUILTIN_CONSTANTS, BUILTIN_FUNCTIONS } from "./builtins.js";
 import { check } from "./checker.js";
 import { geneEdits, writeGenes } from "./genetics.js";
 import {
+  CAMERA_HELP,
   completionsAt,
   constantHelp,
   EFFECT_HELP,
@@ -12,6 +13,7 @@ import {
   helpAt,
   KEYWORD_HELP,
   MEMBER_HELP,
+  TURN_HELP,
 } from "./help.js";
 import { KEYWORDS } from "./lexer.js";
 
@@ -37,12 +39,30 @@ describe("help", () => {
     for (const k of KEYWORDS) expect(KEYWORD_HELP.has(k), k).toBe(true);
   });
 
+  it("explains `camera`, but not a variable called camera", () => {
+    expect(helpHere("creature T\nforward 9\ncam|era\nlay\n")).toBe(CAMERA_HELP);
+    expect(helpHere("creature T\nbranch {\n  cam|era\n}\nlay\n")).toBe(CAMERA_HELP);
+    expect(helpHere("creature T\nlet camera = 2\nforward cam|era\nlay\n")).not.toBe(CAMERA_HELP);
+  });
+
+  it("explains `shuffle variants`, but not a part called shuffle", () => {
+    expect(helpHere("creature T\nshuf|fle variants\nlay\n")?.title).toBe("shuffle variants");
+    expect(helpHere("creature T\nshuffle vari|ants\nlay\n")?.title).toBe("shuffle variants");
+    expect(helpHere("creature T\nshuf|fle\n\npart shuffle {\n  lay\n}\n")?.title).not.toBe(
+      "shuffle variants",
+    );
+  });
+
   it("only documents functions the spec has, under sections it has", () => {
     for (const [name, help] of [...FUNCTION_HELP, ...KEYWORD_HELP]) {
       expect(spec, name).toMatch(new RegExp(`\\b${name}\\b`));
       expect(spec, `${name}: section ${help.section}`).toMatch(
         new RegExp(`^#+ ${help.section.replace(".", "\\.")}[. ]`, "m"),
       );
+    }
+    for (const [words, help] of TURN_HELP) {
+      expect(spec, words).toContain(`\`${words} `);
+      expect(spec, words).toMatch(new RegExp(`^#+ ${help.section.replace(".", "\\.")}[. ]`, "m"));
     }
     for (const [owner, members] of MEMBER_HELP) {
       for (const m of members.keys()) expect(spec).toContain(`\`${owner}.${m}`);
@@ -53,6 +73,11 @@ describe("help", () => {
     expect(helpHere("creature T\nmove (0, wa|ve(time), 0)\n")?.title).toBe("wave(t)");
     expect(helpHere("creature T\nre|peat 3 { lay }\n")?.title).toBe("repeat n as i { … }");
     expect(helpHere("creature T\nyaw 10 * music.ba|ss\n")?.title).toBe("music.bass");
+    expect(helpHere("creature T\ntu|rn up 30\n")?.title).toBe("turn up a");
+    expect(helpHere("creature T\nturn le|ft 30\n")?.title).toBe("turn left a");
+    expect(helpHere("creature T\nro|ll right 30\n")?.title).toBe("roll right a");
+    expect(helpHere("creature T\nro|ll 30\n")?.title).toBe("roll a");
+    expect(helpHere("creature T\nlet left = 1\nroll le|ft\n")?.title).toBe("left");
     expect(helpHere("creature T\ncolour mage|nta\n")?.text).toContain("hsv(300, 1, 1)");
     expect(helpHere("creature T\nshape cone|\n")?.text).toContain("A shape");
   });
@@ -130,6 +155,23 @@ describe("completions", () => {
       "bass_hit",
       "mid_hit",
       "high_hit",
+      "tempo",
+      "energy",
+      "bright",
+      "rough",
+      "balance",
+      "note",
+      "clear",
+      "key",
+      "major",
+      "pitch",
+      "quiet",
+      "build",
+      "drop",
+      "change",
+      "words",
+      "chorus",
+      "position",
     ]);
     expect(labels(completionsHere("creature T\nmove turtle.he|\n"))).toContain("heading");
   });

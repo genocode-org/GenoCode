@@ -17,12 +17,12 @@ files.
 The build also writes the web app's favicon, `packages/app/public/favicon.svg`. The command line's
 version is the banner in
 [GenoCode-cli](https://github.com/genocode-org/GenoCode-cli)'s `packages/cli/src/banner.ts`, shown
-by `genie help`.
+by `genie --help`.
 
 ## Showing the icon for .genie files on Windows
 
 Until there's an installer, you can register the icon for your own account. In a registry file
-(`.reg`), with the path to your copy of `genie.ico`:
+(`.reg`), with the path to your copy of `genie.ico` (each `\` written twice, as `.reg` files need):
 
 ```
 Windows Registry Editor Version 5.00
@@ -34,7 +34,7 @@ Windows Registry Editor Version 5.00
 @="GenoCode creature"
 
 [HKEY_CURRENT_USER\Software\Classes\GenoCode.Creature\DefaultIcon]
-@="D:\Tegemeo\GenoCode\branding\genie.ico"
+@="C:\\Users\\you\\GenoCode\\branding\\genie.ico"
 ```
 
 Explorer may need a restart (or a sign out) before it shows the new icon.

@@ -425,7 +425,8 @@ input[type="range"] {
 }
 
 .menu > button,
-.menu > a {
+.menu > a,
+#music-list > button {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -443,14 +444,23 @@ input[type="range"] {
 
 .menu > button:hover,
 .menu > a:hover,
-.menu > button:focus-visible {
+.menu > button:focus-visible,
+#music-list > button:hover,
+#music-list > button:focus-visible {
   background: rgb(255 255 255 / 0.08);
   outline: none;
 }
 
 .menu > button .ico,
-.menu > a .ico {
+.menu > a .ico,
+#music-list > button .ico {
   color: var(--muted);
+}
+
+/* A menu choice that's on or off: its tick shows when it's on. */
+.menu > button[aria-checked="false"] .tick,
+#music-list > button[aria-checked="false"] .tick {
+  visibility: hidden;
 }
 
 .menu > button.danger {
@@ -512,6 +522,16 @@ input[type="range"] {
 
 .recent-row .recent-forget:hover {
   color: var(--text);
+}
+
+/* The songs of a folder or of several files, in the Music menu: the one playing stands out. */
+#music-list-songs {
+  max-height: 240px;
+  overflow: auto;
+}
+
+.recent-row.on button {
+  color: var(--accent);
 }
 
 /* The creature menu's way to the community's other creatures, in the library (picker.ts). */
@@ -1052,6 +1072,34 @@ input[type="range"] {
   background: var(--blue);
 }
 
+/* The music's mood: its own colour, set a little apart. */
+.meter.mood > div {
+  background: var(--warning);
+}
+
+/* The music's notes. */
+.meter.notes > div {
+  background: var(--good);
+}
+
+/* Where the song is going. */
+.meter.shape > div {
+  background: var(--text);
+}
+
+/* The singing. */
+.meter.singing > div {
+  background: #b59cff;
+}
+
+.meter.hit + .meter.mood,
+.meter.mood + .meter.notes,
+.meter.notes + .meter.shape,
+.meter.shape + .meter.singing,
+.meter.singing + .meter:not(.singing) {
+  margin-left: 4px;
+}
+
 /* The code and blocks dock. */
 .dock {
   --bg: #0b0e18;
@@ -1112,6 +1160,25 @@ input[type="range"] {
   min-height: 0;
   display: flex;
   flex-direction: column;
+}
+
+/* The kits the creature uses, as more tabs after Code, Blocks and Both: they scroll when many. */
+.kit-tabs {
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.kit-tabs[hidden] {
+  display: none;
+}
+
+.kit-editor {
+  height: 100%;
+}
+
+.kit-editor[hidden] {
+  display: none;
 }
 
 .app.dock-both .dock {
@@ -1519,17 +1586,29 @@ select.gene-control {
   display: none;
 }
 
+/* One grid for all the rows, so the name column is as wide as the longest name and every slider
+   starts at the same place. */
 .inputs {
   display: grid;
+  grid-template-columns: max-content 1fr auto auto;
   gap: 6px;
   font-size: 0.92em;
 }
 
 .input-row {
   display: grid;
-  grid-template-columns: 90px 1fr auto auto;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   align-items: center;
-  gap: 6px;
+}
+
+.input-row code {
+  white-space: nowrap;
+}
+
+/* A slider with nothing after it (only time has a value and a tick box) runs to the end. */
+.input-row input[type="range"]:last-child {
+  grid-column: 2 / -1;
 }
 
 .input-row input[type="range"] {
@@ -1893,6 +1972,31 @@ select.gene-control {
   -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
+}
+
+/* The tile that starts a new kit. */
+.library-new {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 150px;
+  border-style: dashed;
+  color: var(--muted);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.library-new:hover {
+  color: var(--text);
+}
+
+/* A kit's tile: which creatures use it. */
+.library-used {
+  padding: 0 12px;
+  margin: -6px 0 12px;
+  color: var(--muted);
+  font-size: 0.8em;
 }
 
 .library-buttons {
@@ -2451,7 +2555,8 @@ dialog.ask p {
   overflow-wrap: anywhere;
 }
 
-dialog.ask input[type="text"] {
+dialog.ask input[type="text"],
+dialog.ask select {
   width: 100%;
   margin-bottom: 6px;
   padding: 9px 11px;
@@ -2462,7 +2567,8 @@ dialog.ask input[type="text"] {
   border-radius: 9px;
 }
 
-dialog.ask input[type="text"]:focus {
+dialog.ask input[type="text"]:focus,
+dialog.ask select:focus {
   outline: none;
   border-color: var(--accent);
 }
@@ -3079,4 +3185,102 @@ dialog.ask textarea:focus {
   background: var(--glass-solid);
   color: var(--text);
   pointer-events: none;
+}
+
+/* The kits a creature uses, in the panel. */
+.kits {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.kits li {
+  padding: 4px 0;
+}
+
+.kit-name {
+  border: none;
+  background: none;
+  padding: 0;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* A kit that comes in the file has nothing to open. */
+.kit-name:disabled {
+  color: var(--text);
+  text-decoration: none;
+  cursor: default;
+}
+
+.kit-pins {
+  margin-left: 8px;
+  color: var(--muted);
+  font-size: 0.85em;
+}
+
+.kit-version {
+  margin: 2px 0 0 12px;
+  color: var(--muted);
+  font-size: 0.85em;
+}
+
+.kit-newer {
+  margin-top: 4px;
+  font-size: 0.85em;
+}
+
+/* The compare dialog's two pictures. */
+.compare-pair {
+  display: flex;
+  gap: 12px;
+  margin: 4px 0 12px;
+}
+
+.compare-pair figure {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  text-align: center;
+}
+
+.compare-pair img,
+.compare-none {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.compare-none {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+  font-size: 0.85em;
+}
+
+.compare-pair figcaption {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 0.85em;
+}
+
+/* The fields of the Put a part in a kit dialog. */
+.put-in-kit {
+  display: grid;
+  gap: 10px;
+  margin: 4px 0 12px;
+}
+
+.put-in-kit label {
+  display: grid;
+  gap: 2px;
+  color: var(--muted);
+  font-size: 0.85em;
 }

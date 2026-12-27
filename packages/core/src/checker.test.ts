@@ -156,6 +156,13 @@ describe("checker: genes", () => {
     expect(genes("let r = random(0, 1)").map((g) => g.fullName)).toEqual(["seed"]);
     rejects("gene seed = 1 in 0..2\nlet r = random(0, 1)", "kept for `random`");
   });
+
+  it("says that `seed` is only set in a variant", () => {
+    rejects("let r = random(0, 1)\nseed = 42", "only be set inside a `variant { }`");
+    rejects("let seed = 42\nlet r = random(seed, 1)", "only be set inside a `variant { }`");
+    rejects("lay\n\nvariant V {\n  seed = 42\n}", "when it uses `random`");
+    expect(errors("let r = random(0, 1)\n\nvariant V {\n  seed = 42\n}")).toEqual([]);
+  });
 });
 
 describe("checker: breed", () => {
@@ -176,6 +183,28 @@ describe("checker: breed", () => {
   });
 });
 
+describe("checker: shuffle variants", () => {
+  it("shuffles only when the creature says `shuffle variants`", () => {
+    expect(check("creature T\nlay\n").shuffled).toBe(false);
+    expect(check("creature T\nshuffle variants\nlay\n").shuffled).toBe(true);
+  });
+
+  it("allows `shuffle variants` once, at the top level", () => {
+    expect(errors("shuffle variants\nshuffle variants")).toEqual([
+      "The creature already says `shuffle variants`.",
+    ]);
+    expect(errors("part p {\n  shuffle variants\n}\np")).toEqual([
+      "`shuffle variants` can only be at the top level of a creature.",
+    ]);
+  });
+
+  it("still lets a creature use `shuffle` and `variants` as names", () => {
+    expect(
+      errors("let variants = 2\nforward variants\nshuffle\n\npart shuffle {\n  lay\n}"),
+    ).toEqual([]);
+  });
+});
+
 describe("checker: statements and types", () => {
   it("checks where statements go", () => {
     rejects("reshape {\n  lay\n}", "Inside `reshape` and `lay` blocks");
@@ -189,6 +218,20 @@ describe("checker: statements and types", () => {
     rejects("lay {\n  stroke {\n    forward 1\n  }\n}", "Inside `reshape` and `lay` blocks");
     rejects("function f() {\n  stroke {\n    lay\n  }\n  return 1\n}", "can't change the turtle");
     rejects("background {\n  focuspoint\n  fill red\n}", "can only hold");
+    rejects("function f() {\n  camera\n  return 1\n}", "can't place the camera");
+    rejects("lay { camera }", "Inside `reshape` and `lay` blocks");
+    rejects("background {\n  camera\n  fill red\n}", "can only hold");
+    rejects("camera\n\npart camera {\n  lay\n}", "Write `camera()` to call the part");
+  });
+
+  it("lets `camera` stay a name where it isn't the statement", () => {
+    for (const body of [
+      "let camera = 3\nforward camera\nlay",
+      "camera()\n\npart camera {\n  lay\n}",
+      "gene camera = 2 in 1..3\nforward camera\nlay",
+    ]) {
+      expect(errors(body), body).toEqual([]);
+    }
   });
 
   it("checks dance effect lines", () => {
