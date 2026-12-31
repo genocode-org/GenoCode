@@ -647,7 +647,8 @@ class Run {
     const genes = this.genesByOwner.get(owner);
     if (genes === undefined) return;
     for (const g of genes) {
-      if (g.fullName === "seed") continue;
+      // Only a seed with a line of its own can be read by name.
+      if (g.fullName === "seed" && g.decl === undefined) continue;
       env.set(g.name, { value: this.geneValue(g)!, mutable: false });
     }
   }

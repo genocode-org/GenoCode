@@ -157,11 +157,21 @@ describe("checker: genes", () => {
     rejects("gene seed = 1 in 0..2\nlet r = random(0, 1)", "kept for `random`");
   });
 
-  it("says that `seed` is only set in a variant", () => {
-    rejects("let r = random(0, 1)\nseed = 42", "only be set inside a `variant { }`");
-    rejects("let seed = 42\nlet r = random(seed, 1)", "only be set inside a `variant { }`");
+  it("says how to set `seed`", () => {
+    rejects("let r = random(0, 1)\nseed = 42", "Set it with `gene seed = 42`");
+    rejects("let seed = 42\nlet r = random(seed, 1)", "Set it with `gene seed = 42`");
     rejects("lay\n\nvariant V {\n  seed = 42\n}", "when it uses `random`");
     expect(errors("let r = random(0, 1)\n\nvariant V {\n  seed = 42\n}")).toEqual([]);
+  });
+
+  it("takes a seed with a line of its own", () => {
+    const [seed, ...others] = genes("gene seed = 42\nlet r = random(0, 1)");
+    expect(others).toEqual([]);
+    expect(seed).toMatchObject({ fullName: "seed", value: 42, min: 0, max: 4294967295, step: 1 });
+    expect(errors("gene seed = 42\nforward seed\n\nvariant V {\n  seed = 7\n}")).toEqual([]);
+    rejects("gene seed = 1.5\nlay", "whole number from 0 to 4,294,967,295");
+    rejects("gene seed = -1\nlay", "whole number from 0 to 4,294,967,295");
+    rejects("part p {\n  gene seed = 1\n  lay\n}\np", "needs a range");
   });
 });
 

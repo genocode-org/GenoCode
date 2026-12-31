@@ -26,7 +26,15 @@ import {
   PICTURE_FUNCTIONS,
 } from "./builtins.js";
 import { hexColour } from "./colour.js";
-import { hueArc, inHueArc, seedGene, type GeneInfo, type GeneSection } from "./genes.js";
+import {
+  hueArc,
+  inHueArc,
+  isSeed,
+  MAX_SEED,
+  seedGene,
+  type GeneInfo,
+  type GeneSection,
+} from "./genes.js";
 import { MUSIC_FIELDS } from "./interpreter.js";
 import {
   KitLibrary,
@@ -204,7 +212,7 @@ class Scope {
 
 /** What `seed = …` or `let seed` in a creature's code is told. */
 const SEED_ONLY_IN_VARIANTS =
-  "`seed` picks the creature's random numbers. It can only be set inside a `variant { }`.";
+  "`seed` picks the creature's random numbers. Set it with `gene seed = 42`, or inside a `variant { }`.";
 
 interface Ctx {
   scope: Scope;
@@ -448,10 +456,10 @@ class Checker {
     if (this.usesRandom && !this.kitMode) {
       if (this.fullNames.has("seed")) {
         const g = this.genes.find((x) => x.fullName === "seed");
-        if (g)
+        if (g && !isSeed(g))
           this.error(
             g.span,
-            "The gene name `seed` is kept for `random`'s seed; choose another name.",
+            "The gene name `seed` is kept for `random`'s seed, which has no range: write `gene seed = 42`, or choose another name.",
           );
       } else {
         this.genes.push(seedGene(this.randomSpan ?? { start: 0, end: 0 }));
@@ -1183,6 +1191,20 @@ class Checker {
       const wordType = WORD_TYPES.has(type);
       if (type !== "number" && type !== "vector" && type !== "colour" && !wordType) {
         throw new ConstError(decl.value.span, `${typeLabel(type)} can't be a gene.`);
+      }
+      if (range === undefined && fullName === "seed" && type === "number") {
+        if (this.kitMode)
+          throw new ConstError(
+            decl.nameSpan,
+            "A kit has no seed: its `random` follows the seed of the creature that uses it.",
+          );
+        const seed = seedGene(decl.nameSpan);
+        if (!Number.isInteger(value) || (value as number) < 0 || (value as number) > MAX_SEED)
+          throw new ConstError(
+            decl.value.span,
+            `The seed is a whole number from 0 to ${MAX_SEED.toLocaleString("en-US")}.`,
+          );
+        return { ...seed, value, decl, description: base.description ?? seed.description };
       }
       if (range === undefined) {
         throw new ConstError(

@@ -425,6 +425,7 @@ gene name = value in min..max step size
 gene name = value in min..max log
 gene name = true
 gene name = value from [option, option, …]
+gene seed = value
 ```
 
 | Parameter | Type                                                                                    | Description                                                                                       |
@@ -3074,8 +3075,9 @@ random(lo, hi)
 **Remarks**
 
 - Random numbers are the same every build. They come from a sequence started by the creature's
-  `seed` gene, which a creature gets automatically when it uses `random`. Mutating the creature
-  can change its seed.
+  `seed` gene, so `gene seed = 42` in the example always scatters the balls in the same way, and
+  another number scatters them in another. Without that line the seed is 0. Mutating the creature can
+  change its seed, and saving it then writes the line.
 - In pattern code the sequence starts from the recipe's seed instead, and no `seed` gene is made.
 - Unlike [noise](#noise), random numbers don't blend while morphing. Use `noise` for variation that
   should change smoothly.
@@ -3086,6 +3088,8 @@ random(lo, hi)
 <!-- picture: random -->
 
 ```
+gene seed = 42 // picks its random numbers
+
 repeat 10 {
   branch {
     move (random(-3, 3), random(-3, 3), 0)
