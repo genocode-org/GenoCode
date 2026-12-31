@@ -332,6 +332,31 @@ describe("checker: warnings", () => {
     expect(warnings("leg\nlay\npart leg {\n  shape cone\n}")).toEqual([]);
   });
 
+  it("warns about a texture that only a stroke is laid with", () => {
+    const skin = "texture pattern(marble, 200, 7)";
+    const stroke = "stroke {\n  repeat 3 {\n    lay\n    forward 1\n  }\n}";
+    const unseen = [expect.stringContaining("`texture` is never seen")];
+    expect(warnings(`${skin}\n${stroke}`)).toEqual(unseen);
+    expect(warnings(`stroke {\n  ${skin}\n  lay\n  forward 1\n  lay\n}`)).toEqual(unseen);
+    expect(warnings(`stroke {\n  repeat 3 {\n    ${skin}\n    lay\n    forward 1\n  }\n}`)).toEqual(
+      unseen,
+    );
+    expect(warnings(`branch {\n  ${skin}\n  ${stroke}\n}\nlay`)).toEqual(unseen);
+    expect(warnings(`${skin}\n${stroke}\ntexture none\nlay`)).toEqual(unseen);
+  });
+
+  it("doesn't warn about a texture that a shape may wear too", () => {
+    const skin = "texture pattern(marble, 200, 7)";
+    const stroke = "stroke {\n  lay\n  forward 1\n  lay\n}";
+    expect(warnings(`${skin}\nlay\n${stroke}`)).toEqual([]);
+    expect(warnings(`${skin}\n${stroke}\nlay`)).toEqual([]);
+    expect(warnings(`texture none\n${stroke}`)).toEqual([]);
+    expect(warnings(`${skin}\n${stroke}\nleaf\npart leaf {\n  lay\n}`)).toEqual([]);
+    expect(warnings(`repeat 2 {\n  lay\n  ${skin}\n  ${stroke}\n}`)).toEqual([]);
+    // After a part's end, the caller may lay a shape with it.
+    expect(warnings(`lay\nhair\npart hair {\n  ${skin}\n  ${stroke}\n}`)).toEqual([]);
+  });
+
   it("warns about a top-level part call that moves everything after it", () => {
     const tail = "part tail {\n  yaw 180\n  forward 1\n  lay\n}";
     expect(warnings(`tail\nlay\n${tail}`)).toEqual([

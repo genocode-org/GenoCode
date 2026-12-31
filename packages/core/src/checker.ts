@@ -367,6 +367,27 @@ function mayLay(s: Stmt): boolean {
   return nestedBlocks(s).some(([block]) => block.items.some(mayLay));
 }
 
+/** The statement might lay a shape that isn't a point of a stroke (or leave the block). */
+function mayLayShape(s: Stmt, inStroke: boolean): boolean {
+  if (s.kind === "Return") return true;
+  if (s.kind === "Lay" || s.kind === "PartCall") return !inStroke;
+  return nestedBlocks(s).some(([block]) =>
+    block.items.some((item) => mayLayShape(item, inStroke || s.kind === "Stroke")),
+  );
+}
+
+/** The statement might add points to a stroke. */
+function mayStroke(s: Stmt, inStroke: boolean): boolean {
+  if (inStroke || s.kind === "Stroke") return mayLay(s);
+  return nestedBlocks(s).some(([block]) => block.items.some((item) => mayStroke(item, false)));
+}
+
+/** A `texture` line with nothing laid in it so far but perhaps strokes. */
+interface UnseenTexture {
+  line: Stmt;
+  stroked: boolean;
+}
+
 /**
  * The statements move, turn, grow or mirror the turtle where it isn't put back: outside any
  * `branch` or `symmetric`, directly or through a part call.
@@ -689,6 +710,8 @@ class Checker {
 
     this.warnUnusedShapes(items, true);
     for (const part of this.parts.values()) this.warnUnusedShapes(part.body.items, false);
+    this.warnStrokeTextures(items, true, false);
+    for (const part of this.parts.values()) this.warnStrokeTextures(part.body.items, false, false);
     this.warnUnbranchedCalls(items);
   }
 
@@ -920,6 +943,46 @@ class Checker {
       if (mayLay(item)) pending = undefined;
     }
     if (pending && atEnd) unused(pending);
+  }
+
+  /**
+   * A stroke shows its plain colour (section 12.1), so a `texture` that only strokes are laid with,
+   * before it's set again or the turtle is put back, is never seen. Nothing is said when a shape
+   * might wear it too, as when a creature with a textured body has plain hair. Returns the textures
+   * still set after `items`.
+   */
+  private warnStrokeTextures(items: Stmt[], putBack: boolean, inStroke: boolean): UnseenTexture[] {
+    let unseen: UnseenTexture[] = [];
+    const over = () => {
+      for (const { line, stroked } of unseen) {
+        if (!stroked) continue;
+        this.warn(
+          line.span,
+          "This `texture` is never seen: only a stroke is laid with it, and a stroke shows its " +
+            "plain colour. Use `colour` to colour a stroke.",
+        );
+      }
+      unseen = [];
+    };
+    for (const item of items) {
+      if (item.kind === "Material" && item.property === "texture") {
+        over();
+        const none = item.value.kind === "Name" && item.value.name === "none";
+        if (!none) unseen.push({ line: item, stroked: false });
+        continue;
+      }
+      if (mayLayShape(item, inStroke)) unseen = [];
+      else if (mayStroke(item, inStroke)) for (const t of unseen) t.stroked = true;
+      const within = inStroke || item.kind === "Stroke";
+      const loop = item.kind === "Repeat" || item.kind === "For" || item.kind === "While";
+      for (const [block, ends] of nestedBlocks(item)) {
+        const after = this.warnStrokeTextures(block.items, ends, within);
+        // The next time round a loop, a shape before the `texture` line may wear it.
+        if (!loop || !block.items.some((s) => mayLayShape(s, within))) unseen.push(...after);
+      }
+    }
+    if (putBack) over();
+    return unseen;
   }
 
   /**
