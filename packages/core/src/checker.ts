@@ -2288,7 +2288,7 @@ class Checker {
       this.error(
         callee.span,
         `${typeLabel(t)} can't be called. Only functions can be called, and gradients and pictures sampled.${
-          callee.kind === "Name" ? hiding(callee.name) : ""
+          callee.kind === "Name" && ctx.scope.lookup(callee.name) ? hiding(callee.name) : ""
         }`,
       );
       return "unknown";

@@ -42,6 +42,13 @@ describe("checker: names and variables", () => {
     rejects("part ring {\n  lay\n}\nshape ring", "It hides the built-in `ring`");
   });
 
+  it("doesn't say that a built-in name is hidden when it isn't", () => {
+    const { diagnostics } = check("creature C\ncolour red(1)");
+    expect(diagnostics.map((d) => d.message)).toEqual([
+      "a colour can't be called. Only functions can be called, and gradients and pictures sampled.",
+    ]);
+  });
+
   it("lets inner blocks hide outer variables", () => {
     expect(errors("let a = 1\nbranch {\n  let a = 2\n}")).toEqual([]);
   });
