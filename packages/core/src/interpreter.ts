@@ -1272,6 +1272,7 @@ class Run {
     };
     switch (s.property) {
       case "shape":
+        // The numbers mean the first six shapes for good (section 12), however many there are.
         if (typeof v === "number") this.state.shape = SHAPES[Math.abs(roundHalfUp(v)) % 6]!;
         else if (typeof v === "object" && v.type === "shape") this.state.shape = v.name;
         else wrong("a shape or a number");

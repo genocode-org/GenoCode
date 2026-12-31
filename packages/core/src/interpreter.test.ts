@@ -81,6 +81,9 @@ describe("turtle", () => {
   it("chooses shapes by name or number", () => {
     const r = run("shape cone\nlay\nshape 9\nlay\nshape -1\nlay\nshape 2.5\nlay");
     expect(r.shapes.map((s) => s.shape)).toEqual(["cone", "ball", "cube", "ball"]);
+    // Creatures rely on these numbers, so they never change, even if there are more shapes.
+    const six = run("repeat 7 as i {\n  shape i\n  lay\n}").shapes.map((s) => s.shape);
+    expect(six).toEqual(["tube", "cube", "cone", "ball", "ring", "donut", "tube"]);
   });
 
   it("clamps material settings and records them per shape", () => {

@@ -4,7 +4,7 @@ Version 0.14, as built by `@genocode/core` 0.14.
 
 This document is the definition of GenoCode. When the implementation and this document disagree,
 this document is right and the implementation is fixed, unless the document is changed first.
-Parts marked **provisional** may still change. [The reference](REFERENCE.md) lists every statement,
+[The reference](REFERENCE.md) lists every statement,
 function, input and constant on its own, with its parameters and an example.
 
 ## Contents
@@ -32,7 +32,7 @@ function, input and constant on its own, with its parameters and an example.
 20. [Building a creature](#20-building-a-creature)
 21. [Blocks](#21-blocks)
 22. [Grammar](#22-grammar)
-23. [Not yet settled](#23-not-yet-settled)
+23. [Possible additions](#23-possible-additions)
 
 ## 1. Overview
 
@@ -49,8 +49,9 @@ Creatures can react to **time** and **music**, so how a creature dances can be w
 genes as well. A creature file can also carry the creature's **background** and its **dance
 style**.
 
-Creatures can be written as text or built from **blocks**. Both are views of the same program, and
-every construct in the language corresponds to exactly one block.
+Creatures can be written as text or built from **blocks**. Both are views of the same program.
+Almost everything in the language has a block of its own; what doesn't is listed in
+[section 21](#21-blocks).
 
 **Principles**
 
@@ -1049,6 +1050,9 @@ lay // still a cube
 ```
 
 ![A ball and then two cubes, in a row](images/default-shape.png)
+
+The six numbers will always mean these six shapes: a shape added to the language later is chosen by
+name only. So a creature that picks its shapes with a number, such as `shape i`, never changes.
 
 Each laid shape records its placement, shape, colour, shine, sharpness, texture and wear at the moment
 it's laid.
@@ -2055,6 +2059,10 @@ text by the standard formatter.
 | `if`, `repeat`, `for`, `while`, `branch`, `symmetric`, `lay { }`, `reshape { }`, `stroke { }`                                                                | blocks that wrap around other blocks                                                                                                      |
 | expressions                                                                                                                                                  | value blocks that plug into slots: round for numbers, pointed for bools, swatches for colours                                             |
 
+**Without blocks:** kits, `use` lines and versions ([section 3.1](#31-kits)). While the text has any of
+them, the blocks show the last version that could be shown. Something added to the language later may
+have no block either.
+
 **Keeping the two in step:**
 
 - The formatter decides spacing, line breaks and brackets, so editing as blocks reformats the
@@ -2191,12 +2199,13 @@ constant expressions ([6.1](#61-declaring-genes)), where strings are allowed
 `"right"` only in the places the grammar shows; elsewhere they are ordinary names. After `"roll"`,
 `"left"` or `"right"` is a direction only when an angle follows it ([11.3](#113-turning)).
 
-## 23. Not yet settled
+## 23. Possible additions
 
-- **More inputs** ([section 16](#16-time-and-music)): such as tempo, or the viewer interacting with
-  the creature.
+Ideas that aren't part of the language. None of them would change what a creature means today.
+
+- **More inputs** ([section 16](#16-time-and-music)): such as the viewer interacting with the creature.
 - **Gene bias:** a possible `bias b` modifier on number genes, making mutation favour one part of
-  the range. The word `bias` may become a keyword.
+  the range. `bias` would mean this only after a gene's range, so it could still be used as a name.
 - **Patterns that move:** a GPU version of pattern code, so a pattern's picture (not just its
   colours) could follow `time` and `music` every frame.
 - **Mate preferences:** genes for what a creature finds attractive in a partner, for when creatures
