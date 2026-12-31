@@ -1476,6 +1476,10 @@ input[type="range"] {
 }
 
 #genes tr.variant-inherited td.gene-name > :not(.gene-control),
+#genes td.gene-value.number {
+  white-space: nowrap;
+}
+
 #genes tr.variant-inherited td.gene-value {
   opacity: 0.55;
 }
