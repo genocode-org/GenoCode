@@ -16,6 +16,16 @@ export interface Colour {
   s: number;
   v: number;
   a: number;
+  /**
+   * Set on greys that were never given a hue: `white`, `grey`, `black`, `transparent`, and greys
+   * written as `rgb` or hex. Blended with another colour, they take its hue (section 13.1).
+   */
+  hueless?: true;
+}
+
+/** The colour with a hue of its own: the same colour, whose hue counts when it's blended. */
+export function withHue(c: Colour): Colour {
+  return c.hueless ? { type: "colour", h: c.h, s: c.s, v: c.v, a: c.a } : c;
 }
 
 export interface GradientStopValue {

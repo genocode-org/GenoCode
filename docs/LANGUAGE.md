@@ -1117,6 +1117,13 @@ in a straight line, and hue the short way round the circle. Hues exactly 180 deg
 the increasing direction. Spectrums ([13.3](#133-gradients)) and morphing
 ([19.3](#193-morphing)) are the exceptions.
 
+**White, grey and black have no hue of their own**, so blended with another colour they take its
+hue: `mix(white, blue, 0.5)` is a pale blue, and `gradient(black, red)` goes through dark reds. That
+goes for `white`, `grey`, `black` and `transparent`, and for greys written as `rgb` or hex. A
+grey written as `hsv` keeps the hue you give it: `mix(hsv(0, 0, 1), blue, 0.5)` is between red and
+blue, a pale magenta. The value of a colour gene always has a hue too, so its blends stay smooth
+when it morphs through grey.
+
 **Blends that move.** When the colours being blended change, because genes morph or the music or
 time moves them, the short way switches sides as their hues pass 180 degrees apart, and every
 colour in between jumps to the other side of the circle at once. To keep such a blend steady,
