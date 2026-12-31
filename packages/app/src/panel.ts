@@ -89,7 +89,8 @@ function swatch(v: Value): HTMLElement | string {
 
 /** A value as the panel shows it: short, with colours as swatches. */
 function shortValue(v: Value): string {
-  if (typeof v === "number") return String(Number(v.toPrecision(4)));
+  // A whole number is shown whole: a seed can have ten digits.
+  if (typeof v === "number") return String(Number.isInteger(v) ? v : Number(v.toPrecision(4)));
   if (typeof v === "object" && v.type === "colour") return "";
   if (typeof v === "object" && v.type === "vector") {
     const n = (x: number) => String(Number(x.toPrecision(3)));
@@ -166,6 +167,7 @@ function geneRow(
     const text = shortValue(x) || formatValue(x);
     if (text === shownText) return;
     shownText = text;
+    value.classList.toggle("number", typeof x === "number");
     value.replaceChildren(swatch(x), shortValue(x));
   };
   showValue(v);
