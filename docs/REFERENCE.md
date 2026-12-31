@@ -2705,12 +2705,19 @@ mix(a, b, t)
 
 - For numbers and vectors `t` isn't clamped, so `t` = 2 goes past `b`. For colours it's clamped to
   0–1.
-- Colours blend saturation, value and alpha in a straight line and hue the short way round.
+- Colours blend saturation, value and alpha in a straight line and hue the short way round, so the
+  first ball in the example is orange, a quarter of the way from red to yellow.
+- `white`, `grey` and `black` have no hue of their own, so they take the other colour's: the second
+  ball in the example is pale blue.
 
 **Example**
 
 ```
 colour mix(red, yellow, 0.25)
+lay
+forward 2
+colour mix(white, blue, 0.5)
+lay
 ```
 
 **See also:** [smoothmix](#smoothmix), [gradient](#gradient)
@@ -2913,7 +2920,9 @@ calling it: `skin(0.5)`.
   between their neighbours that have positions. In the example, `yellow` lands at 0.6, halfway
   between `red at 0.2` and `white at 1`.
 - Two stops at the same position make a sharp edge, as in `flag`.
-- Between stops colours blend as in [mix](#mix), hue the short way round.
+- Between stops colours blend as in [mix](#mix), hue the short way round. `black` and `white` have
+  no hue of their own, so in the example `skin` goes from black through dark reds, and from yellow
+  through pale yellows to white.
 - A gradient can be a [fill](#fill), as in the example's background, but `colour` needs a sampled
   colour.
 

@@ -29,7 +29,12 @@ export function rgb(r: number, g: number, b: number, a = 1): Colour {
     else if (max === g) h = 60 * ((b - r) / d + 2);
     else h = 60 * ((r - g) / d + 4);
   }
-  return hsv(h, max === 0 ? 0 : d / max, max, a);
+  return d > 0 ? hsv(h, d / max, max, a) : grey(max, a);
+}
+
+/** A grey, white or black that has no hue of its own. */
+function grey(v: number, a = 1): Colour {
+  return { ...hsv(0, 0, v, a), hueless: true };
 }
 
 /** `#rrggbb` or `#rrggbbaa`. */
@@ -65,11 +70,11 @@ export const NAMED_COLOURS: ReadonlyMap<string, Colour> = new Map([
   ["magenta", hsv(300, 1, 1)],
   ["pink", hsv(330, 0.4, 1)],
   ["brown", hsv(30, 0.75, 0.45)],
-  ["white", hsv(0, 0, 1)],
-  ["grey", hsv(0, 0, 0.5)],
-  ["gray", hsv(0, 0, 0.5)],
-  ["black", hsv(0, 0, 0)],
-  ["transparent", hsv(0, 0, 1, 0)],
+  ["white", grey(1)],
+  ["grey", grey(0.5)],
+  ["gray", grey(0.5)],
+  ["black", grey(0)],
+  ["transparent", grey(1, 0)],
 ]);
 
 /** The signed distance from hue `a` to hue `b` the short way round; exactly opposite goes up. */
@@ -82,16 +87,21 @@ export function mixHue(a: number, b: number, t: number): number {
   return wrapHue(a + hueDelta(a, b) * t);
 }
 
-/** Blends two colours, hue the short way round. `t` is clamped to 0–1. */
+/**
+ * Blends two colours, hue the short way round. A colour without a hue of its own, such as `white`,
+ * takes the other's. `t` is clamped to 0–1.
+ */
 export function mixColour(a: Colour, b: Colour, t: number): Colour {
   t = clamp01(t);
-  return {
+  const mixed: Colour = {
     type: "colour",
-    h: mixHue(a.h, b.h, t),
+    h: a.hueless ? b.h : b.hueless ? a.h : mixHue(a.h, b.h, t),
     s: a.s + (b.s - a.s) * t,
     v: a.v + (b.v - a.v) * t,
     a: a.a + (b.a - a.a) * t,
   };
+  if (a.hueless && b.hueless) mixed.hueless = true;
+  return mixed;
 }
 
 /** Builds a gradient, filling in missing positions (section 13.3). */

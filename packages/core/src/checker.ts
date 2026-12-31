@@ -50,6 +50,7 @@ import {
   typeOf,
   ValueError,
   valuesEqual,
+  withHue,
   type TypeName,
   type Value,
 } from "./values.js";
@@ -568,6 +569,7 @@ class Checker {
           outside();
       }
       if (!inHueArc(value.h, g.hue!)) outside();
+      return withHue(value);
     }
     return value;
   }
@@ -1295,7 +1297,8 @@ class Checker {
         const hue = hueArc(this.rawHue(range.min, min.h), this.rawHue(range.max, max.h));
         if (!inHueArc(value.h, hue))
           throw new ConstError(decl.value.span, "The colour's hue is outside the range.");
-        return { ...base, kind: "colour", value, min, max, hue };
+        // A colour gene always has a hue, so its blends stay smooth while it morphs through grey.
+        return { ...base, kind: "colour", value: withHue(value), min, max, hue };
       }
       throw new ConstError(decl.value.span, "This gene's value and range don't fit together.");
     } catch (e) {
