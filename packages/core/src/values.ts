@@ -16,6 +16,16 @@ export interface Colour {
   s: number;
   v: number;
   a: number;
+  /**
+   * Set on greys that were never given a hue: `white`, `grey`, `black`, `transparent`, and greys
+   * written as `rgb` or hex. Blended with another colour, they take its hue (section 13.1).
+   */
+  hueless?: true;
+}
+
+/** The colour with a hue of its own: the same colour, whose hue counts when it's blended. */
+export function withHue(c: Colour): Colour {
+  return c.hueless ? { type: "colour", h: c.h, s: c.s, v: c.v, a: c.a } : c;
 }
 
 export interface GradientStopValue {
@@ -30,6 +40,7 @@ export interface Gradient {
   straight: boolean;
 }
 
+/** The shapes. A creature may choose the first six by number, so they keep their places. */
 export const SHAPES = ["tube", "cube", "cone", "ball", "ring", "donut"] as const;
 export type ShapeName = (typeof SHAPES)[number];
 

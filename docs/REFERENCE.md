@@ -425,11 +425,12 @@ gene name = value in min..max step size
 gene name = value in min..max log
 gene name = true
 gene name = value from [option, option, …]
+gene seed = value
 ```
 
 | Parameter | Type                                                                                    | Description                                                                                       |
 | --------- | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| `name`    | name                                                                                    | The gene's name. It can't be a built-in name or `seed`.                                           |
+| `name`    | name                                                                                    | The gene's name. `seed` is kept for [random](#random).                                            |
 | `value`   | number, vector, colour, bool or one of the options                                      | The creature's current value.                                                                     |
 | `min`     | same type as `value`                                                                    | The smallest value the app may give it. For vectors and colours, each axis or channel separately. |
 | `max`     | same type as `value`                                                                    | The largest value. Must be above `min`.                                                           |
@@ -518,7 +519,7 @@ let name = value
 
 | Parameter | Type | Description                                            |
 | --------- | ---- | ------------------------------------------------------ |
-| `name`    | name | The variable's name. It can't be a built-in name.      |
+| `name`    | name | The variable's name.                                   |
 | `value`   | any  | Its first value. The variable can hold any type later. |
 
 **Used in:** everywhere statements are allowed.
@@ -2082,9 +2083,9 @@ pattern Name { … }
 pattern Name
 ```
 
-| Parameter | Type | Description                                                         |
-| --------- | ---- | ------------------------------------------------------------------- |
-| `Name`    | name | The new kind's name. It can't be a built-in name, part or function. |
+| Parameter | Type | Description                                                      |
+| --------- | ---- | ---------------------------------------------------------------- |
+| `Name`    | name | The new kind's name. It can't be the name of a part or function. |
 
 **Used in:** a creature's top level, any number of times. `pattern Name` starts a pattern file.
 
@@ -2705,12 +2706,19 @@ mix(a, b, t)
 
 - For numbers and vectors `t` isn't clamped, so `t` = 2 goes past `b`. For colours it's clamped to
   0–1.
-- Colours blend saturation, value and alpha in a straight line and hue the short way round.
+- Colours blend saturation, value and alpha in a straight line and hue the short way round, so the
+  first ball in the example is orange, a quarter of the way from red to yellow.
+- `white`, `grey` and `black` have no hue of their own, so they take the other colour's: the second
+  ball in the example is pale blue.
 
 **Example**
 
 ```
 colour mix(red, yellow, 0.25)
+lay
+forward 2
+colour mix(white, blue, 0.5)
+lay
 ```
 
 **See also:** [smoothmix](#smoothmix), [gradient](#gradient)
@@ -2913,7 +2921,9 @@ calling it: `skin(0.5)`.
   between their neighbours that have positions. In the example, `yellow` lands at 0.6, halfway
   between `red at 0.2` and `white at 1`.
 - Two stops at the same position make a sharp edge, as in `flag`.
-- Between stops colours blend as in [mix](#mix), hue the short way round.
+- Between stops colours blend as in [mix](#mix), hue the short way round. `black` and `white` have
+  no hue of their own, so in the example `skin` goes from black through dark reds, and from yellow
+  through pale yellows to white.
 - A gradient can be a [fill](#fill), as in the example's background, but `colour` needs a sampled
   colour.
 
@@ -3074,8 +3084,9 @@ random(lo, hi)
 **Remarks**
 
 - Random numbers are the same every build. They come from a sequence started by the creature's
-  `seed` gene, which a creature gets automatically when it uses `random`. Mutating the creature
-  can change its seed.
+  `seed` gene, so `gene seed = 42` in the example always scatters the balls in the same way, and
+  another number scatters them in another. Without that line the seed is 0. Mutating the creature can
+  change its seed, and saving it then writes the line.
 - In pattern code the sequence starts from the recipe's seed instead, and no `seed` gene is made.
 - Unlike [noise](#noise), random numbers don't blend while morphing. Use `noise` for variation that
   should change smoothly.
@@ -3086,6 +3097,8 @@ random(lo, hi)
 <!-- picture: random -->
 
 ```
+gene seed = 42 // picks its random numbers
+
 repeat 10 {
   branch {
     move (random(-3, 3), random(-3, 3), 0)
@@ -3547,7 +3560,7 @@ repeat 50 as i {
 ### shapes
 
 Every shape fits a 1 × 1 × 1 box centred on the turtle. The number is the one [shape](#shape)
-picks with a number.
+picks with a number. These numbers won't change: a shape added later is chosen by name only.
 
 | Name    | Number | Shape                                                                                 |
 | ------- | ------ | ------------------------------------------------------------------------------------- |

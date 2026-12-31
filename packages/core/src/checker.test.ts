@@ -20,12 +20,33 @@ describe("checker: names and variables", () => {
     rejects("a = 1", "no variable called `a`");
   });
 
-  it("refuses built-in names and duplicates", () => {
-    rejects("let length = 1", "built in");
+  it("refuses reserved names and duplicates", () => {
+    rejects("let gradient = 1", "built in");
     rejects("let a = 1\nlet a = 2", "already a variable");
     rejects("gene g = 1 in 0..2\nlet g = 1", "already a gene");
     rejects("part p {\n  lay\n}\nlet p = 1", "already a part");
-    rejects("part ring {\n  lay\n}", "built in");
+  });
+
+  it("lets a file's own names hide the built-in ones", () => {
+    expect(errors("let length = 1\nforward length")).toEqual([]);
+    expect(errors("gene white = 1 in 0..2\ngrow white")).toEqual([]);
+    expect(errors("part ring(cone) {\n  forward cone\n  lay\n}\nring(2)")).toEqual([]);
+    expect(errors("forward mix(1)\nfunction mix(a) {\n  return a\n}")).toEqual([]);
+    // The name means the built-in until the `let`, and in a gene's own line.
+    expect(errors("colour red\nlet red = 1\nforward red")).toEqual([]);
+    expect(errors("let cone = 1\ngene s = cone from [ball, cone]\nshape s")).toEqual([]);
+  });
+
+  it("says so when a name that hides a built-in is used as the built-in", () => {
+    rejects("let length = 1\nforward length((1, 2, 3))", "It hides the built-in `length`");
+    rejects("part ring {\n  lay\n}\nshape ring", "It hides the built-in `ring`");
+  });
+
+  it("doesn't say that a built-in name is hidden when it isn't", () => {
+    const { diagnostics } = check("creature C\ncolour red(1)");
+    expect(diagnostics.map((d) => d.message)).toEqual([
+      "a colour can't be called. Only functions can be called, and gradients and pictures sampled.",
+    ]);
   });
 
   it("lets inner blocks hide outer variables", () => {
@@ -157,11 +178,21 @@ describe("checker: genes", () => {
     rejects("gene seed = 1 in 0..2\nlet r = random(0, 1)", "kept for `random`");
   });
 
-  it("says that `seed` is only set in a variant", () => {
-    rejects("let r = random(0, 1)\nseed = 42", "only be set inside a `variant { }`");
-    rejects("let seed = 42\nlet r = random(seed, 1)", "only be set inside a `variant { }`");
+  it("says how to set `seed`", () => {
+    rejects("let r = random(0, 1)\nseed = 42", "Set it with `gene seed = 42`");
+    rejects("let seed = 42\nlet r = random(seed, 1)", "Set it with `gene seed = 42`");
     rejects("lay\n\nvariant V {\n  seed = 42\n}", "when it uses `random`");
     expect(errors("let r = random(0, 1)\n\nvariant V {\n  seed = 42\n}")).toEqual([]);
+  });
+
+  it("takes a seed with a line of its own", () => {
+    const [seed, ...others] = genes("gene seed = 42\nlet r = random(0, 1)");
+    expect(others).toEqual([]);
+    expect(seed).toMatchObject({ fullName: "seed", value: 42, min: 0, max: 4294967295, step: 1 });
+    expect(errors("gene seed = 42\nforward seed\n\nvariant V {\n  seed = 7\n}")).toEqual([]);
+    rejects("gene seed = 1.5\nlay", "whole number from 0 to 4,294,967,295");
+    rejects("gene seed = -1\nlay", "whole number from 0 to 4,294,967,295");
+    rejects("part p {\n  gene seed = 1\n  lay\n}\np", "needs a range");
   });
 });
 
@@ -306,6 +337,31 @@ describe("checker: warnings", () => {
     expect(warnings("shape cone\nif true {\n  lay\n}")).toEqual([]);
     expect(warnings("shape cone\nleg\npart leg {\n  lay\n}")).toEqual([]);
     expect(warnings("leg\nlay\npart leg {\n  shape cone\n}")).toEqual([]);
+  });
+
+  it("warns about a texture that only a stroke is laid with", () => {
+    const skin = "texture pattern(marble, 200, 7)";
+    const stroke = "stroke {\n  repeat 3 {\n    lay\n    forward 1\n  }\n}";
+    const unseen = [expect.stringContaining("`texture` is never seen")];
+    expect(warnings(`${skin}\n${stroke}`)).toEqual(unseen);
+    expect(warnings(`stroke {\n  ${skin}\n  lay\n  forward 1\n  lay\n}`)).toEqual(unseen);
+    expect(warnings(`stroke {\n  repeat 3 {\n    ${skin}\n    lay\n    forward 1\n  }\n}`)).toEqual(
+      unseen,
+    );
+    expect(warnings(`branch {\n  ${skin}\n  ${stroke}\n}\nlay`)).toEqual(unseen);
+    expect(warnings(`${skin}\n${stroke}\ntexture none\nlay`)).toEqual(unseen);
+  });
+
+  it("doesn't warn about a texture that a shape may wear too", () => {
+    const skin = "texture pattern(marble, 200, 7)";
+    const stroke = "stroke {\n  lay\n  forward 1\n  lay\n}";
+    expect(warnings(`${skin}\nlay\n${stroke}`)).toEqual([]);
+    expect(warnings(`${skin}\n${stroke}\nlay`)).toEqual([]);
+    expect(warnings(`texture none\n${stroke}`)).toEqual([]);
+    expect(warnings(`${skin}\n${stroke}\nleaf\npart leaf {\n  lay\n}`)).toEqual([]);
+    expect(warnings(`repeat 2 {\n  lay\n  ${skin}\n  ${stroke}\n}`)).toEqual([]);
+    // After a part's end, the caller may lay a shape with it.
+    expect(warnings(`lay\nhair\npart hair {\n  ${skin}\n  ${stroke}\n}`)).toEqual([]);
   });
 
   it("warns about a top-level part call that moves everything after it", () => {

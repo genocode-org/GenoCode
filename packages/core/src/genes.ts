@@ -40,7 +40,7 @@ export interface GeneInfo {
   /** From a comment at the end of the gene's line. */
   description: string | undefined;
   span: Span;
-  /** Undefined for the automatic `seed` gene, and for a kit's genes (see `kit`). */
+  /** Undefined for a `seed` gene without a line of its own, and for a kit's genes (see `kit`). */
   decl: GeneDecl | undefined;
   /**
    * For a gene of a kit the file uses (section 3.1): the `use` line it comes through, its name
@@ -61,7 +61,15 @@ export function inHueArc(h: number, arc: HueArc): boolean {
   return wrapHue(h - arc.start) <= arc.length + 1e-9;
 }
 
-/** The automatic gene of creatures that use `random` (section 18.5). */
+/** The highest seed `random` can start from. */
+export const MAX_SEED = 4294967295;
+
+/** The gene that seeds `random`: the automatic one, or its own line `gene seed = 42`. */
+export function isSeed(g: GeneInfo): boolean {
+  return g.fullName === "seed" && g.decl?.range === undefined;
+}
+
+/** The gene that seeds `random`, which creatures that use it have (section 18.5). */
 export function seedGene(span: Span): GeneInfo {
   return {
     fullName: "seed",
@@ -71,7 +79,7 @@ export function seedGene(span: Span): GeneInfo {
     kind: "number",
     value: 0,
     min: 0,
-    max: 4294967295,
+    max: MAX_SEED,
     step: 1,
     log: false,
     hue: undefined,

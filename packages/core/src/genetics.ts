@@ -5,7 +5,7 @@ import { check, type CheckResult } from "./checker.js";
 import type { Stmt, UseDecl } from "./ast.js";
 import { hueDelta, mixHue, wrapHue } from "./colour.js";
 import { formatText } from "./format.js";
-import { inHueArc, type GeneInfo, type HueArc } from "./genes.js";
+import { inHueArc, isSeed, type GeneInfo, type HueArc } from "./genes.js";
 import { KEYWORDS } from "./lexer.js";
 import {
   formatValue,
@@ -363,8 +363,8 @@ function morphHue(x: number, y: number, t: number, arc: HueArc | undefined): num
 
 /**
  * The program's text with each gene's value written in, laid out by the formatter. Genes whose
- * value hasn't changed keep the text they were written with. The automatic `seed` gene has no
- * line to write into, so it isn't saved.
+ * value hasn't changed keep the text they were written with. A `seed` gene without a line of its
+ * own gets one.
  */
 export function writeGenes(program: CheckResult, values: GeneValues): string {
   const edits = geneEdits(program, values);
@@ -402,7 +402,10 @@ export function geneEdits(
       }
       continue;
     }
-    if (g.decl === undefined) continue;
+    if (g.decl === undefined) {
+      if (isSeed(g)) edits.push(seedLine(program, geneLiteral(g, v)));
+      continue;
+    }
     const span = g.decl.value.span;
     edits.push({ start: span.start, end: span.end, text: geneLiteral(g, v) });
   }
@@ -425,6 +428,23 @@ export function geneEdits(
     }
   }
   return edits.sort((p, q) => p.start - q.start);
+}
+
+/** The edit that gives `seed` a line of its own: after the creature's last gene, or first. */
+function seedLine(
+  program: CheckResult,
+  value: string,
+): { start: number; end: number; text: string } {
+  const line = `gene seed = ${value} // picks its random numbers`;
+  const items = program.file.items;
+  const last = items.filter((item) => item.kind === "Gene").at(-1);
+  if (last) {
+    const at = last.trailing?.span.end ?? last.span.end;
+    return { start: at, end: at, text: `\n${line}` };
+  }
+  const first = items[0]!;
+  const at = first.leading[0]?.span.start ?? first.span.start;
+  return { start: at, end: at, text: `${line}\n\n` };
 }
 
 /** Where a `use` line's header ends: after its last pin, or the kit's name. */
@@ -616,10 +636,6 @@ function short(n: number): string {
 }
 
 // ---------- helpers ----------
-
-function isSeed(g: GeneInfo): boolean {
-  return g.fullName === "seed" && g.decl === undefined;
-}
 
 function clamp(x: number, lo: number, hi: number): number {
   return x < lo ? lo : x > hi ? hi : x;

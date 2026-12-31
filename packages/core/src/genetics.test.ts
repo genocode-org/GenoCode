@@ -12,6 +12,7 @@ import {
   writeGenes,
 } from "./genetics.js";
 import { inHueArc } from "./genes.js";
+import { build } from "./interpreter.js";
 import { mulberry32 } from "./noise.js";
 import { checked } from "./test-helpers.js";
 import type { Colour, Value, Vec } from "./values.js";
@@ -381,5 +382,46 @@ describe("writeGenes", () => {
       new Map<string, Value>([["c", { type: "colour", h: 359.98, s: 1, v: 1, a: 1 }]]),
     );
     expect(text).toContain("gene c = hsv(359.9, 1, 1)");
+  });
+});
+
+describe("saving the seed", () => {
+  const save = (text: string, values: [string, Value][]) =>
+    writeGenes(checked(text), new Map(values));
+
+  it("gives a seed that changed a line of its own, so the saved creature is the same", () => {
+    const program = checked(
+      "creature R\n// Scattered.\n\ngene a = 1 in 0..2 // how big\n\nmove (random(0, 9), 0, 0)\nlay { grow a }\n",
+    );
+    const values = new Map<string, Value>([
+      ["a", 1.5],
+      ["seed", 12345],
+    ]);
+    const saved = writeGenes(program, values);
+    expect(saved).toBe(
+      "creature R\n// Scattered.\n\ngene a = 1.5 in 0..2 // how big\ngene seed = 12345 // picks its random numbers\n\nmove (random(0, 9), 0, 0)\nlay { grow a }\n",
+    );
+    expect(build(checked(saved)).shapes).toEqual(build(program, { genes: values }).shapes);
+  });
+
+  it("puts it first in a creature without genes, under its description", () => {
+    expect(save("creature R\n// Scattered.\n\nforward random(0, 9)\nlay\n", [["seed", 7]])).toBe(
+      "creature R\n// Scattered.\n\ngene seed = 7 // picks its random numbers\n\nforward random(0, 9)\nlay\n",
+    );
+  });
+
+  it("changes a line that's there, and adds none for seed 0", () => {
+    expect(save("creature R\ngene seed = 7\nforward random(0, 9)\nlay\n", [["seed", 8]])).toContain(
+      "gene seed = 8\n",
+    );
+    const text = "creature R\nforward random(0, 9)\nlay\n";
+    expect(save(text, [["seed", 0]])).toBe(text);
+  });
+
+  it("still gives a seed with a line of its own a whole new number", () => {
+    const { genes } = checked("creature R\ngene seed = 7\nforward random(0, 9)\nlay\n");
+    const next = mutate(genes, undefined, { strength: 1, rate: 1, random: mulberry32(3) });
+    expect(Number.isInteger(next.get("seed"))).toBe(true);
+    expect(next.get("seed")).toBeGreaterThan(1000);
   });
 });

@@ -1,10 +1,10 @@
 # The GenoCode language
 
-Version 0.14, as built by `@genocode/core` 0.14.
+Version 0.15, as built by `@genocode/core` 0.15.
 
 This document is the definition of GenoCode. When the implementation and this document disagree,
 this document is right and the implementation is fixed, unless the document is changed first.
-Parts marked **provisional** may still change. [The reference](REFERENCE.md) lists every statement,
+[The reference](REFERENCE.md) lists every statement,
 function, input and constant on its own, with its parameters and an example.
 
 ## Contents
@@ -32,7 +32,7 @@ function, input and constant on its own, with its parameters and an example.
 20. [Building a creature](#20-building-a-creature)
 21. [Blocks](#21-blocks)
 22. [Grammar](#22-grammar)
-23. [Not yet settled](#23-not-yet-settled)
+23. [Possible additions](#23-possible-additions)
 
 ## 1. Overview
 
@@ -49,8 +49,9 @@ Creatures can react to **time** and **music**, so how a creature dances can be w
 genes as well. A creature file can also carry the creature's **background** and its **dance
 style**.
 
-Creatures can be written as text or built from **blocks**. Both are views of the same program, and
-every construct in the language corresponds to exactly one block.
+Creatures can be written as text or built from **blocks**. Both are views of the same program.
+Almost everything in the language has a block of its own; what doesn't is listed in
+[section 21](#21-blocks).
 
 **Principles**
 
@@ -59,7 +60,9 @@ every construct in the language corresponds to exactly one block.
   and music inputs) always gives exactly the same shapes.
 - **Small is better.** One number type, one vector type, one way to repeat, one way to save and
   restore the turtle.
-- **Code and blocks match one to one.** Nothing in the text is lost when it's shown as blocks.
+- **Code and blocks stay in step.** Changing one changes the other, and names, values, structure and
+  comments are kept. A file with something that has no block, such as a kit, is edited as text
+  ([section 21](#21-blocks)).
 - **Friendly units.** Angles are in degrees. Colours can be named or written in HSV, RGB or hex.
   `colour` and `color` are both accepted.
 
@@ -291,9 +294,26 @@ Some words are only special in one place, and are ordinary names elsewhere:
   ([section 19.3](#193-morphing)), and `kit`, `use` and `version` where kits allow them
   ([section 3.1](#31-kits)).
 
-**Built-in names**, such as the library functions, constants, colour names, shape names and pattern
-kinds, and the words `gradient` and `spectrum`, can't be used as names of genes, variables, parameters,
-parts or functions.
+**Built-in names** are the library functions, constants, colour names, shape names and pattern kinds.
+A file may use one as the name of a gene, variable, parameter, part, function or pattern of its own.
+Its own then **hides** the built-in: wherever yours can be used, the name means yours. A `let` hides
+it from that line on. So when the library gains a name, creatures that already use that name for
+something of their own don't change. Two things stay as they are:
+
+- in the value, range and options of a `gene` and the values in a variant, a built-in name means the
+  built-in, unless it's one of the file's own parts or patterns,
+- `gradient` and `spectrum` can't be used as names.
+
+```
+function wave(t) { // hides the built-in `wave`
+  return abs(sin(t * 180))
+}
+
+repeat 5 as i {
+  lay { grow 0.3 + wave(i / 4) } // the creature's own wave
+  move (1, 0, 0)
+}
+```
 
 `colour` and `color` mean the same thing everywhere, including in `turtle.colour` / `turtle.color`.
 
@@ -432,7 +452,8 @@ A gene's **full name** is its name, prefixed by where it's declared:
 Full names must be unique within a file. The app uses full names to match genes between creatures
 when breeding and morphing, so renaming a gene cuts it off from other creatures' versions of it.
 
-The full name `seed` is reserved ([section 18.5](#185-noise-and-randomness)).
+The full name `seed` is kept for the gene that seeds `random`, which is written without a range:
+`gene seed = 42` ([section 18.5](#185-noise-and-randomness)).
 
 ### 6.4 Colour genes
 
@@ -1032,6 +1053,9 @@ lay // still a cube
 
 ![A ball and then two cubes, in a row](images/default-shape.png)
 
+The six numbers will always mean these six shapes: a shape added to the language later is chosen by
+name only. So a creature that picks its shapes with a number, such as `shape i`, never changes.
+
 Each laid shape records its placement, shape, colour, shine, sharpness, texture and wear at the moment
 it's laid.
 
@@ -1073,7 +1097,8 @@ stroke {
   `stroke` inside another is a tube of its own.
 - A point records where the shape would have been placed (the turtle and the shape transform,
   [11.7](#117-the-shape-transform)), and the colour, shine and sharpness. The shape, texture and
-  wear aren't used: a stroke shows its plain colour.
+  wear aren't used: a stroke shows its plain colour. The checker warns about a `texture` that
+  only strokes are laid with.
 - The tube passes through each point's middle, in the order they were laid, like a thread pulled
   through beads. At each point it runs the way from the point before to the point after (at the
   first and last points, towards their one neighbour). Between two points, its middle follows a
@@ -1116,6 +1141,13 @@ opacity: 1 is solid and 0 is invisible.
 in a straight line, and hue the short way round the circle. Hues exactly 180 degrees apart blend in
 the increasing direction. Spectrums ([13.3](#133-gradients)) and morphing
 ([19.3](#193-morphing)) are the exceptions.
+
+**White, grey and black have no hue of their own**, so blended with another colour they take its
+hue: `mix(white, blue, 0.5)` is a pale blue, and `gradient(black, red)` goes through dark reds. That
+goes for `white`, `grey`, `black` and `transparent`, and for greys written as `rgb` or hex. A
+grey written as `hsv` keeps the hue you give it: `mix(hsv(0, 0, 1), blue, 0.5)` is between red and
+blue, a pale magenta. The value of a colour gene always has a hue too, so its blends stay smooth
+when it morphs through grey.
 
 **Blends that move.** When the colours being blended change, because genes morph or the music or
 time moves them, the short way switches sides as their hues pass 180 degrees apart, and every
@@ -1455,8 +1487,8 @@ lay
 - **A pattern is self-contained**, like a background: it can't use the creature's genes, variables,
   parts or functions. Its genes have full names starting with its name, such as `Ripples.rings`, and
   they breed and morph with the rest of the creature's genes.
-- **Its name is a new pattern kind.** It can't be a built-in name or the name of a part or
-  function. It works everywhere a kind does: `pattern(Ripples, …)`, `mixed(p, warp, Ripples, 0.5)`
+- **Its name is a new pattern kind.** It can't be the name of a part or function. It works
+  everywhere a kind does: `pattern(Ripples, …)`, `mixed(p, warp, Ripples, 0.5)`
   and kind genes (`gene kind = Ripples from [marble, Ripples]`). The creature's background can use
   it too.
 - **When a pattern is mixed** ([section 14](#14-textures)), the `blur` and `zoom_blur` calls
@@ -1798,12 +1830,27 @@ These describe the turtle, not the shape transform.
 
 `random` is deterministic too. Each build starts a fresh sequence, seeded from the creature's
 **`seed` gene**, and every call to `random` takes the next number in that sequence. A creature that
-uses `random` automatically has the gene `seed`: a whole number from 0 to 4,294,967,295, starting
-at 0, which
+uses `random` always has the gene `seed`: a whole number from 0 to 4,294,967,295, which
 mutation replaces with a new random value rather than nudging, and which doesn't blend when
-morphing ([section 19](#19-genetics)). It has no `gene` line, and only a variant can set it
-([6.6](#66-variants)): in the creature's own code, `seed` can't be changed or used as the name of
-a variable. The sequence is generated by mulberry32 (a 32-bit generator):
+morphing ([section 19](#19-genetics)). It's 0 unless the creature gives it a line of its own at the
+top level, or a variant sets it ([6.6](#66-variants)). In the example, every seed scatters the balls
+in another way, and always in the same way for the same seed:
+
+```
+gene seed = 42 // picks its random numbers
+
+repeat 10 {
+  branch {
+    move (random(-3, 3), random(-3, 3), 0)
+    lay
+  }
+}
+```
+
+The line has no range, because a seed can be any whole number up to the highest. When a creature is
+saved with another seed, as after breeding, the app writes the line
+([section 19.4](#194-saving)). A kit has no seed: its `random` follows the creature's. `seed` can't
+be the name of a variable. The sequence is generated by mulberry32 (a 32-bit generator):
 
 ```
 next():  state = (state + 0x6D2B79F5) mod 2^32
@@ -1963,8 +2010,9 @@ keeps the text it was written with. Variants are kept as they are. A variant sho
 changed the same way: its new values are written into its block, adding a line for a gene it didn't
 set, and a gene put back to the creature's value loses its line. The new values are written
 readably: stepped numbers exactly, other numbers to four significant figures, colours as `hsv(…)`,
-and choices by name, always within the gene's range. The automatic `seed` gene has no line of its
-own, so it isn't saved yet: a saved creature that uses `random` starts again from seed 0.
+and choices by name, always within the gene's range. A creature whose `seed`
+changed and has no line yet gets one, `gene seed = …`, after its last gene
+([section 18.5](#185-noise-and-randomness)), so a saved creature is the one that was shown.
 
 ## 20. Building a creature
 
@@ -2013,6 +2061,10 @@ text by the standard formatter.
 | `let`, assignment, turtle commands, `shape`, `colour`, `shine`, `sharpness`, `texture`, `wear`, `lay`, `focuspoint`, `camera`, part calls, `return`, `print` | stacking blocks with slots for values. Labels can be friendlier than the keywords, such as "move forward" for `forward`                   |
 | `if`, `repeat`, `for`, `while`, `branch`, `symmetric`, `lay { }`, `reshape { }`, `stroke { }`                                                                | blocks that wrap around other blocks                                                                                                      |
 | expressions                                                                                                                                                  | value blocks that plug into slots: round for numbers, pointed for bools, swatches for colours                                             |
+
+**Without blocks:** kits, `use` lines and versions ([section 3.1](#31-kits)). While the text has any of
+them, the blocks show the last version that could be shown. Something added to the language later may
+have no block either.
 
 **Keeping the two in step:**
 
@@ -2150,12 +2202,13 @@ constant expressions ([6.1](#61-declaring-genes)), where strings are allowed
 `"right"` only in the places the grammar shows; elsewhere they are ordinary names. After `"roll"`,
 `"left"` or `"right"` is a direction only when an angle follows it ([11.3](#113-turning)).
 
-## 23. Not yet settled
+## 23. Possible additions
 
-- **More inputs** ([section 16](#16-time-and-music)): such as tempo, or the viewer interacting with
-  the creature.
+Ideas that aren't part of the language. None of them would change what a creature means today.
+
+- **More inputs** ([section 16](#16-time-and-music)): such as the viewer interacting with the creature.
 - **Gene bias:** a possible `bias b` modifier on number genes, making mutation favour one part of
-  the range. The word `bias` may become a keyword.
+  the range. `bias` would mean this only after a gene's range, so it could still be used as a name.
 - **Patterns that move:** a GPU version of pattern code, so a pattern's picture (not just its
   colours) could follow `time` and `music` every frame.
 - **Mate preferences:** genes for what a creature finds attractive in a partner, for when creatures

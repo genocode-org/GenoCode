@@ -81,6 +81,9 @@ describe("turtle", () => {
   it("chooses shapes by name or number", () => {
     const r = run("shape cone\nlay\nshape 9\nlay\nshape -1\nlay\nshape 2.5\nlay");
     expect(r.shapes.map((s) => s.shape)).toEqual(["cone", "ball", "cube", "ball"]);
+    // Creatures rely on these numbers, so they never change, even if there are more shapes.
+    const six = run("repeat 7 as i {\n  shape i\n  lay\n}").shapes.map((s) => s.shape);
+    expect(six).toEqual(["tube", "cube", "cone", "ball", "ring", "donut", "tube"]);
   });
 
   it("clamps material settings and records them per shape", () => {
@@ -397,6 +400,26 @@ describe("values and library", () => {
     expect(r.diagnostics[0]!.message).toContain("must not go down");
   });
 
+  it("gives white, grey and black the hue of the colour they're blended with", () => {
+    expect(value("mix(white, blue, 0.5)")).toBe("hsv(240, 0.5, 1, 1)");
+    expect(value("mix(blue, white, 0.25)")).toBe("hsv(240, 0.75, 1, 1)");
+    expect(value("mix(black, green, 0.5)")).toBe("hsv(120, 0.5, 0.5, 1)");
+    expect(value("mix(transparent, blue, 0.5)")).toBe("hsv(240, 0.5, 1, 0.5)");
+    expect(value("smoothmix(#808080, blue, 0.5).hue, mix(rgb(1, 1, 1), blue, 0.5).hue")).toBe(
+      "240 240",
+    );
+    expect(value("gradient(black, blue, white)(0.75)")).toBe("hsv(240, 0.5, 1, 1)");
+    // A blend of greys is still a grey without a hue.
+    expect(value("mix(mix(white, black, 0.5), blue, 0.5).hue")).toBe("240");
+    // A hue that's written counts, even where it can't be seen.
+    expect(value("mix(hsv(0, 0, 1), blue, 0.5).hue")).toBe("300");
+  });
+
+  it("keeps the hue of a colour gene that is white, so its blends don't jump in a morph", () => {
+    const gene = "gene skin = white in hsv(0, 0, 0)..hsv(360, 1, 1)\n";
+    expect(run(`${gene}print(mix(skin, blue, 0.5).hue)`).printed).toEqual(["300"]);
+  });
+
   it("builds spectrums, whose hue goes in a straight line", () => {
     // Blue (240°) to red (0°): a gradient goes the short way, through magenta (300°); a spectrum
     // goes through green (120°).
@@ -409,6 +432,15 @@ describe("values and library", () => {
     );
     expect(errors("let spectrum = 1")).toEqual([
       "`spectrum` is built in, so it can't be used as the name of a variable.",
+    ]);
+  });
+
+  it("uses a file's own names before the built-in ones", () => {
+    expect(run("print(wave(3))\nfunction wave(t) {\n  return t * 2\n}").printed).toEqual(["6"]);
+    expect(run("print(white.val)\nlet white = 5\nprint(white)").printed).toEqual(["1", "5"]);
+    // Parts see the creature's own too, and a parameter hides it again.
+    expect(run("let red = 5\nshow(1)\npart show(blue) {\n  print(red, blue)\n}").printed).toEqual([
+      "5 1",
     ]);
   });
 

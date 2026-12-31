@@ -674,7 +674,8 @@ class Run {
     const genes = this.genesByOwner.get(owner);
     if (genes === undefined) return;
     for (const g of genes) {
-      if (g.fullName === "seed") continue;
+      // Only a seed with a line of its own can be read by name.
+      if (g.fullName === "seed" && g.decl === undefined) continue;
       env.set(g.name, { value: this.geneValue(g)!, mutable: false });
     }
   }
@@ -1318,6 +1319,7 @@ class Run {
     };
     switch (s.property) {
       case "shape":
+        // The numbers mean the first six shapes for good (section 12), however many there are.
         if (typeof v === "number") this.state.shape = SHAPES[Math.abs(roundHalfUp(v)) % 6]!;
         else if (typeof v === "object" && v.type === "shape") this.state.shape = v.name;
         else wrong("a shape or a number");
@@ -1915,7 +1917,9 @@ class Run {
   /** A recipe of a pattern written in GenoCode carries the pattern, so it can be drawn anywhere. */
   private withSource(p: Pattern): Pattern {
     const source = (kind: string | null) =>
-      kind === null || isBuiltinKind(kind) ? undefined : this.source(kind);
+      kind === null || (isBuiltinKind(kind) && !this.isPattern(kind))
+        ? undefined
+        : this.source(kind);
     const first = source(p.kind);
     const out: Pattern = first ? { ...p, source: first } : p;
     if (p.mix) {

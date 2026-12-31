@@ -23,10 +23,19 @@ import {
   BUILTIN_CONSTANTS,
   BUILTIN_FUNCTIONS,
   isBuiltinName,
+  isReservedName,
   PICTURE_FUNCTIONS,
 } from "./builtins.js";
 import { hexColour } from "./colour.js";
-import { hueArc, inHueArc, seedGene, type GeneInfo, type GeneSection } from "./genes.js";
+import {
+  hueArc,
+  inHueArc,
+  isSeed,
+  MAX_SEED,
+  seedGene,
+  type GeneInfo,
+  type GeneSection,
+} from "./genes.js";
 import { MUSIC_FIELDS } from "./interpreter.js";
 import {
   KitLibrary,
@@ -50,6 +59,7 @@ import {
   typeOf,
   ValueError,
   valuesEqual,
+  withHue,
   type TypeName,
   type Value,
 } from "./values.js";
@@ -204,7 +214,7 @@ class Scope {
 
 /** What `seed = …` or `let seed` in a creature's code is told. */
 const SEED_ONLY_IN_VARIANTS =
-  "`seed` picks the creature's random numbers. It can only be set inside a `variant { }`.";
+  "`seed` picks the creature's random numbers. Set it with `gene seed = 42`, or inside a `variant { }`.";
 
 interface Ctx {
   scope: Scope;
@@ -320,6 +330,16 @@ function describeSym(kind: SymbolKind): string {
   }
 }
 
+/**
+ * For an error about a file's own name used as something it isn't: when it hides a built-in, that
+ * may be what was meant.
+ */
+function hiding(name: string): string {
+  return isBuiltinName(name)
+    ? ` It hides the built-in \`${name}\`: rename yours to use the built-in.`
+    : "";
+}
+
 /** The blocks inside a statement, each with whether the turtle is put back at its end. */
 function nestedBlocks(s: Stmt): [Block, boolean][] {
   switch (s.kind) {
@@ -345,6 +365,27 @@ function nestedBlocks(s: Stmt): [Block, boolean][] {
 function mayLay(s: Stmt): boolean {
   if (s.kind === "Lay" || s.kind === "PartCall" || s.kind === "Return") return true;
   return nestedBlocks(s).some(([block]) => block.items.some(mayLay));
+}
+
+/** The statement might lay a shape that isn't a point of a stroke (or leave the block). */
+function mayLayShape(s: Stmt, inStroke: boolean): boolean {
+  if (s.kind === "Return") return true;
+  if (s.kind === "Lay" || s.kind === "PartCall") return !inStroke;
+  return nestedBlocks(s).some(([block]) =>
+    block.items.some((item) => mayLayShape(item, inStroke || s.kind === "Stroke")),
+  );
+}
+
+/** The statement might add points to a stroke. */
+function mayStroke(s: Stmt, inStroke: boolean): boolean {
+  if (inStroke || s.kind === "Stroke") return mayLay(s);
+  return nestedBlocks(s).some(([block]) => block.items.some((item) => mayStroke(item, false)));
+}
+
+/** A `texture` line with nothing laid in it so far but perhaps strokes. */
+interface UnseenTexture {
+  line: Stmt;
+  stroked: boolean;
 }
 
 /**
@@ -448,10 +489,10 @@ class Checker {
     if (this.usesRandom && !this.kitMode) {
       if (this.fullNames.has("seed")) {
         const g = this.genes.find((x) => x.fullName === "seed");
-        if (g)
+        if (g && !isSeed(g))
           this.error(
             g.span,
-            "The gene name `seed` is kept for `random`'s seed; choose another name.",
+            "The gene name `seed` is kept for `random`'s seed, which has no range: write `gene seed = 42`, or choose another name.",
           );
       } else {
         this.genes.push(seedGene(this.randomSpan ?? { start: 0, end: 0 }));
@@ -568,6 +609,7 @@ class Checker {
           outside();
       }
       if (!inHueArc(value.h, g.hue!)) outside();
+      return withHue(value);
     }
     return value;
   }
@@ -622,7 +664,7 @@ class Checker {
       if (item.kind !== "Let") continue;
       if (all.symbols.has(item.name)) continue;
       const existing = module.lookup(item.name);
-      if (existing || isBuiltinName(item.name)) continue; // reported when the let is checked
+      if (existing || isReservedName(item.name)) continue; // reported when the let is checked
       all.symbols.set(item.name, { kind: "global", type: "unknown", decl: item.nameSpan });
     }
 
@@ -668,6 +710,8 @@ class Checker {
 
     this.warnUnusedShapes(items, true);
     for (const part of this.parts.values()) this.warnUnusedShapes(part.body.items, false);
+    this.warnStrokeTextures(items, true, false);
+    for (const part of this.parts.values()) this.warnStrokeTextures(part.body.items, false, false);
     this.warnUnbranchedCalls(items);
   }
 
@@ -902,6 +946,46 @@ class Checker {
   }
 
   /**
+   * A stroke shows its plain colour (section 12.1), so a `texture` that only strokes are laid with,
+   * before it's set again or the turtle is put back, is never seen. Nothing is said when a shape
+   * might wear it too, as when a creature with a textured body has plain hair. Returns the textures
+   * still set after `items`.
+   */
+  private warnStrokeTextures(items: Stmt[], putBack: boolean, inStroke: boolean): UnseenTexture[] {
+    let unseen: UnseenTexture[] = [];
+    const over = () => {
+      for (const { line, stroked } of unseen) {
+        if (!stroked) continue;
+        this.warn(
+          line.span,
+          "This `texture` is never seen: only a stroke is laid with it, and a stroke shows its " +
+            "plain colour. Use `colour` to colour a stroke.",
+        );
+      }
+      unseen = [];
+    };
+    for (const item of items) {
+      if (item.kind === "Material" && item.property === "texture") {
+        over();
+        const none = item.value.kind === "Name" && item.value.name === "none";
+        if (!none) unseen.push({ line: item, stroked: false });
+        continue;
+      }
+      if (mayLayShape(item, inStroke)) unseen = [];
+      else if (mayStroke(item, inStroke)) for (const t of unseen) t.stroked = true;
+      const within = inStroke || item.kind === "Stroke";
+      const loop = item.kind === "Repeat" || item.kind === "For" || item.kind === "While";
+      for (const [block, ends] of nestedBlocks(item)) {
+        const after = this.warnStrokeTextures(block.items, ends, within);
+        // The next time round a loop, a shape before the `texture` line may wear it.
+        if (!loop || !block.items.some((s) => mayLayShape(s, within))) unseen.push(...after);
+      }
+    }
+    if (putBack) over();
+    return unseen;
+  }
+
+  /**
    * A part call doesn't put the turtle back (section 10), so a part that moves or turns it, called
    * among the creature's top-level statements, moves everything after it too. It's legal, but in a
    * creature built from separate pieces it's usually a missing `branch`.
@@ -1057,7 +1141,7 @@ class Checker {
 
   /** Checks a name that's about to be defined. Returns false if it can't be used. */
   private checkNewName(name: string, span: Span, scope: Scope, what: string): boolean {
-    if (isBuiltinName(name)) {
+    if (isReservedName(name)) {
       this.error(span, `\`${name}\` is built in, so it can't be used as the name of a ${what}.`);
       return false;
     }
@@ -1184,6 +1268,20 @@ class Checker {
       if (type !== "number" && type !== "vector" && type !== "colour" && !wordType) {
         throw new ConstError(decl.value.span, `${typeLabel(type)} can't be a gene.`);
       }
+      if (range === undefined && fullName === "seed" && type === "number") {
+        if (this.kitMode)
+          throw new ConstError(
+            decl.nameSpan,
+            "A kit has no seed: its `random` follows the seed of the creature that uses it.",
+          );
+        const seed = seedGene(decl.nameSpan);
+        if (!Number.isInteger(value) || (value as number) < 0 || (value as number) > MAX_SEED)
+          throw new ConstError(
+            decl.value.span,
+            `The seed is a whole number from 0 to ${MAX_SEED.toLocaleString("en-US")}.`,
+          );
+        return { ...seed, value, decl, description: base.description ?? seed.description };
+      }
       if (range === undefined) {
         throw new ConstError(
           decl.nameSpan,
@@ -1295,7 +1393,8 @@ class Checker {
         const hue = hueArc(this.rawHue(range.min, min.h), this.rawHue(range.max, max.h));
         if (!inHueArc(value.h, hue))
           throw new ConstError(decl.value.span, "The colour's hue is outside the range.");
-        return { ...base, kind: "colour", value, min, max, hue };
+        // A colour gene always has a hue, so its blends stay smooth while it morphs through grey.
+        return { ...base, kind: "colour", value: withHue(value), min, max, hue };
       }
       throw new ConstError(decl.value.span, "This gene's value and range don't fit together.");
     } catch (e) {
@@ -2067,7 +2166,7 @@ class Checker {
       if (sym.kind === "part" || sym.kind === "partGene") {
         this.error(
           span,
-          `\`${name}\` is ${describeSym(sym.kind)}. Call it as a statement on its own line.`,
+          `\`${name}\` is ${describeSym(sym.kind)}. Call it as a statement on its own line.${hiding(name)}`,
         );
         return "unknown";
       }
@@ -2162,17 +2261,35 @@ class Checker {
         this.refer(sym, callee.span);
         this.error(
           callee.span,
-          `\`${callee.name}\` is ${describeSym(sym.kind)}, which draws. Call it as a statement on its own line.`,
+          `\`${callee.name}\` is ${describeSym(sym.kind)}, which draws. Call it as a statement on its own line.${hiding(callee.name)}`,
         );
         return "unknown";
       }
+    }
+    // A variable or gene that hides a built-in function, called as if it were the function: a
+    // gradient would be sampled at one number, and a picture at two.
+    if (
+      callee.kind === "Name" &&
+      BUILTIN_FUNCTIONS.has(callee.name) &&
+      !(ctx.section === "pattern" && expr.args.length === 2) &&
+      (expr.args.length !== 1 || (argTypes[0] !== "number" && argTypes[0] !== "unknown"))
+    ) {
+      this.checkExpr(callee, ctx);
+      const own = ctx.scope.lookup(callee.name);
+      this.error(
+        callee.span,
+        `\`${callee.name}\` is ${own ? describeSym(own.kind) : "a name of your own"} here, not a function.${hiding(callee.name)}`,
+      );
+      return "unknown";
     }
     // Anything else is a gradient or a picture being sampled.
     const t = this.checkExpr(callee, ctx);
     if (t !== "unknown" && t !== "gradient" && t !== "picture") {
       this.error(
         callee.span,
-        `${typeLabel(t)} can't be called. Only functions can be called, and gradients and pictures sampled.`,
+        `${typeLabel(t)} can't be called. Only functions can be called, and gradients and pictures sampled.${
+          callee.kind === "Name" && ctx.scope.lookup(callee.name) ? hiding(callee.name) : ""
+        }`,
       );
       return "unknown";
     }

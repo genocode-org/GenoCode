@@ -151,6 +151,7 @@ export {
   BUILTIN_FUNCTIONS,
   PICTURE_FUNCTIONS,
   isBuiltinName,
+  isReservedName,
   type BuiltinFunction,
 } from "./builtins.js";
 export { hsv, rgb, hexColour, toRgb, mixColour, sampleGradient, NAMED_COLOURS } from "./colour.js";
