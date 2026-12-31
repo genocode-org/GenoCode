@@ -1073,7 +1073,8 @@ stroke {
   `stroke` inside another is a tube of its own.
 - A point records where the shape would have been placed (the turtle and the shape transform,
   [11.7](#117-the-shape-transform)), and the colour, shine and sharpness. The shape, texture and
-  wear aren't used: a stroke shows its plain colour.
+  wear aren't used: a stroke shows its plain colour. The checker warns about a `texture` that
+  only strokes are laid with.
 - The tube passes through each point's middle, in the order they were laid, like a thread pulled
   through beads. At each point it runs the way from the point before to the point after (at the
   first and last points, towards their one neighbour). Between two points, its middle follows a
