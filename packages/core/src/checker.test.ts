@@ -20,12 +20,26 @@ describe("checker: names and variables", () => {
     rejects("a = 1", "no variable called `a`");
   });
 
-  it("refuses built-in names and duplicates", () => {
-    rejects("let length = 1", "built in");
+  it("refuses reserved names and duplicates", () => {
+    rejects("let gradient = 1", "built in");
     rejects("let a = 1\nlet a = 2", "already a variable");
     rejects("gene g = 1 in 0..2\nlet g = 1", "already a gene");
     rejects("part p {\n  lay\n}\nlet p = 1", "already a part");
-    rejects("part ring {\n  lay\n}", "built in");
+  });
+
+  it("lets a file's own names hide the built-in ones", () => {
+    expect(errors("let length = 1\nforward length")).toEqual([]);
+    expect(errors("gene white = 1 in 0..2\ngrow white")).toEqual([]);
+    expect(errors("part ring(cone) {\n  forward cone\n  lay\n}\nring(2)")).toEqual([]);
+    expect(errors("forward mix(1)\nfunction mix(a) {\n  return a\n}")).toEqual([]);
+    // The name means the built-in until the `let`, and in a gene's own line.
+    expect(errors("colour red\nlet red = 1\nforward red")).toEqual([]);
+    expect(errors("let cone = 1\ngene s = cone from [ball, cone]\nshape s")).toEqual([]);
+  });
+
+  it("says so when a name that hides a built-in is used as the built-in", () => {
+    rejects("let length = 1\nforward length((1, 2, 3))", "It hides the built-in `length`");
+    rejects("part ring {\n  lay\n}\nshape ring", "It hides the built-in `ring`");
   });
 
   it("lets inner blocks hide outer variables", () => {

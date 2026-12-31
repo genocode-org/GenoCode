@@ -401,7 +401,7 @@ function buildConstants(): Map<string, Value> {
 
 export const BUILTIN_CONSTANTS: ReadonlyMap<string, Value> = buildConstants();
 
-/** Names nobody may define: every built-in, plus `gradient` and `spectrum`, which are syntax. */
+/** Every built-in name, plus `gradient` and `spectrum`, which are syntax. */
 export function isBuiltinName(name: string): boolean {
   return (
     BUILTIN_FUNCTIONS.has(name) ||
@@ -409,4 +409,13 @@ export function isBuiltinName(name: string): boolean {
     name === "gradient" ||
     name === "spectrum"
   );
+}
+
+/**
+ * Names nobody may define, because they're syntax. The other built-in names can be: a file's own
+ * gene, variable, part, function or pattern hides the built-in of the same name (section 4), so a
+ * name the library gains later never breaks a creature that already uses it.
+ */
+export function isReservedName(name: string): boolean {
+  return name === "gradient" || name === "spectrum";
 }
