@@ -1,6 +1,8 @@
 // A creature's code as a list of steps, and the changes a hands-on editor makes to it: laying a
 // shape where the turtle stands, steering the turtle, taking a step out. Each change is a small
 // edit to the text, so the code and the editor stay two views of one creature.
+//
+// Not settled yet: any release may change these functions, also after 1.0.
 
 import {
   commandWords,

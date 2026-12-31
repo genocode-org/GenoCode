@@ -244,6 +244,10 @@ A creature that uses a kit (a file of shared parts) finds it through `check(code
 
 While the version is 0.x, any minor release may change these functions.
 
+The functions the app's Build mode uses to edit a creature step by step (`stepsOf`, `press`,
+`layShape` and the others in `steps.ts`) aren't settled yet: any release may change them, also after
+1.0.
+
 ## License
 
 MIT

@@ -217,7 +217,8 @@ export interface BuildResult {
   /**
    * Where the turtle stood after each statement, the first time it ran, by the statement's start
    * in the text: only when built with `trace`. Statements inside `lay { }` and `reshape { }` move
-   * the shape, not the turtle, and aren't in it.
+   * the shape, not the turtle, and aren't in it. Made for Build mode and not settled yet: any
+   * release may change it, also after 1.0.
    */
   turtles?: Map<number, TurtleAt>;
 }

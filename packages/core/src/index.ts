@@ -89,6 +89,8 @@ export {
   type GeneValues,
   type MutateOptions,
 } from "./genetics.js";
+// Build mode's functions, which edit a creature as a list of steps. They aren't settled: any release
+// may change them, also after 1.0. The same goes for `turtles` in a build made with `trace`.
 export {
   branchSlid,
   dropGene,
