@@ -60,7 +60,9 @@ Almost everything in the language has a block of its own; what doesn't is listed
   and music inputs) always gives exactly the same shapes.
 - **Small is better.** One number type, one vector type, one way to repeat, one way to save and
   restore the turtle.
-- **Code and blocks match one to one.** Nothing in the text is lost when it's shown as blocks.
+- **Code and blocks stay in step.** Changing one changes the other, and names, values, structure and
+  comments are kept. A file with something that has no block, such as a kit, is edited as text
+  ([section 21](#21-blocks)).
 - **Friendly units.** Angles are in degrees. Colours can be named or written in HSV, RGB or hex.
   `colour` and `color` are both accepted.
 
