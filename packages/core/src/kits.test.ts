@@ -238,6 +238,11 @@ pattern Rings version 3 {
     expect(texture.source!.genes).toEqual([["Rings.count", 5]]);
   });
 
+  it("has no seed of its own in a kit", () => {
+    const messages = check("kit K\ngene seed = 3\n").diagnostics.map((d) => d.message);
+    expect(messages[0]).toContain("A kit has no seed");
+  });
+
   it("gives a kit's `random` the creature's seed", () => {
     const kit = "kit Dice\n\nfunction throw() {\n  return random(0, 10)\n}\n";
     const program = ok("creature Dot\nuse Dice\n\nforward throw()\nlay\n", { kits: () => kit });
