@@ -3547,7 +3547,7 @@ repeat 50 as i {
 ### shapes
 
 Every shape fits a 1 × 1 × 1 box centred on the turtle. The number is the one [shape](#shape)
-picks with a number.
+picks with a number. These numbers won't change: a shape added later is chosen by name only.
 
 | Name    | Number | Shape                                                                                 |
 | ------- | ------ | ------------------------------------------------------------------------------------- |

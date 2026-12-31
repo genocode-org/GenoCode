@@ -1,8 +1,8 @@
-// The blocks themselves, for Blockly (docs/LANGUAGE.md section 21): one for every construct, with
-// fields and inputs named as convert.ts reads and writes them. Labels are friendlier than the
-// keywords where that helps ("turn left/right" for `yaw`). Blocks whose shape depends on the code
-// (how many arguments, else-ifs, options or stops) rebuild their inputs from their extra state, and
-// offer to add or remove them from their context menu.
+// The blocks themselves, for Blockly (docs/LANGUAGE.md section 21): one for every construct but
+// kits, with fields and inputs named as convert.ts reads and writes them. Labels are friendlier
+// than the keywords where that helps ("turn left/right" for `yaw`). Blocks whose shape depends on
+// the code (how many arguments, else-ifs, options or stops) rebuild their inputs from their extra
+// state, and offer to add or remove them from their context menu.
 
 import * as Blockly from "blockly/core";
 import { MUSIC_FIELDS } from "@genocode/core";

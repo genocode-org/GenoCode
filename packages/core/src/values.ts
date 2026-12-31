@@ -30,6 +30,7 @@ export interface Gradient {
   straight: boolean;
 }
 
+/** The shapes. A creature may choose the first six by number, so they keep their places. */
 export const SHAPES = ["tube", "cube", "cone", "ball", "ring", "donut"] as const;
 export type ShapeName = (typeof SHAPES)[number];
 
