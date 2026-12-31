@@ -1,6 +1,6 @@
 {
   "name": "@genocode/controls",
-  "version": "0.7.1",
+  "version": "0.8.0",
   "description": "Sliders, colour pickers and menus for a GenoCode creature's genes on a web page, and sliders for time, beat and music.",
   "keywords": [
     "genocode",
@@ -32,7 +32,7 @@
     "LICENSE"
   ],
   "dependencies": {
-    "@genocode/core": "^0.14.0"
+    "@genocode/core": "^0.15.0"
   },
   "publishConfig": {
     "access": "public"
