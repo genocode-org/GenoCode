@@ -412,6 +412,15 @@ describe("values and library", () => {
     ]);
   });
 
+  it("uses a file's own names before the built-in ones", () => {
+    expect(run("print(wave(3))\nfunction wave(t) {\n  return t * 2\n}").printed).toEqual(["6"]);
+    expect(run("print(white.val)\nlet white = 5\nprint(white)").printed).toEqual(["1", "5"]);
+    // Parts see the creature's own too, and a parameter hides it again.
+    expect(run("let red = 5\nshow(1)\npart show(blue) {\n  print(red, blue)\n}").printed).toEqual([
+      "5 1",
+    ]);
+  });
+
   it("knows its colours", () => {
     expect(value("#ff0000.hue, rgb(0, 0, 1).hue, hsv(400, 2, 1).hue, hsv(400, 2, 1).sat")).toBe(
       "0 240 40 1",

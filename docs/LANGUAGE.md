@@ -291,9 +291,26 @@ Some words are only special in one place, and are ordinary names elsewhere:
   ([section 19.3](#193-morphing)), and `kit`, `use` and `version` where kits allow them
   ([section 3.1](#31-kits)).
 
-**Built-in names**, such as the library functions, constants, colour names, shape names and pattern
-kinds, and the words `gradient` and `spectrum`, can't be used as names of genes, variables, parameters,
-parts or functions.
+**Built-in names** are the library functions, constants, colour names, shape names and pattern kinds.
+A file may use one as the name of a gene, variable, parameter, part, function or pattern of its own.
+Its own then **hides** the built-in: wherever yours can be used, the name means yours. A `let` hides
+it from that line on. So when the library gains a name, creatures that already use that name for
+something of their own don't change. Two things stay as they are:
+
+- in the value, range and options of a `gene` and the values in a variant, a built-in name means the
+  built-in, unless it's one of the file's own parts or patterns,
+- `gradient` and `spectrum` can't be used as names.
+
+```
+function wave(t) { // hides the built-in `wave`
+  return abs(sin(t * 180))
+}
+
+repeat 5 as i {
+  lay { grow 0.3 + wave(i / 4) } // the creature's own wave
+  move (1, 0, 0)
+}
+```
 
 `colour` and `color` mean the same thing everywhere, including in `turtle.colour` / `turtle.color`.
 
@@ -1455,8 +1472,8 @@ lay
 - **A pattern is self-contained**, like a background: it can't use the creature's genes, variables,
   parts or functions. Its genes have full names starting with its name, such as `Ripples.rings`, and
   they breed and morph with the rest of the creature's genes.
-- **Its name is a new pattern kind.** It can't be a built-in name or the name of a part or
-  function. It works everywhere a kind does: `pattern(Ripples, …)`, `mixed(p, warp, Ripples, 0.5)`
+- **Its name is a new pattern kind.** It can't be the name of a part or function. It works
+  everywhere a kind does: `pattern(Ripples, …)`, `mixed(p, warp, Ripples, 0.5)`
   and kind genes (`gene kind = Ripples from [marble, Ripples]`). The creature's background can use
   it too.
 - **When a pattern is mixed** ([section 14](#14-textures)), the `blur` and `zoom_blur` calls

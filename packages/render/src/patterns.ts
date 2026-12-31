@@ -342,7 +342,8 @@ function checkedSource(text: string): CheckResult {
  * that fails to draw gives a dark picture.
  */
 function maker(kind: string, source: PatternSource | undefined): Maker {
-  if (isBuiltinKind(kind)) return MAKERS[kind]!;
+  // A creature's own pattern may have a built-in kind's name, and then it's the one that's meant.
+  if (source === undefined && isBuiltinKind(kind)) return MAKERS[kind]!;
   return (c, rng) => {
     const program = source ? checkedSource(source.text) : undefined;
     const built = program

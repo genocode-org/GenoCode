@@ -23,6 +23,7 @@ import {
   BUILTIN_CONSTANTS,
   BUILTIN_FUNCTIONS,
   isBuiltinName,
+  isReservedName,
   PICTURE_FUNCTIONS,
 } from "./builtins.js";
 import { hexColour } from "./colour.js";
@@ -318,6 +319,16 @@ function describeSym(kind: SymbolKind): string {
     case "pattern":
       return "a pattern";
   }
+}
+
+/**
+ * For an error about a file's own name used as something it isn't: when it hides a built-in, that
+ * may be what was meant.
+ */
+function hiding(name: string): string {
+  return isBuiltinName(name)
+    ? ` It hides the built-in \`${name}\`: rename yours to use the built-in.`
+    : "";
 }
 
 /** The blocks inside a statement, each with whether the turtle is put back at its end. */
@@ -622,7 +633,7 @@ class Checker {
       if (item.kind !== "Let") continue;
       if (all.symbols.has(item.name)) continue;
       const existing = module.lookup(item.name);
-      if (existing || isBuiltinName(item.name)) continue; // reported when the let is checked
+      if (existing || isReservedName(item.name)) continue; // reported when the let is checked
       all.symbols.set(item.name, { kind: "global", type: "unknown", decl: item.nameSpan });
     }
 
@@ -1057,7 +1068,7 @@ class Checker {
 
   /** Checks a name that's about to be defined. Returns false if it can't be used. */
   private checkNewName(name: string, span: Span, scope: Scope, what: string): boolean {
-    if (isBuiltinName(name)) {
+    if (isReservedName(name)) {
       this.error(span, `\`${name}\` is built in, so it can't be used as the name of a ${what}.`);
       return false;
     }
@@ -2067,7 +2078,7 @@ class Checker {
       if (sym.kind === "part" || sym.kind === "partGene") {
         this.error(
           span,
-          `\`${name}\` is ${describeSym(sym.kind)}. Call it as a statement on its own line.`,
+          `\`${name}\` is ${describeSym(sym.kind)}. Call it as a statement on its own line.${hiding(name)}`,
         );
         return "unknown";
       }
@@ -2162,17 +2173,35 @@ class Checker {
         this.refer(sym, callee.span);
         this.error(
           callee.span,
-          `\`${callee.name}\` is ${describeSym(sym.kind)}, which draws. Call it as a statement on its own line.`,
+          `\`${callee.name}\` is ${describeSym(sym.kind)}, which draws. Call it as a statement on its own line.${hiding(callee.name)}`,
         );
         return "unknown";
       }
+    }
+    // A variable or gene that hides a built-in function, called as if it were the function: a
+    // gradient would be sampled at one number, and a picture at two.
+    if (
+      callee.kind === "Name" &&
+      BUILTIN_FUNCTIONS.has(callee.name) &&
+      !(ctx.section === "pattern" && expr.args.length === 2) &&
+      (expr.args.length !== 1 || (argTypes[0] !== "number" && argTypes[0] !== "unknown"))
+    ) {
+      this.checkExpr(callee, ctx);
+      const own = ctx.scope.lookup(callee.name);
+      this.error(
+        callee.span,
+        `\`${callee.name}\` is ${own ? describeSym(own.kind) : "a name of your own"} here, not a function.${hiding(callee.name)}`,
+      );
+      return "unknown";
     }
     // Anything else is a gradient or a picture being sampled.
     const t = this.checkExpr(callee, ctx);
     if (t !== "unknown" && t !== "gradient" && t !== "picture") {
       this.error(
         callee.span,
-        `${typeLabel(t)} can't be called. Only functions can be called, and gradients and pictures sampled.`,
+        `${typeLabel(t)} can't be called. Only functions can be called, and gradients and pictures sampled.${
+          callee.kind === "Name" ? hiding(callee.name) : ""
+        }`,
       );
       return "unknown";
     }

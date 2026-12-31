@@ -168,9 +168,6 @@ pattern P {
   });
 
   it("need a name of their own", () => {
-    expect(errors("creature C\npattern marble {\n  value clouds()\n}\n")).toContainEqual(
-      expect.stringMatching(/built in/),
-    );
     expect(
       errors("creature C\npart P {\n  lay\n}\npattern P {\n  value clouds()\n}\nP\n"),
     ).toContainEqual(expect.stringMatching(/already/));
@@ -393,5 +390,26 @@ describe("the patterns folder", () => {
       const text = readFileSync(new URL(f, dir), "utf8");
       expect(check(text).diagnostics, f).toEqual([]);
     }
+  });
+});
+
+describe("a pattern with a built-in kind's name", () => {
+  it("is drawn instead of the built-in one", () => {
+    const text =
+      "creature C\n\npattern marble {\n  value picture {\n    value 1\n  }\n}\n\ntexture pattern(marble, 200, 7)\nlay\n";
+    const program = check(text);
+    expect(program.diagnostics).toEqual([]);
+    const texture = build(program).shapes[0]!.texture as Pattern;
+    expect(texture.kind).toBe("marble");
+    expect(texture.source?.text).toContain("pattern marble");
+  });
+});
+
+describe("a picture with a built-in function's name", () => {
+  it("can be read at a point", () => {
+    const text = "pattern P\n\nlet noise = clouds(2, 2)\nvalue picture {\n  value noise(x, y)\n}\n";
+    const program = check(text);
+    expect(program.diagnostics).toEqual([]);
+    expect(buildPattern(program, "P", 1, new Canvas(8)).diagnostics).toEqual([]);
   });
 });

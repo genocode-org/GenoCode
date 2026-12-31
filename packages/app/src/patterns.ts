@@ -161,7 +161,11 @@ export function patternInFile(text: string): { pattern?: Pattern; problem?: stri
 
 /** Whether a recipe uses a pattern written in GenoCode, which a background file can't hold. */
 export function usesOwnPattern(p: Pattern): boolean {
-  return [p.kind, p.mix?.kind].some((k) => k != null && !isBuiltinKind(k));
+  return (
+    p.source !== undefined ||
+    p.mix?.source !== undefined ||
+    [p.kind, p.mix?.kind].some((k) => k != null && !isBuiltinKind(k))
+  );
 }
 
 /** A name for a recipe, such as Dusk_Aurora. */
@@ -497,8 +501,7 @@ export class PatternDesigner {
 
   /** The recipe with the source of each of its patterns written in GenoCode, and no other. */
   private withSources(p: Pattern): Pattern {
-    const source = (kind: string | null) =>
-      kind === null || isBuiltinKind(kind) ? undefined : this.sources.get(kind);
+    const source = (kind: string | null) => (kind === null ? undefined : this.sources.get(kind));
     const out: Pattern = { ...p, source: source(p.kind) };
     if (p.mix) out.mix = { ...p.mix, source: source(p.mix.kind) };
     return out;

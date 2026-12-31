@@ -429,7 +429,7 @@ gene name = value from [option, option, …]
 
 | Parameter | Type                                                                                    | Description                                                                                       |
 | --------- | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| `name`    | name                                                                                    | The gene's name. It can't be a built-in name or `seed`.                                           |
+| `name`    | name                                                                                    | The gene's name. `seed` is kept for [random](#random).                                            |
 | `value`   | number, vector, colour, bool or one of the options                                      | The creature's current value.                                                                     |
 | `min`     | same type as `value`                                                                    | The smallest value the app may give it. For vectors and colours, each axis or channel separately. |
 | `max`     | same type as `value`                                                                    | The largest value. Must be above `min`.                                                           |
@@ -518,7 +518,7 @@ let name = value
 
 | Parameter | Type | Description                                            |
 | --------- | ---- | ------------------------------------------------------ |
-| `name`    | name | The variable's name. It can't be a built-in name.      |
+| `name`    | name | The variable's name.                                   |
 | `value`   | any  | Its first value. The variable can hold any type later. |
 
 **Used in:** everywhere statements are allowed.
@@ -2082,9 +2082,9 @@ pattern Name { … }
 pattern Name
 ```
 
-| Parameter | Type | Description                                                         |
-| --------- | ---- | ------------------------------------------------------------------- |
-| `Name`    | name | The new kind's name. It can't be a built-in name, part or function. |
+| Parameter | Type | Description                                                      |
+| --------- | ---- | ---------------------------------------------------------------- |
+| `Name`    | name | The new kind's name. It can't be the name of a part or function. |
 
 **Used in:** a creature's top level, any number of times. `pattern Name` starts a pattern file.
 

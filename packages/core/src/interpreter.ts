@@ -1865,7 +1865,9 @@ class Run {
   /** A recipe of a pattern written in GenoCode carries the pattern, so it can be drawn anywhere. */
   private withSource(p: Pattern): Pattern {
     const source = (kind: string | null) =>
-      kind === null || isBuiltinKind(kind) ? undefined : this.source(kind);
+      kind === null || (isBuiltinKind(kind) && !this.isPattern(kind))
+        ? undefined
+        : this.source(kind);
     const first = source(p.kind);
     const out: Pattern = first ? { ...p, source: first } : p;
     if (p.mix) {
